@@ -6,7 +6,7 @@
 // próximo do cursor. Os snaps em pontos (extremidade, centro) usam 8 px; os em curvas 6 px.
 import { type P2, entityPoints, isImplicit, pt } from "../sketch/geometry.ts";
 import { type Piece, pieceIntersections, pieces } from "../sketch/modify.ts";
-import { type SketchData, addConstraint, addPoint, mergePoints } from "../sketch/ops.ts";
+import { type SketchData, addConstraint, addPoint, inferHV, mergePoints } from "../sketch/ops.ts";
 import { projectOn } from "./sketch-geom.ts";
 import { type Hit, hitAtIn } from "./sketch-hit.ts";
 import { type Snap } from "./sketch-types.ts";
@@ -317,4 +317,49 @@ export function placePoint(s: SketchData, sn: Snap): { s: SketchData; id: string
   if (sn.id) return { s, id: sn.id, created: false };
   const r = addPoint(s, sn.p);
   return { s: attachSnap(r.s, r.id, sn), id: r.id, created: true };
+}
+
+export type RelKind = "coincident" | "midpoint" | "intersection" | "pointOn" | "horizontal" | "vertical" | "tangent" | "perpendicular";
+
+/** Símbolo e nome de cada relação, para o glifo junto ao cursor. */
+export const REL_GLYPH: Record<RelKind, { sym: string; label: string }> = {
+  coincident: { sym: "●", label: "Coincidente" },
+  midpoint: { sym: "M", label: "Ponto médio" },
+  intersection: { sym: "×", label: "Interseção" },
+  pointOn: { sym: "em", label: "Ponto em" },
+  horizontal: { sym: "H", label: "Horizontal" },
+  vertical: { sym: "V", label: "Vertical" },
+  tangent: { sym: "⌒", label: "Tangente" },
+  perpendicular: { sym: "⊥", label: "Perpendicular" },
+};
+
+/** Relação que a linha recebe pelo snap (tangente/perpendicular) — define a direção. */
+export function lineSnapRelation(sn: Snap): "tangent" | "perpendicular" | null {
+  return (sn.kind === "tangent" || sn.kind === "perpendicular") && sn.refs?.[0] ? sn.kind : null;
+}
+
+/** Snap reduzido ao que se mantém com as relações automáticas desligadas: posição e fusão com o ponto existente. */
+export function bareSnap(sn: Snap): Snap {
+  return sn.id ? { p: sn.p, id: sn.id } : { p: sn.p };
+}
+
+/**
+ * Relações que o próximo clique vai criar (espelha `attachSnap` e a linha de `handleClick`).
+ * `from`: início da linha em curso; `attach: false` quando o clique não liga o ponto (raio do círculo).
+ */
+export function relationPreview(sn: Snap, o: { auto: boolean; from?: P2; attach?: boolean }): RelKind[] {
+  const out: RelKind[] = [];
+  if (o.attach !== false) {
+    if (sn.id) out.push("coincident");
+    else if (o.auto) {
+      if (sn.kind === "midpoint" && sn.refs?.[0]) out.push("midpoint");
+      else if (sn.kind === "intersection" && sn.refs?.length === 2) out.push("intersection");
+      else if (sn.on) out.push("pointOn");
+    }
+  }
+  if (o.auto && o.from) {
+    const rel = lineSnapRelation(sn) ?? inferHV(o.from, sn.p);
+    if (rel) out.unshift(rel);
+  }
+  return out;
 }
