@@ -58,7 +58,7 @@ async function main() {
     await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy - 30, { steps: 5 }); await p.mouse.move(cx, cy - 60, { steps: 5 }); await p.mouse.up();
     await settle();
     const ff = await p.textContent(".property-panel");
-    check("polo arrastado", /1 polo\(s\) deslocado\(s\)/.test(ff), ff.replace(/\s+/g, " ").slice(0, 200));
+    check("polo arrastado", /1 polo deslocado/.test(ff), ff.replace(/\s+/g, " ").slice(0, 200));
     check("polo selecionado com deslocamento", /Polo \(3, 3\)/.test(ff));
     await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-forma-livre.png") });
     await p.click(".property-panel button.primary"); await settle();

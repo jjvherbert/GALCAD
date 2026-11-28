@@ -7,6 +7,7 @@ import { T, gpAx2, gpDir, gridFace, makeCompound, poleRowsFace, oc, surfaceAt, w
 import { curveRefEdges } from "./curve.ts";
 import { arcRadius, arcThrough3, bezier, chordParams, cross, dist, dot, hermitePoles, mul, norm, resample, sub } from "../../geom/spline.ts";
 import { type Step, NU, polyOf, align, tangentAt, normalDeviation, reportTangency, outwardField } from "./gsd-common.ts";
+import { pl } from "../../doc/plural.ts";
 
 // ---------------------------------------------------------------------------
 // Concordância (blend)
@@ -72,7 +73,7 @@ export const blend: Step<BlendFeature & Feature> = (ctx, f, report) => {
 
 export const circleSweep: Step<CircleSweepFeature & Feature> = (ctx, f, report) => {
   const need = { threeGuides: 3, twoGuidesRadius: 2, centerRadius: 1 }[f.mode];
-  if (f.guides.length !== need) throw new Error(`Este modo precisa de ${need} curva(s)`);
+  if (f.guides.length !== need) throw new Error(`Este modo precisa de ${pl(need, "curva", "curvas")}`);
   const o = oc();
   if (f.mode === "centerRadius") {
     // tubo: círculo exato varrido pela curva central (perfil normal ao início da curva)

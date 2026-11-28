@@ -7,6 +7,7 @@ import { addView, autoBalloons, deleteView, importModelDims, importPmi } from ".
 import { ISO_SCALES, autoLayout } from "../drawing/auto-layout.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { Check, Field, Select } from "./forms.tsx";
+import { pl } from "../doc/plural.ts";
 
 export function rootAsmOf(d: DrawingDoc, v: DrawingView, depth = 0): string | null {
   if (v.kind === "model") return v.source.kind === "assembly" ? v.source.id : null;
@@ -116,9 +117,9 @@ function ViewProps({ d, v }: { d: DrawingDoc; v: DrawingView }) {
       {(v.kind === "section" || v.kind === "detail") && <Field label="Letra"><input value={v.label} onChange={(e) => set({ label: (e.target as HTMLInputElement).value.toUpperCase().slice(0, 2) } as Partial<DrawingView>)} /></Field>}
       {(v.kind === "section" || v.kind === "auxiliary") && <Check label="Inverter sentido de observação" value={v.flip} onChange={(flip) => set({ flip } as Partial<DrawingView>)} />}
       <div class="row">
-        <button class="small" onClick={() => { const r2 = importModelDims(d, st.drawingResult, v.id); store.commitDrawing(r2.doc, "Importar cotas"); store.set({ message: `${r2.count} cota(s) importada(s) do modelo` }); }}>Importar cotas do modelo</button>
-        <button class="small" onClick={() => { const r2 = importPmi(d, st.drawingResult, v.id); store.commitDrawing(r2.doc, "Importar PMI"); store.set({ message: `${r2.count} item(ns) PMI importado(s)` }); }}>Importar PMI</button>
-        {rootAsmOf(d, v) && <button class="small" onClick={() => { const r2 = autoBalloons(d, st.project, st.drawingResult, v.id); store.commitDrawing(r2.doc, "Balões"); store.set({ message: `${r2.count} balão(ões)` }); }}>Balões automáticos</button>}
+        <button class="small" onClick={() => { const r2 = importModelDims(d, st.drawingResult, v.id); store.commitDrawing(r2.doc, "Importar cotas"); store.set({ message: `${pl(r2.count, "cota importada", "cotas importadas")} do modelo` }); }}>Importar cotas do modelo</button>
+        <button class="small" onClick={() => { const r2 = importPmi(d, st.drawingResult, v.id); store.commitDrawing(r2.doc, "Importar PMI"); store.set({ message: pl(r2.count, "item PMI importado", "itens PMI importados") }); }}>Importar PMI</button>
+        {rootAsmOf(d, v) && <button class="small" onClick={() => { const r2 = autoBalloons(d, st.project, st.drawingResult, v.id); store.commitDrawing(r2.doc, "Balões"); store.set({ message: pl(r2.count, "balão", "balões") }); }}>Balões automáticos</button>}
       </div>
       <button class="small" onClick={() => { store.commitDrawing(deleteView(d, v.id), "Apagar vista"); store.set({ drawingSel: null }); }}>Apagar vista</button>
     </div>

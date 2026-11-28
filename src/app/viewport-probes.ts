@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { MeshData } from "../kernel/mesh.ts";
 import { PROBE_COLOR, PROBE_QUANTITY, type ProbeMarker, probeLabel } from "./probe-markers.ts";
 import type { SeedLabel } from "./viewport-seeds.ts";
+import { pl } from "../doc/plural.ts";
 
 let sphereGeom: THREE.BufferGeometry | null = null;
 const sphere = () => (sphereGeom ??= new THREE.SphereGeometry(1, 16, 12));
@@ -56,7 +57,7 @@ export function buildProbeMarks(group: THREE.Group, layer: HTMLElement, probes: 
   group.add(inst);
   return placed.map(({ m, at }) => {
     const el = Object.assign(document.createElement("div"), { className: "seed-label probe-label", textContent: probeLabel(m) });
-    el.title = `Sonda ${m.index + 1}: ${PROBE_QUANTITY[m.quantity]}${m.point ? " no nó mais próximo do ponto" : ` em ${m.faces.length} face(s)`}`;
+    el.title = `Sonda ${m.index + 1}: ${PROBE_QUANTITY[m.quantity]}${m.point ? " no nó mais próximo do ponto" : ` em ${pl(m.faces.length, "face", "faces")}`}`;
     layer.append(el);
     return { el, at };
   });

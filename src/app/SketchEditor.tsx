@@ -22,6 +22,7 @@ import type { GestureDir } from "./settings.ts";
 import { Item, Popup } from "./Overlays.tsx";
 import { type CommitResult, type Draw, type DimMode, type Snap, type Tool, GEOM_CONSTRAINTS, TOOLS, fmt } from "./sketch-types.ts";
 import { Constraints, DimGhost, Dimensions, Grid, labelPos } from "./SketchOverlays.tsx";
+import { pl } from "../doc/plural.ts";
 
 
 export function SketchEditor({ result }: { result: RebuildResponse | null }) {
@@ -371,7 +372,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   const preview = previewOf(ents, S, mouse, drawing);
 
   const status = !info ? "" : {
-    under: `Sub-definido · ${info.dof} grau(s) de liberdade`,
+    under: `Sub-definido · ${pl(info.dof, "grau de liberdade", "graus de liberdade")}`,
     defined: "Totalmente definido",
     over: "Sobredefinido · há restrições a mais",
     unsolved: `Não resolve · ${info.message ?? "erro do solver"}`,
@@ -515,7 +516,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
       </div>
       <div class="sk-status">
         <span class={`state ${state}`}>{status}</span>
-        {constraintSel.length > 0 && <span>{constraintSel.length} restrição(ões) selecionada(s)</span>}
+        {constraintSel.length > 0 && <span>{pl(constraintSel.length, "restrição selecionada", "restrições selecionadas")}</span>}
         {mouse && <span class="muted">x {fmt(mouse[0])} · y {fmt(mouse[1])} mm</span>}
         {msg && <span class="msg">{msg}</span>}
         <span class="grow" />

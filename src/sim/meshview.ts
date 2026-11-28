@@ -6,6 +6,7 @@ import type { Msh } from "./msh.ts";
 import { exteriorSurface } from "./calculix.ts";
 import { type MeshReport, meshQuality } from "./quality.ts";
 import type { ResultView } from "./result.ts";
+import { pl } from "../doc/plural.ts";
 
 export interface MeshPreview { quality: MeshReport; view: ResultView; summary: [string, string][] }
 
@@ -38,6 +39,6 @@ export function meshPreview(c: FemCase, m: Msh): MeshPreview {
   const types = Object.entries(quality.types).map(([k, n]) => `${n} ${{ hex8: "hexaedros de 8 nós", hex20: "hexaedros de 20 nós", tet4: "tetraedros de 4 nós", tet10: "tetraedros de 10 nós", tri3: "triângulos de 3 nós", tri6: "triângulos de 6 nós" }[k] ?? k}`).join(" + ");
   const summary: [string, string][] = [["Malha", `${quality.nodes} nós · ${types}`], shell ? ["Área da malha", `${quality.volume.toPrecision(6)} mm² · espessura ${c.shell!.thickness} mm`] : ["Volume da malha", `${quality.volume.toPrecision(6)} mm³`]];
   const flagged = quality.metrics.reduce((s, q) => s + q.fail.reduce((a, b) => a + b, 0), 0);
-  summary.push(["Verificação", quality.ok ? (flagged ? `${flagged} assinalamento(s) — ver a qualidade` : "todos os elementos dentro dos limites") : "elementos inválidos (jacobiano ≤ 0)"]);
+  summary.push(["Verificação", quality.ok ? (flagged ? `${pl(flagged, "assinalamento", "assinalamentos")} — ver a qualidade` : "todos os elementos dentro dos limites") : "elementos inválidos (jacobiano ≤ 0)"]);
   return { quality: report, view, summary };
 }

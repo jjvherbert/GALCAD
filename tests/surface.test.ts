@@ -93,7 +93,7 @@ test("caixa por superfícies: paredes extrudidas + 2 preenchimentos + costura em
     { type: "knit", sheets: ["f2", "f3"], makeSolid: true },
   );
   const r2 = await new Engine().rebuild(open);
-  assert.match(r2.status.f4.error ?? "", /aresta\(s\) livre\(s\)/);
+  assert.match(r2.status.f4.error ?? "", /arestas? livres?/);
   assert.equal(r2.ctx.sheets.size, 2, "uma costura falhada não consome os corpos de entrada");
 
   // costura sem sólido: um só corpo de superfície com as arestas livres de baixo

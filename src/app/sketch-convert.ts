@@ -5,6 +5,7 @@ import { type SketchData, addEntity, addPoint } from "../sketch/ops.ts";
 import type { CommitResult } from "./sketch-types.ts";
 import { circleThrough } from "./sketch-geom.ts";
 import { type RefGroup } from "./sketch-ref.ts";
+import { pl } from "../doc/plural.ts";
 
 /** Contexto da conversão: esboço em edição e ações do editor. */
 export type ConvertCtx = {
@@ -54,5 +55,5 @@ export function convertEdges(c: ConvertCtx, groups: RefGroup[]) {
     made++;
   }
   if (made) commit(s, "Converter arestas");
-  setMsg(skipped ? `${skipped} aresta(s) não convertida(s): só retas e circulares` : made ? null : "Já convertidas");
+  setMsg(skipped ? `${pl(skipped, "aresta não convertida", "arestas não convertidas")}: só retas e circulares` : made ? null : "Já convertidas");
 }

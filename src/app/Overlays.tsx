@@ -9,6 +9,7 @@ import { CONTINUITY_COLORS, robustScale } from "./viewport-style.ts";
 import { VIEWS, type ViewName } from "./viewport-views.ts";
 import { describeName } from "./forms.tsx";
 import { gestureLabel } from "./gesture-label.ts";
+import { pl } from "../doc/plural.ts";
 
 /** Feature que criou uma face/aresta (pelo primeiro id do nome topológico). */
 export function featureOfPick(p: Pick | null): string | null {
@@ -275,7 +276,7 @@ export function AnalysisPanel() {
           <label class="row">Ganho
             <input type="range" min="0.2" max="5" step="0.1" value={a.gain} onInput={(e) => void store.setAnalysis({ ...a, gain: Number((e.target as HTMLInputElement).value) })} />
           </label>
-          <p class="muted">{a.data.edges} curva(s){a.edges ? " selecionada(s)" : " (todas as arestas curvas e curvas 3D; selecione arestas antes para restringir)"}. Curvatura máx. {a.data.maxK.toExponential(2).replace("e", "·10^")} 1/mm (raio {a.data.maxK > 0 ? (1 / a.data.maxK).toFixed(2) : "∞"} mm).</p>
+          <p class="muted">{pl(a.data.edges, "curva", "curvas")}{a.edges ? (a.data.edges === 1 ? " selecionada" : " selecionadas") : " (todas as arestas curvas e curvas 3D; selecione arestas antes para restringir)"}. Curvatura máx. {a.data.maxK.toExponential(2).replace("e", "·10^")} 1/mm (raio {a.data.maxK > 0 ? (1 / a.data.maxK).toFixed(2) : "∞"} mm).</p>
           <p class="muted">Cerdas perpendiculares à curva, com comprimento proporcional à curvatura; a envolvente (com ganho 1) deve ser suave: saltos = descontinuidade de curvatura.</p>
         </>
       ) : <p class="muted">A calcular…</p>)}

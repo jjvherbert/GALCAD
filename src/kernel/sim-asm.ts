@@ -7,6 +7,7 @@ import { type CaseFace, type V3 } from "../sim/case.ts";
 import { femGeo } from "../sim/gmsh.ts";
 import { type SimFiles, type MeshGeo, bodyOf, readme } from "./sim-common.ts";
 import { buildFemCase } from "./sim-fem.ts";
+import { pl } from "../doc/plural.ts";
 
 /** Corpo de uma montagem para um estudo: instância, peça reconstruída e sólido já posicionado. */
 export interface AsmBody { path: string; name: string; ctx: Ctx; solid: TopoDS_Shape; placed: TopoDS_Shape }
@@ -150,8 +151,8 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
   c.hypotheses.splice(1, 1, `Materiais: ${c.bodies.map((b) => `${b.name} — ${b.material.name} (E = ${b.material.E} MPa, ν = ${b.material.nu})`).join("; ")}`);
   c.hypotheses.push(
     mode === "friction"
-      ? `Montagem: ${bodies.length} corpos; contacto com atrito de Coulomb (μ = ${mu}) e separação em ${c.ties.length} par(es) de faces planas coincidentes: penalidade face a face (CalculiX), carga em incrementos; sem pré-esforço; faces curvas em contacto não são tratadas`
-      : `Montagem: ${bodies.length} corpos; ${c.ties.length ? `contacto colado (TIE) em ${c.ties.length} par(es) de faces planas coincidentes` : "sem ligação entre corpos"}; sem atrito, separação nem pré-esforço; faces curvas em contacto não são coladas`,
+      ? `Montagem: ${bodies.length} corpos; contacto com atrito de Coulomb (μ = ${mu}) e separação em ${pl(c.ties.length, "par", "pares")} de faces planas coincidentes: penalidade face a face (CalculiX), carga em incrementos; sem pré-esforço; faces curvas em contacto não são tratadas`
+      : `Montagem: ${bodies.length} corpos; ${c.ties.length ? `contacto colado (TIE) em ${pl(c.ties.length, "par", "pares")} de faces planas coincidentes` : "sem ligação entre corpos"}; sem atrito, separação nem pré-esforço; faces curvas em contacto não são coladas`,
   );
   if (mode === "friction") {
     c.hypotheses = c.hypotheses.map((h) => h.replace(/, sem contacto$/, ", com contacto unilateral e atrito (o único efeito não linear)"));

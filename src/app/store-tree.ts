@@ -5,6 +5,7 @@ import { dependents, moveFeature } from "../doc/features.ts";
 import { defaultFeature } from "./defaults.ts";
 import { type Pick, pickHandlers } from "./store-state.ts";
 import type { Store } from "./store.ts";
+import { pl } from "../doc/plural.ts";
 
 // --- esboços ---
 
@@ -59,7 +60,7 @@ export function deleteFeature(s: Store, id: string) {
   const rollback = doc.rollback !== undefined ? doc.rollback - removedBefore : undefined;
   const name = doc.features.find((f) => f.id === id)?.name;
   s.set({ selectedFeature: null });
-  s.commit({ ...doc, features, rollback: rollback !== undefined && rollback >= features.length ? undefined : rollback }, `Apagar ${name}${deps.length ? ` e ${deps.length} dependente(s)` : ""}`);
+  s.commit({ ...doc, features, rollback: rollback !== undefined && rollback >= features.length ? undefined : rollback }, `Apagar ${name}${deps.length ? ` e ${pl(deps.length, "dependente", "dependentes")}` : ""}`);
 }
 
 export function toggleSuppress(s: Store, id: string) {

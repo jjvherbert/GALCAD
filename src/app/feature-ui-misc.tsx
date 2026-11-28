@@ -5,6 +5,7 @@ import type { CadProject } from "../doc/project.ts";
 import { store, useStoreKeys } from "./store.ts";
 import type { FeatureUi } from "./feature-ui.tsx";
 import { AxisSelect, Check, CurveList, ExprInput, Field, OPS, PlaneSelect, PointsEditor, RefList, Select, SketchSelect, TargetEditor } from "./forms.tsx";
+import { pl } from "../doc/plural.ts";
 
 const CURVE_KINDS: [CurveDef["kind"], string][] = [["points", "Spline por pontos"], ["projected", "Esboço projetado em faces"], ["intersection", "Interseção de superfícies"], ["composite", "Curva composta (arestas)"], ["helix", "Hélice"], ["extend", "Curva prolongada (extrapolar)"]];
 
@@ -136,7 +137,7 @@ export const MISC_UI: { readonly [K in MiscUiType]: FeatureUi<K> } = {
             <button class="small" onClick={() => store.movePole(sel[0], sel[1], [0, 0, 0], true)}>Repor este polo</button>
           </div>
         ) : <p class="field-hint">Arraste os polos (roxo) no 3D; um clique seleciona o polo para editar o deslocamento.</p>}
-        <p class="muted">{f.moves.length} polo(s) deslocado(s){net ? ` · rede ${net.nu} × ${net.nv}` : ""}</p>
+        <p class="muted">{pl(f.moves.length, "polo deslocado", "polos deslocados")}{net ? ` · rede ${net.nu} × ${net.nv}` : ""}</p>
         {f.moves.length > 0 && <button class="small" onClick={() => up({ moves: [] })}>Repor todos os polos</button>}
       </>
     );

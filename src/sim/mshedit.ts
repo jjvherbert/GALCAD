@@ -7,6 +7,7 @@ import type { Msh, MshElementBlock } from "./msh.ts";
 import { NODES_PER } from "./msh.ts";
 import { SOLIDS } from "./elements.ts";
 import { elementQuality, triangleQuality } from "./quality.ts";
+import { pl } from "../doc/plural.ts";
 
 type P3 = [number, number, number];
 
@@ -78,7 +79,7 @@ export function applyMeshEdits(m: Msh, edits: MeshEdit[]): { msh: Msh; notes: st
       }
       if (!hit.length) throw new Error(`${name}: não há nenhum elemento em ${fmt(ed.at)}${ed.radius ? ` (raio ${ed.radius} mm)` : ""}`);
       hit.forEach((e) => dead.add(id(e)));
-      notes.push(`${hit.length} elemento(s) apagado(s) em ${fmt(ed.at)}`);
+      notes.push(`${pl(hit.length, "elemento apagado", "elementos apagados")} em ${fmt(ed.at)}`);
     }
   });
   if (dead.size === tops.length) throw new Error("Edição da malha: as edições apagam todos os elementos");
@@ -108,7 +109,7 @@ export function applyMeshEdits(m: Msh, edits: MeshEdit[]): { msh: Msh; notes: st
     }
     if (tags.length) blocks.push({ ...b, conn, tags });
   }
-  if (dropped) notes.push(`${dropped} elemento(s) de fronteira retirado(s) dos grupos por deixarem de ser fronteira`);
+  if (dropped) notes.push(`${pl(dropped, "elemento de fronteira retirado", "elementos de fronteira retirados")} dos grupos por deixarem de ser fronteira`);
   const used = new Set<number>();
   for (const b of blocks) b.conn.forEach((n) => used.add(n));
   for (const t of [...nodes.keys()]) if (!used.has(t)) nodes.delete(t);

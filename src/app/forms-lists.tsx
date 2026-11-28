@@ -4,6 +4,7 @@ import { FEATURE_LABELS, createsSheet } from "../doc/features.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { ExprInput, Field, RefList, Select, describeName, fmt, usePickTarget } from "./forms-base.tsx";
 import { AxisSelect, PlaneSelect } from "./forms-select.tsx";
+import { pl } from "../doc/plural.ts";
 
 /** Regiões escolhidas de um esboço ("contornos selecionados"); vazio = todos os contornos fechados. */
 export function RegionList({ sketch, value, onChange }: { sketch: string; value: RegionRef[] | undefined; onChange: (v: RegionRef[] | undefined) => void }) {
@@ -37,7 +38,7 @@ export function RegionList({ sketch, value, onChange }: { sketch: string; value:
             </li>
           );
         })}
-        {!sel.length && <li class="muted">Todos os contornos fechados{view ? ` · ${view.regionList.length} região(ões) no esboço` : ""}</li>}
+        {!sel.length && <li class="muted">Todos os contornos fechados{view ? ` · ${pl(view.regionList.length, "região", "regiões")} no esboço` : ""}</li>}
       </ul>
     </div>
   );

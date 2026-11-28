@@ -305,7 +305,7 @@ test("CalculiX: deslocamento em referencial local (*TRANSFORM, CLOAD local, rea�
   // cilíndrico: TYPE=C e aviso dos nós sobre o eixo (1 e 4 estão em x = y = 0)
   const cy = calculixDeck({ ...base, solver: "calculix", loads: [{ kind: "displacement", group: "L1_FIXED", u: [0, null, null], csys: { type: "cyl", a: [0, 0, 0], b: [0, 0, 1] } }] }, m);
   assert.match(cy.inp, /\*TRANSFORM, NSET=N_L1_FIXED, TYPE=C\n0, 0, 0, 0, 0, 1\n/);
-  assert.ok(cy.warnings.includes("Referencial cilíndrico de L1_FIXED: 2 nó(s) sobre o eixo, sem direção radial definida"), JSON.stringify(cy.warnings));
+  assert.ok(cy.warnings.includes("Referencial cilíndrico de L1_FIXED: 2 nós sobre o eixo, sem direção radial definida"), JSON.stringify(cy.warnings));
 });
 
 test("code_aster: referenciais locais recusados (só no CalculiX)", () => {

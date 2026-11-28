@@ -4,6 +4,11 @@ import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { cpus, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+// src/doc/plural.ts
+/** `n` seguido da forma certa: singular só para 1 (0 e 2+ levam plural, como em português). */
+function pl(n, singular, plural) {
+	return `${n} ${n === 1 ? singular : plural}`;
+}
 // src/doc/expr.ts
 var ExprError = class extends Error {
 	pos;
@@ -319,7 +324,7 @@ function parse(src) {
 				eat(")");
 				const fn = FUNCS[t.v];
 				if (!fn) throw new ExprError(`Função desconhecida "${t.v}"`, t.pos);
-				if (args.length < fn.n[0] || args.length > fn.n[1]) throw new ExprError(`"${t.v}" espera ${fn.n[0] === fn.n[1] ? fn.n[0] : `${fn.n[0]}–${fn.n[1]}`} argumento(s)`, t.pos);
+				if (args.length < fn.n[0] || args.length > fn.n[1]) throw new ExprError(`"${t.v}" espera ${fn.n[0] === fn.n[1] ? pl(fn.n[0], "argumento", "argumentos") : `${fn.n[0]}–${fn.n[1]} argumentos`}`, t.pos);
 				return {
 					k: "call",
 					fn: t.v,
@@ -1843,9 +1848,9 @@ function meshQuality(m, bodies, shell = false) {
 		});
 	});
 	const notes = [];
-	if (errors) notes.push(`${errors} elemento(s) invertido(s) ou degenerado(s) (jacobiano ≤ 0): o cálculo não é fiável — refaça a malha`);
+	if (errors) notes.push(`${pl(errors, "elemento invertido ou degenerado", "elementos invertidos ou degenerados")} (jacobiano ≤ 0): o cálculo não é fiável — refaça a malha`);
 	const warn = metrics.reduce((s, x) => s + x.limits.reduce((t, l, li) => t + (l.level === "warning" ? x.fail[li] : 0), 0), 0);
-	if (warn) notes.push(`${warn} assinalamento(s) de qualidade (elementos distorcidos): confirme se estão em zonas que importam para o resultado`);
+	if (warn) notes.push(`${pl(warn, "assinalamento", "assinalamentos")} de qualidade (elementos distorcidos): confirme se estão em zonas que importam para o resultado`);
 	return {
 		elements: total,
 		nodes: nUsed,
@@ -3255,7 +3260,7 @@ function calculixDeck(c, m) {
 			nodeCs.set(n, cs);
 			if (!csysAxes(cs, m.nodes.get(n))) onAxis++;
 		}
-		if (onAxis) warnings.push(`Referencial cilíndrico de ${ld.group}: ${onAxis} nó(s) sobre o eixo, sem direção radial definida`);
+		if (onAxis) warnings.push(`Referencial cilíndrico de ${ld.group}: ${pl(onAxis, "nó", "nós")} sobre o eixo, sem direção radial definida`);
 		L.push(`*TRANSFORM, NSET=N_${ld.group}, TYPE=${cs.type === "cyl" ? "C" : "R"}`, [...cs.a, ...cs.b].map(fmt$1).join(", "));
 	}
 	for (const ld of c.loads) {
@@ -3848,7 +3853,7 @@ function meshPreview(c, m) {
 	}[k] ?? k}`).join(" + ");
 	const summary = [["Malha", `${quality.nodes} nós · ${types}`], shell ? ["Área da malha", `${quality.volume.toPrecision(6)} mm² · espessura ${c.shell.thickness} mm`] : ["Volume da malha", `${quality.volume.toPrecision(6)} mm³`]];
 	const flagged = quality.metrics.reduce((s, q) => s + q.fail.reduce((a, b) => a + b, 0), 0);
-	summary.push(["Verificação", quality.ok ? flagged ? `${flagged} assinalamento(s) — ver a qualidade` : "todos os elementos dentro dos limites" : "elementos inválidos (jacobiano ≤ 0)"]);
+	summary.push(["Verificação", quality.ok ? flagged ? `${pl(flagged, "assinalamento", "assinalamentos")} — ver a qualidade` : "todos os elementos dentro dos limites" : "elementos inválidos (jacobiano ≤ 0)"]);
 	return {
 		quality: report,
 		view,
@@ -4607,7 +4612,7 @@ function applyMeshEdits(m, edits) {
 			}
 			if (!hit.length) throw new Error(`${name}: não há nenhum elemento em ${fmt(ed.at)}${ed.radius ? ` (raio ${ed.radius} mm)` : ""}`);
 			hit.forEach((e) => dead.add(id(e)));
-			notes.push(`${hit.length} elemento(s) apagado(s) em ${fmt(ed.at)}`);
+			notes.push(`${pl(hit.length, "elemento apagado", "elementos apagados")} em ${fmt(ed.at)}`);
 		}
 	});
 	if (dead.size === tops.length) throw new Error("Edição da malha: as edições apagam todos os elementos");
@@ -4643,7 +4648,7 @@ function applyMeshEdits(m, edits) {
 			tags
 		});
 	}
-	if (dropped) notes.push(`${dropped} elemento(s) de fronteira retirado(s) dos grupos por deixarem de ser fronteira`);
+	if (dropped) notes.push(`${pl(dropped, "elemento de fronteira retirado", "elementos de fronteira retirados")} dos grupos por deixarem de ser fronteira`);
 	const used = /* @__PURE__ */ new Set();
 	for (const b of blocks) b.conn.forEach((n) => used.add(n));
 	for (const t of [...nodes.keys()]) if (!used.has(t)) nodes.delete(t);

@@ -93,7 +93,7 @@ async function main() {
     await p.click(".tabs button:has-text('Features')");
     await p.click("button.cmd:has-text('Extrusão')");
     await p.waitForSelector(".reflist.active");
-    check("contornos sobrepostos pedem regiões", (await p.textContent(".reflist")).includes("3 região"), (await p.textContent(".reflist")).slice(0, 90));
+    check("contornos sobrepostos pedem regiões", (await p.textContent(".reflist")).includes("3 regiões"), (await p.textContent(".reflist")).slice(0, 90));
     await p.keyboard.press("Control+5");
     const vb2 = await p.locator(".viewport").boundingBox();
     const wpp = 240 / vb2.height;

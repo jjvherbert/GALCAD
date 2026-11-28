@@ -8,6 +8,7 @@ import { renderDrawing } from "../drawing/render.ts";
 import { toPDF } from "../drawing/pdf.ts";
 import { toDXF } from "../drawing/dxf.ts";
 import { toSVG } from "../drawing/svg.ts";
+import { pl } from "../doc/plural.ts";
 
 /** Nome de ficheiro portável: sem acentos nem caracteres especiais (alguns browsers rejeitam-nos). */
 export const safeFileName = (n: string) => n.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.-]+/g, "_") || "peca";
@@ -93,5 +94,5 @@ export function exportDrawing(format: "pdf" | "dxf" | "svg") {
   if (format === "pdf") download(`${name}.pdf`, toPDF(layout, d.name) as BlobPart, "application/pdf");
   else if (format === "dxf") download(`${name}.dxf`, toDXF(layout) as BlobPart, "application/dxf");
   else download(`${name}.svg`, toSVG(layout, d.name), "image/svg+xml");
-  store.set({ message: `Exportado ${format.toUpperCase()} (${d.sheet.size}, ${d.sheet.scale.join(":")})${layout.warnings.length ? ` com ${layout.warnings.length} aviso(s)` : ""}` });
+  store.set({ message: `Exportado ${format.toUpperCase()} (${d.sheet.size}, ${d.sheet.scale.join(":")})${layout.warnings.length ? ` com ${pl(layout.warnings.length, "aviso", "avisos")}` : ""}` });
 }

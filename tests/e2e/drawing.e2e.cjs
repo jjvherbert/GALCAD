@@ -37,7 +37,7 @@ async function main() {
     // a vista de cima (2.ª) tem o esboço do retângulo paralelo: importar cotas do modelo
     await p.click(".drawing-panel .tree .feat >> nth=1");
     await p.click(".drawing-panel button:has-text('Importar cotas do modelo')"); await idle();
-    check("cotas do modelo importadas", /2 cota\(s\) importada/.test(await p.textContent(".statusbar")), (await p.textContent(".statusbar")).slice(0, 120));
+    check("cotas do modelo importadas", /2 cotas importadas/.test(await p.textContent(".statusbar")), (await p.textContent(".statusbar")).slice(0, 120));
     const svgText = await p.$eval(".sheet-svg", (e) => e.textContent);
     check("cotas 100 e 60 na folha", /100/.test(svgText) && /60/.test(svgText));
     check("legenda com o número e o material", /GK-001/.test(svgText) && /Aço S235JR/.test(svgText) && /Placa base/.test(svgText));
@@ -73,7 +73,7 @@ async function main() {
     await p.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4); await idle();
     await p.waitForFunction(() => document.querySelectorAll(".sheet-svg line").length > 50, null, { timeout: 120000 });
     await p.click(".drawing-panel button:has-text('Balões automáticos')"); await idle();
-    check("balões automáticos", /2 balão/.test(await p.textContent(".statusbar")), (await p.textContent(".statusbar")).slice(0, 100));
+    check("balões automáticos", /2 balões/.test(await p.textContent(".statusbar")), (await p.textContent(".statusbar")).slice(0, 100));
     await p.click("[role=tab]:has-text('Anotação')");
     await p.click(".commands button[title^='Tabela de BOM']");
     await p.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.7); await idle();

@@ -8,6 +8,7 @@ import { applyOp } from "../boolean.ts";
 import { nameFrom } from "./solid.ts";
 import { connectedParts, seamDeviations, simplifyBody } from "./gsd.ts";
 import { type Step, sew, solidsOf } from "./surface-common.ts";
+import { pl } from "../../doc/plural.ts";
 
 export const knit: Step<KnitFeature & Feature> = (ctx, f, report) => {
   if (!f.sheets.length) throw new Error("Escolha os corpos de superfície a costurar");
@@ -18,7 +19,7 @@ export const knit: Step<KnitFeature & Feature> = (ctx, f, report) => {
   const info = { title: "Costura", rows: [["Faces", String(explore(sewn.shape, "face").length)], ["Arestas livres", String(sewn.freeEdges)]] as [string, string][] };
   report.info = info;
   if (f.makeSolid) {
-    if (sewn.freeEdges > 0) throw new Error(`A costura tem ${sewn.freeEdges} aresta(s) livre(s): não fecha um volume (feche as aberturas ou aumente a tolerância)`);
+    if (sewn.freeEdges > 0) throw new Error(`A costura tem ${pl(sewn.freeEdges, "aresta livre", "arestas livres")}: não fecha um volume (feche as aberturas ou aumente a tolerância)`);
     const tool = nameFrom(solidsOf(sewn.shape), f.id, known);
     if (volume(tool.shape).volume <= 0) throw new Error("O sólido costurado tem volume nulo");
     const op = f.op ?? "add";
@@ -34,7 +35,7 @@ export const knit: Step<KnitFeature & Feature> = (ctx, f, report) => {
   if (f.checkConnected && parts > 1) throw new Error(`O resultado tem ${parts} partes desligadas (aumente a tolerância ou acrescente superfícies de ligação)`);
   if (f.checkTangency) {
     const bad = seamDeviations(body).filter((x) => x.deg > 0.5);
-    if (bad.length) throw new Error(`${bad.length} aresta(s) costurada(s) não tangente(s) (máx. ${Math.max(...bad.map((x) => x.deg)).toFixed(1)}°)`);
+    if (bad.length) throw new Error(`${pl(bad.length, "aresta costurada não tangente", "arestas costuradas não tangentes")} (máx. ${Math.max(...bad.map((x) => x.deg)).toFixed(1)}°)`);
   }
   for (const id of f.sheets) ctx.sheets.delete(id);
   ctx.sheets.set(f.id, body);
