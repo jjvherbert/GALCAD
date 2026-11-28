@@ -4,11 +4,12 @@
 // precedência do tipo (SolidWorks): extremidade > centro > interseção > ponto médio > quadrante >
 // tangente/perpendicular > inferência > sobre a curva > eixos > grelha; em empate, ganha o mais
 // próximo do cursor. Os snaps em pontos (extremidade, centro) usam 8 px; os em curvas 6 px.
-import { type P2, entityPoints, isImplicit, pt } from "../sketch/geometry.ts";
-import { type Piece, pieceIntersections, pieces } from "../sketch/modify.ts";
+import { type P2 } from "../sketch/geometry.ts";
+import { type Piece, pieceIntersections } from "../sketch/modify.ts";
 import { type SketchData, addConstraint, addPoint, inferHV, mergePoints } from "../sketch/ops.ts";
 import { projectOn } from "./sketch-geom.ts";
 import { type Hit, hitAtIn } from "./sketch-hit.ts";
+import { excluded, nearBox, sketchIndex, worldTol } from "./sketch-index.ts";
 import { type Snap } from "./sketch-types.ts";
 
 export type SnapKind =
@@ -66,16 +67,23 @@ export interface SnapProvider {
 
 const dist = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
+// Desempenho (com milhares de entidades): os fornecedores percorrem o índice do esboço
+// (`sketchIndex`, calculado uma vez por objeto de entidades) e descartam primeiro, no mundo, o que
+// está claramente longe do cursor (`worldTol`, com folga); a medição exata continua em píxeis.
+
+/** Fora da caixa ±tol à volta de `w` (filtro largo, eixo a eixo)? */
+const far = (p: P2, w: P2, tol: number) => Math.abs(p[0] - w[0]) > tol || Math.abs(p[1] - w[1]) > tol;
+
 /** Pontos existentes; um ponto que é centro de círculo/arco é um snap de centro. */
 const pointsProvider: SnapProvider = {
   kind: "endpoint", priority: SNAP_PRIORITY.endpoint,
-  find(c, { ents, S }, exclude) {
-    const centres = new Set(Object.values(ents).flatMap((e) => (e.type === "circle" || e.type === "arc" ? [e.c] : [])));
+  find(c, { ents, S, W }, exclude) {
+    const w = W(c[0], c[1]), tol = worldTol(W, c[0], c[1], POINT_TOL);
     const out: Candidate[] = [];
-    for (const [id, e] of Object.entries(ents)) {
-      if (e.type !== "point" || exclude?.has(id) || (isImplicit(id) && id !== "O")) continue;
-      const d = dist(S([e.x, e.y]), c);
-      if (d < POINT_TOL) out.push({ kind: centres.has(id) ? "centre" : "endpoint", p: [e.x, e.y], id, d });
+    for (const { id, p, implicit, centre } of sketchIndex(ents).points) {
+      if (exclude?.has(id) || (implicit && id !== "O") || far(p, w, tol)) continue;
+      const d = dist(S(p), c);
+      if (d < POINT_TOL) out.push({ kind: centre ? "centre" : "endpoint", p, id, d });
     }
     return out;
   },
@@ -84,44 +92,38 @@ const pointsProvider: SnapProvider = {
 /** Ponto médio de retas: cria um ponto novo com a relação «ponto médio». */
 const midpointProvider: SnapProvider = {
   kind: "midpoint", priority: SNAP_PRIORITY.midpoint,
-  find(c, { ents, S }, exclude) {
+  find(c, { ents, S, W }, exclude) {
+    const w = W(c[0], c[1]), tol = worldTol(W, c[0], c[1], POINT_TOL);
     const out: Candidate[] = [];
-    for (const [id, e] of Object.entries(ents)) {
-      if (e.type !== "line" || isImplicit(id) || exclude?.has(id) || exclude?.has(e.p1) || exclude?.has(e.p2)) continue;
-      const a = pt(ents, e.p1), b = pt(ents, e.p2);
-      const m: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const d = dist(S(m), c);
-      if (d < POINT_TOL) out.push({ kind: "midpoint", p: m, refs: [id], d });
+    for (const { c: ln, mid } of sketchIndex(ents).lines) {
+      if (excluded(ln, exclude) || far(mid, w, tol)) continue;
+      const d = dist(S(mid), c);
+      if (d < POINT_TOL) out.push({ kind: "midpoint", p: mid, refs: [ln.id], d });
     }
     return out;
   },
 };
 
-/** Curvas reais que podem dar snap (não implícitas, não excluídas, sem pontos excluídos). */
-function curves(ents: Hit["ents"], exclude?: Set<string>): string[] {
-  return Object.entries(ents).filter(([id, e]) => e.type !== "point" && !isImplicit(id) && !exclude?.has(id)
-    && !entityPoints(e).some((q) => exclude?.has(q))).map(([id]) => id);
-}
-
 const TAU = 2 * Math.PI;
 const wrap = (a: number) => ((a % TAU) + TAU) % TAU;
+
+/** Distância (mundo) de um ponto ao círculo de uma peça circular. */
+const circGap = (pc: Piece & { k: "circ" }, w: P2) => Math.abs(Math.hypot(w[0] - pc.c[0], w[1] - pc.c[1]) - pc.r);
 
 /** Quadrantes de círculos e arcos (0°, 90°, 180°, 270°; nos arcos, só os que estão no arco). */
 const quadrantProvider: SnapProvider = {
   kind: "quadrant", priority: SNAP_PRIORITY.quadrant,
-  find(c, { ents, S }, exclude) {
+  find(c, { ents, S, W }, exclude) {
+    const w = W(c[0], c[1]), tol = worldTol(W, c[0], c[1], POINT_TOL);
     const out: Candidate[] = [];
-    for (const id of curves(ents, exclude)) {
-      const e = ents[id];
-      if (e.type !== "circle" && e.type !== "arc") continue;
-      const [pc] = pieces(ents, id);
-      if (pc?.k !== "circ") continue;
+    for (const { c: cv, pc } of sketchIndex(ents).circs) {
+      if (excluded(cv, exclude) || circGap(pc, w) > tol) continue;
       for (let i = 0; i < 4; i++) {
         const a = (i * Math.PI) / 2;
         if (pc.sw !== undefined && wrap(a - pc.a0!) > pc.sw + 1e-9) continue;
         const p: P2 = [pc.c[0] + pc.r * Math.cos(a), pc.c[1] + pc.r * Math.sin(a)];
         const d = dist(S(p), c);
-        if (d < POINT_TOL) out.push({ kind: "quadrant", p, on: id, d });
+        if (d < POINT_TOL) out.push({ kind: "quadrant", p, on: cv.id, d });
       }
     }
     return out;
@@ -130,7 +132,7 @@ const quadrantProvider: SnapProvider = {
 
 /** Distância (no mundo) de um ponto a uma peça; nos arcos, ao círculo inteiro (filtro largo). */
 function pieceDist(pc: Piece, w: P2): number {
-  if (pc.k === "circ") return Math.abs(Math.hypot(w[0] - pc.c[0], w[1] - pc.c[1]) - pc.r);
+  if (pc.k === "circ") return circGap(pc, w);
   const dx = pc.b[0] - pc.a[0], dy = pc.b[1] - pc.a[1], l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((w[0] - pc.a[0]) * dx + (w[1] - pc.a[1]) * dy) / l2)) : 0;
   return Math.hypot(w[0] - pc.a[0] - t * dx, w[1] - pc.a[1] - t * dy);
@@ -146,17 +148,21 @@ const intersectionProvider: SnapProvider = {
     const w = W(c[0], c[1]);
     const o = S([0, 0]), u = S([1, 0]);
     const tol = POINT_TOL / (Math.hypot(u[0] - o[0], u[1] - o[1]) || 1);
+    const idx = sketchIndex(ents);
     // só as curvas a menos da tolerância do cursor entram nos pares
-    const near = curves(ents, exclude).map((id) => ({ id, ps: pieces(ents, id) }))
-      .filter(({ ps }) => ps.some((pc) => pieceDist(pc, w) < tol));
-    const existing = Object.values(ents).flatMap((e) => (e.type === "point" ? [S([e.x, e.y])] : []));
+    const near = idx.curves.filter((cv) => !excluded(cv, exclude) && nearBox(cv.box, w, tol)
+      && cv.ps.some((pc) => pieceDist(pc, w) < tol));
+    if (near.length < 2) return [];
+    const tE = worldTol(W, c[0], c[1], 0.5);
+    // já há um ponto (implícitos incluídos) a menos de 0,5 px da interseção?
+    const taken = (x: P2, sx: [number, number]) => idx.points.some(({ p }) => !far(p, x, tE) && dist(S(p), sx) < 0.5);
     const out: Candidate[] = [];
     for (let i = 0; i < near.length; i++) {
       for (let j = i + 1; j < near.length; j++) {
         for (const p of near[i].ps) for (const q of near[j].ps) {
           for (const x of pieceIntersections(p, q)) {
             const sx = S(x), d = dist(sx, c);
-            if (d >= POINT_TOL || existing.some((y) => dist(y, sx) < 0.5)) continue;
+            if (d >= POINT_TOL || taken(x, sx)) continue;
             out.push({ kind: "intersection", p: x, refs: [near[i].id, near[j].id], d });
           }
         }
@@ -187,14 +193,12 @@ const onCurveProvider: SnapProvider = {
  */
 const tangentProvider: SnapProvider = {
   kind: "tangent", priority: SNAP_PRIORITY.tangent,
-  find(c, { ents, S, from }, exclude) {
+  find(c, { ents, S, W, from }, exclude) {
     if (!from) return [];
+    const w = W(c[0], c[1]), tol = worldTol(W, c[0], c[1], POINT_TOL);
     const out: Candidate[] = [];
-    for (const id of curves(ents, exclude)) {
-      const e = ents[id];
-      if (e.type !== "circle" && e.type !== "arc") continue;
-      const [pc] = pieces(ents, id);
-      if (pc?.k !== "circ") continue;
+    for (const { c: cv, pc } of sketchIndex(ents).circs) {
+      if (excluded(cv, exclude) || circGap(pc, w) > tol) continue;
       const dx = from[0] - pc.c[0], dy = from[1] - pc.c[1], dd = Math.hypot(dx, dy);
       // dentro do círculo ou sobre ele não há tangente vinda do início
       if (dd <= pc.r * (1 + 1e-9)) continue;
@@ -203,7 +207,7 @@ const tangentProvider: SnapProvider = {
         if (pc.sw !== undefined && wrap(a - pc.a0!) > pc.sw + 1e-9) continue;
         const p: P2 = [pc.c[0] + pc.r * Math.cos(a), pc.c[1] + pc.r * Math.sin(a)];
         const d = dist(S(p), c);
-        if (d < POINT_TOL) out.push({ kind: "tangent", p, on: id, refs: [id], d });
+        if (d < POINT_TOL) out.push({ kind: "tangent", p, on: cv.id, refs: [cv.id], d });
       }
     }
     return out;
@@ -216,38 +220,33 @@ const tangentProvider: SnapProvider = {
  */
 const perpendicularProvider: SnapProvider = {
   kind: "perpendicular", priority: SNAP_PRIORITY.perpendicular,
-  find(c, { ents, S, from }, exclude) {
+  find(c, { ents, S, W, from }, exclude) {
     if (!from) return [];
+    const w = W(c[0], c[1]), tol = worldTol(W, c[0], c[1], POINT_TOL);
     const out: Candidate[] = [];
-    for (const id of curves(ents, exclude)) {
-      const e = ents[id];
-      if (e.type !== "line") continue;
-      const a = pt(ents, e.p1), b = pt(ents, e.p2);
+    for (const { c: ln, a, b } of sketchIndex(ents).lines) {
+      if (excluded(ln, exclude)) continue;
       const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
       if (!l2) continue;
       const t = ((from[0] - a[0]) * dx + (from[1] - a[1]) * dy) / l2;
       if (t < -1e-9 || t > 1 + 1e-9) continue;
       const p: P2 = [a[0] + t * dx, a[1] + t * dy];
+      if (far(p, w, tol)) continue;
       // o início já está na reta: a linha teria comprimento nulo
       if (dist(S(p), S(from)) < POINT_TOL) continue;
       const d = dist(S(p), c);
-      if (d < POINT_TOL) out.push({ kind: "perpendicular", p, on: id, refs: [id], d });
+      if (d < POINT_TOL) out.push({ kind: "perpendicular", p, on: ln.id, refs: [ln.id], d });
     }
     return out;
   },
 };
 
-/** Linhas retas que podem guiar uma inferência: [id, início, direção unitária, comprimento]. */
-function lineDirs(ents: Hit["ents"], exclude?: Set<string>): [string, P2, P2, number][] {
-  const out: [string, P2, P2, number][] = [];
-  for (const id of curves(ents, exclude)) {
-    const e = ents[id];
-    if (e.type !== "line") continue;
-    const a = pt(ents, e.p1), b = pt(ents, e.p2), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len > 1e-12) out.push([id, a, [(b[0] - a[0]) / len, (b[1] - a[1]) / len], len]);
-  }
-  return out;
-}
+/** Retas que podem guiar uma inferência (com comprimento, não excluídas). */
+const guideLines = (ents: Hit["ents"], exclude?: Set<string>) =>
+  sketchIndex(ents).lines.filter((l) => l.len > 1e-12 && !excluded(l.c, exclude));
+
+/** Distância (mundo) de `w` à reta infinita por `o` com direção unitária `u`. */
+const lineGap = (o: P2, u: P2, w: P2) => Math.abs((w[0] - o[0]) * u[1] - (w[1] - o[1]) * u[0]);
 
 /**
  * Inferência «paralela» (SolidWorks: linha de inferência castanha): a linha em curso, a partir do
@@ -258,13 +257,14 @@ const parallelProvider: SnapProvider = {
   kind: "inference", priority: SNAP_PRIORITY.inference,
   find(c, { ents, S, W, from }, exclude) {
     if (!from) return [];
-    const w = W(c[0], c[1]), out: Candidate[] = [];
-    for (const [id, , u] of lineDirs(ents, exclude)) {
+    const w = W(c[0], c[1]), tol = worldTol(W, c[0], c[1], CURVE_TOL), out: Candidate[] = [];
+    for (const { c: ln, u } of guideLines(ents, exclude)) {
+      if (lineGap(from, u, w) > tol) continue;
       const t = (w[0] - from[0]) * u[0] + (w[1] - from[1]) * u[1];
       const p: P2 = [from[0] + t * u[0], from[1] + t * u[1]];
       if (dist(S(p), S(from)) < POINT_TOL) continue;
       const d = dist(S(p), c);
-      if (d < CURVE_TOL) out.push({ kind: "inference", p, refs: [id], guide: [from, p], d });
+      if (d < CURVE_TOL) out.push({ kind: "inference", p, refs: [ln.id], guide: [from, p], d });
     }
     return out;
   },
@@ -277,14 +277,15 @@ const parallelProvider: SnapProvider = {
 const extensionProvider: SnapProvider = {
   kind: "inference", priority: SNAP_PRIORITY.inference,
   find(c, { ents, S, W }, exclude) {
-    const w = W(c[0], c[1]), out: Candidate[] = [];
-    for (const [id, a, u, len] of lineDirs(ents, exclude)) {
+    const w = W(c[0], c[1]), tol = worldTol(W, c[0], c[1], CURVE_TOL), out: Candidate[] = [];
+    for (const { c: ln, a, u, len } of guideLines(ents, exclude)) {
+      if (lineGap(a, u, w) > tol) continue;
       const t = (w[0] - a[0]) * u[0] + (w[1] - a[1]) * u[1];
       if (t >= 0 && t <= len) continue;
       const p: P2 = [a[0] + t * u[0], a[1] + t * u[1]];
       const q: P2 = t < 0 ? a : [a[0] + len * u[0], a[1] + len * u[1]];
       const d = dist(S(p), c);
-      if (d < CURVE_TOL) out.push({ kind: "inference", p, refs: [id], guide: [q, p], d });
+      if (d < CURVE_TOL) out.push({ kind: "inference", p, refs: [ln.id], guide: [q, p], d });
     }
     return out;
   },
