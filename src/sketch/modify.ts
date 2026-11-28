@@ -183,6 +183,30 @@ export function trim(s0: SketchData, id: string, click: P2): SketchData {
 }
 
 /** Apaga pontos que deixaram de ser usados por curvas (e as suas restrições). */
+/**
+ * Canto virtual (como no SolidWorks): depois de um boleado ou chanfro, o vértice antigo fica como ponto de
+ * construção sobre as duas retas, e as cotas e relações que lhe estavam presas continuam a valer. O
+ * comprimento de cada reta aparada passa a medir-se do canto virtual ao extremo afastado, e o ângulo
+ * [reta, canto] passa ao extremo novo da reta (a direção é a mesma).
+ */
+export function keepVirtualCorner(s: SketchData, corner: string, lines: [lid: string, newEnd: string, farEnd: string][]): SketchData {
+  const cp = s.entities[corner];
+  if (!cp || cp.type !== "point") return s;
+  const byLine = new Map(lines.map(([lid, ne, fe]) => [lid, { ne, fe }]));
+  let out: SketchData = {
+    entities: { ...s.entities, [corner]: { ...cp, construction: true, virtual: true } },
+    constraints: s.constraints.map((c) => {
+      const l = c.refs.length === 1 ? byLine.get(c.refs[0]) : undefined;
+      if (c.type === "distance" && l) return { ...c, refs: [corner, l.fe] };
+      const la = c.refs.length === 2 && c.refs[1] === corner ? byLine.get(c.refs[0]) : undefined;
+      if (c.type === "angle" && la) return { ...c, refs: [c.refs[0], la.ne] };
+      return c;
+    }),
+  };
+  for (const [lid] of lines) out = addConstraint(out, "pointOn", [corner, lid]).s;
+  return out;
+}
+
 export function dropOrphans(s: SketchData, candidates: string[]): SketchData {
   const used = new Set(Object.values(s.entities).flatMap(entityPoints));
   const gone = candidates.filter((p) => s.entities[p] && !used.has(p));
@@ -254,7 +278,7 @@ export function sketchFillet(s0: SketchData, corner: string, r: number): SketchD
   if (dT >= dist(P, other(lines[0][1])) || dT >= dist(P, other(lines[1][1]))) return null;
   const T1 = add(P, mul(u1, dT)), T2 = add(P, mul(u2, dT));
   const C = add(P, mul(norm(add(u1, u2)), r / Math.sin(theta)));
-  let s: SketchData = { entities: { ...s0.entities }, constraints: s0.constraints.filter((c) => !c.refs.includes(corner)) };
+  let s: SketchData = { entities: { ...s0.entities }, constraints: s0.constraints };
   const p1 = addPoint(s, T1); s = p1.s;
   const p2 = addPoint(s, T2); s = p2.s;
   const pc = addPoint(s, C, true); s = pc.s;
@@ -272,7 +296,8 @@ export function sketchFillet(s0: SketchData, corner: string, r: number): SketchD
   s = addConstraint(s, "tangent", [lines[0][0], arc.id]).s;
   s = addConstraint(s, "tangent", [lines[1][0], arc.id]).s;
   s = addConstraint(s, "radius", [arc.id], r).s;
-  return dropOrphans(s, [corner]);
+  const farOf = (l: Line) => (l.p1 === corner ? l.p2 : l.p1);
+  return keepVirtualCorner(s, corner, [[lines[0][0], p1.id, farOf(lines[0][1])], [lines[1][0], p2.id, farOf(lines[1][1])]]);
 }
 
 // ---------------------------------------------------------------------------

@@ -11,7 +11,7 @@ import type { Expr, PlaneRef, TopoRef } from "./types-base.ts";
  * e os seus pontos ficam fixos para o solver.
  */
 export type SketchEntity =
-  | { type: "point"; x: number; y: number; construction?: boolean; fixed?: boolean }
+  | { type: "point"; x: number; y: number; construction?: boolean; fixed?: boolean; virtual?: boolean }
   | { type: "line"; p1: string; p2: string; construction?: boolean; ext?: TopoRef }
   | { type: "circle"; c: string; r: number; construction?: boolean; ext?: TopoRef }
   /** Arco no sentido anti-horário de s para e, centro c. */

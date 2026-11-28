@@ -128,8 +128,16 @@ function toPrimitives(c: SketchConstraint, ents: Record<string, SketchEntity>, v
     case "tangent": {
       if (ka === "line" && kb === "circle") return [P({ id, type: "tangent_lc", l_id: a, c_id: b })];
       if (ka === "circle" && kb === "line") return [P({ id, type: "tangent_lc", l_id: b, c_id: a })];
-      if (ka === "line" && kb === "arc") return [P({ id, type: "tangent_la", l_id: a, a_id: b })];
-      if (ka === "arc" && kb === "line") return [P({ id, type: "tangent_la", l_id: b, a_id: a })];
+      if ((ka === "line" && kb === "arc") || (ka === "arc" && kb === "line")) {
+        const [lid, aid] = ka === "line" ? [a, b] : [b, a];
+        const l = line(lid), arc = ents[aid] as Extract<SketchEntity, { type: "arc" }>;
+        // Ponta comum (boleado): o `tangent_la` mede a distância centro–reta, que com o ponto já na reta
+        // e no arco tem raiz dupla e deixa graus de liberdade falsos. Na ponta, tangência é o raio
+        // centro→ponta perpendicular à reta.
+        const shared = [arc.s, arc.e].find((q) => q === l.p1 || q === l.p2);
+        if (shared) return [P({ id, type: "perpendicular_pppp", l1p1_id: l.p1, l1p2_id: l.p2, l2p1_id: arc.c, l2p2_id: shared })];
+        return [P({ id, type: "tangent_la", l_id: lid, a_id: aid })];
+      }
       if (ka === "circle" && kb === "circle") return [P({ id, type: "tangent_cc", c1_id: a, c2_id: b })];
       if (ka === "circle" && kb === "arc") return [P({ id, type: "tangent_ca", c_id: a, a_id: b })];
       if (ka === "arc" && kb === "circle") return [P({ id, type: "tangent_ca", c_id: b, a_id: a })];

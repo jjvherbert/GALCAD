@@ -457,6 +457,21 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
           })()}
           {points.map(([id, e]) => {
             const [x, y] = S([(e as { x: number }).x, (e as { y: number }).y]);
+            if ("virtual" in e && e.virtual) {
+              // canto virtual (SolidWorks): cruz no vértice e prolongamento tracejado até à ponta mais próxima
+              // de cada reta em que está, para se ver de onde vêm as cotas
+              const ext = draft.constraints.filter((c) => c.type === "pointOn" && c.refs[0] === id).flatMap((c) => {
+                const l = ents[c.refs[1]];
+                if (l?.type !== "line") return [];
+                const a = ents[l.p1] as { x: number; y: number }, b = ents[l.p2] as { x: number; y: number };
+                if (!a || !b) return [];
+                const px = (e as { x: number }).x, py = (e as { y: number }).y;
+                const q = Math.hypot(a.x - px, a.y - py) < Math.hypot(b.x - px, b.y - py) ? a : b;
+                const [qx, qy] = S([q.x, q.y]);
+                return [<line key={c.id} class="vcorner-ext" x1={x} y1={y} x2={qx} y2={qy} />];
+              });
+              return <g key={id} class="vcorner">{ext}<path class={`pt vx ${cls(id, e)}`} d={`M${x - 4},${y - 4}L${x + 4},${y + 4}M${x - 4},${y + 4}L${x + 4},${y - 4}`} /></g>;
+            }
             return <rect key={id} x={x - 3} y={y - 3} width={6} height={6} class={`pt ${cls(id, e)}`} />;
           })}
           <circle cx={v.tx} cy={v.ty} r={4} class={`origin ${hover === "O" || sel.includes("O") ? "hover" : ""}`} />

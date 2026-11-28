@@ -1,7 +1,7 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { initSolver, solveSketch } from "../src/sketch/solver.ts";
-import { addCircle, addLine, addPoint, addRectangle, type SketchData } from "../src/sketch/ops.ts";
+import { addCircle, addConstraint, addLine, addPoint, addRectangle, type SketchData } from "../src/sketch/ops.ts";
 import { sketchChamfer } from "../src/sketch/chamfer.ts";
 import { extend, offset, sketchFillet, trim } from "../src/sketch/modify.ts";
 import { findProfiles } from "../src/sketch/profiles.ts";
@@ -127,6 +127,55 @@ test("chanfro com distância e ângulo: 45° iguala as distâncias, 30° dá d·
   const c = sketchChamfer(r.s, r.points[2], { mode: "angle", d: 6, angle: 30 })!;
   assert.ok(c.constraints.some((k) => k.type === "angle" && k.value === 30));
   assert.equal(sketchChamfer(r.s, r.points[2], { mode: "angle", d: 6, angle: 90 }), null); // ângulo impossível num canto reto
+});
+
+// retângulo 40×20 cotado e com o canto 0 fixo: totalmente definido
+function dimRect() {
+  const r = addRectangle(empty(), [0, 0], [40, 20]);
+  let s = r.s;
+  s = { ...s, entities: { ...s.entities, [r.points[0]]: { ...(s.entities[r.points[0]] as { type: "point"; x: number; y: number }), fixed: true } } };
+  s = addConstraint(s, "distance", [r.lines[0]], 40).s;
+  s = addConstraint(s, "distance", [r.lines[1]], 20).s;
+  return { r, s };
+}
+
+test("canto virtual: boleado nos 4 cantos mantém as cotas e o esboço definido", () => {
+  const { r, s: s0 } = dimRect();
+  assert.equal(solveSketch(s0).dof, 0);
+  let s = s0;
+  for (const p of r.points) s = sketchFillet(s, p, 5)!;
+  for (const p of r.points) {
+    const e = s.entities[p];
+    assert.ok(e && e.type === "point" && e.virtual && e.construction, "o canto fica como ponto virtual");
+  }
+  assert.equal(s.constraints.filter((c) => c.type === "distance" && c.value === 40).length, 1);
+  assert.equal(s.constraints.filter((c) => c.type === "distance" && c.value === 20).length, 1);
+  const sol = solveSketch(s);
+  assert.ok(sol.ok, sol.message ?? "");
+  assert.equal(sol.dof, 0);
+  const pr = findProfiles(sol.entities);
+  assert.deepEqual(pr.errors, []);
+  assert.ok(Math.abs(Math.abs(pr.regions[0].outer.area) - (800 - 4 * (25 - Math.PI * 25 / 4))) < 0.2);
+  // mudar a cota de 40 para 60 continua a mexer no retângulo arredondado
+  const big = { ...s, constraints: s.constraints.map((c) => (c.type === "distance" && c.value === 40 ? { ...c, value: 60 } : c)) };
+  const sb = solveSketch(big);
+  assert.ok(sb.ok, sb.message ?? "");
+  assert.ok(Math.abs(Math.abs(findProfiles(sb.entities).regions[0].outer.area) - (1200 - 4 * (25 - Math.PI * 25 / 4))) < 0.2);
+});
+
+test("canto virtual: chanfro nos 4 cantos mantém as cotas e o esboço definido", () => {
+  const { r, s: s0 } = dimRect();
+  let s = s0;
+  for (const p of r.points) s = sketchChamfer(s, p, 5)!;
+  assert.ok(r.points.every((p) => (s.entities[p] as { virtual?: boolean }).virtual));
+  const sol = solveSketch(s);
+  assert.ok(sol.ok, sol.message ?? "");
+  assert.equal(sol.dof, 0);
+  const pr = findProfiles(sol.entities);
+  assert.deepEqual(pr.errors, []);
+  assert.ok(Math.abs(Math.abs(pr.regions[0].outer.area) - (800 - 4 * 12.5)) < 1e-6);
+  const a = chamferArea(sketchChamfer(dimRect().s, dimRect().r.points[2], { mode: "angle", d: 6, angle: 30 }));
+  assert.ok(Math.abs(a.area - (800 - 18 * Math.tan(Math.PI / 6))) < 1e-6);
 });
 
 test("deslocar um retângulo para fora e um círculo", () => {
