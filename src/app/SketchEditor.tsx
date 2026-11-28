@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import { type ConstraintType, type SketchEntity, DIMENSION_TYPES } from "../doc/types.ts";
 import { projTolOf, refEdgesOf, refGroupsOf } from "./sketch-ref.ts";
 import { type HitOpts, dimHitIn, hitAtIn, hitRefIn } from "./sketch-hit.ts";
-import { REL_GLYPH, relationPreview, snapIn } from "./sketch-snap.ts";
+import { REL_GLYPH, gridStep, relationPreview, snapIn } from "./sketch-snap.ts";
 import { finishSplineIn, handleClick } from "./sketch-click.ts";
 import { convertEdges } from "./sketch-convert.ts";
 import { type ChamferMode, type LastValues, type Prompt, LAST_DEFAULTS, applyPromptIn, saveDimIn } from "./sketch-cmd.ts";
@@ -173,7 +173,8 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
     // a linha em curso dá o ponto de partida para os snaps de tangente e perpendicular
     const from = drawing?.kind === "line" && ents[drawing.start] ? pt(ents, drawing.start) : undefined;
     const m = snapMods.current;
-    return snapIn({ ents, S, W, from }, sx, sy, exclude, { free: m.free, pick: m.pick });
+    const st = store.state.settings, grid = st.sketchGrid && st.sketchGridSnap ? gridStep(v.k) : undefined;
+    return snapIn({ ents, S, W, from, grid }, sx, sy, exclude, { free: m.free, pick: m.pick });
   }
 
   const drawTool = tool === "point" || tool === "line" || tool === "rect" || tool === "circle" || tool === "arc" || tool === "spline";

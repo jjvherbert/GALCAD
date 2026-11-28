@@ -5,23 +5,22 @@ import { evalExpr } from "../doc/expr.ts";
 import { type P2, measure, pt } from "../sketch/geometry.ts";
 import { dimGeometry } from "../sketch/dimgeom.ts";
 import { CONSTRAINT_GLYPH, CONSTRAINT_LABEL } from "../sketch/ops.ts";
+import { gridStep } from "./sketch-snap.ts";
 import { fmt } from "./sketch-types.ts";
 
 export function Grid({ v, w, h }: { v: { k: number; tx: number; ty: number }; w: number; h: number }) {
-  // passo de grelha "redondo" entre 15 e 75 px
-  let step = 1;
-  while (step * v.k < 15) step *= step.toString().startsWith("2") ? 2.5 : 2;
-  while (step * v.k > 75) step /= 2;
+  // passo 1-2-5×10ⁿ (o mesmo do snap à quadrícula); linha mais forte a cada 5 passos
+  const step = gridStep(v.k);
   const lines = [];
-  const x0 = Math.floor(-v.tx / v.k / step) * step, x1 = (w - v.tx) / v.k;
-  for (let x = x0, i = 0; x <= x1 && i < 400; x += step, i++) {
-    const sx = x * v.k + v.tx;
-    lines.push(<line key={`x${i}`} x1={sx} x2={sx} y1={0} y2={h} class={Math.abs(x / step / 5 - Math.round(x / step / 5)) < 1e-6 ? "g5" : "g"} />);
+  const ix0 = Math.floor(-v.tx / v.k / step), ix1 = Math.ceil((w - v.tx) / v.k / step);
+  for (let ix = ix0, i = 0; ix <= ix1 && i < 400; ix++, i++) {
+    const sx = ix * step * v.k + v.tx;
+    lines.push(<line key={`x${ix}`} x1={sx} x2={sx} y1={0} y2={h} class={ix % 5 === 0 ? "g5" : "g"} />);
   }
-  const y0 = Math.floor((v.ty - h) / v.k / step) * step, y1 = v.ty / v.k;
-  for (let y = y0, i = 0; y <= y1 && i < 400; y += step, i++) {
-    const sy = -y * v.k + v.ty;
-    lines.push(<line key={`y${i}`} y1={sy} y2={sy} x1={0} x2={w} class={Math.abs(y / step / 5 - Math.round(y / step / 5)) < 1e-6 ? "g5" : "g"} />);
+  const iy0 = Math.floor((v.ty - h) / v.k / step), iy1 = Math.ceil(v.ty / v.k / step);
+  for (let iy = iy0, i = 0; iy <= iy1 && i < 400; iy++, i++) {
+    const sy = -iy * step * v.k + v.ty;
+    lines.push(<line key={`y${iy}`} y1={sy} y2={sy} x1={0} x2={w} class={iy % 5 === 0 ? "g5" : "g"} />);
   }
   return <g class="grid">{lines}</g>;
 }

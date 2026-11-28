@@ -4,7 +4,7 @@ import { addArc, addCircle, addLine, addPoint, inferHV, type SketchData } from "
 import { allEntities } from "../src/sketch/geometry.ts";
 import { initSolver, sketchState, solveSketch } from "../src/sketch/solver.ts";
 import { type P2 } from "../src/sketch/geometry.ts";
-import { type Candidate, SNAP_PRIORITY, attachSnap, bareSnap, distinctSnaps, placePoint, rankSnaps, relationPreview, snapCandidates, snapIn } from "../src/app/sketch-snap.ts";
+import { type Candidate, SNAP_PRIORITY, attachSnap, bareSnap, distinctSnaps, gridStep, placePoint, rankSnaps, relationPreview, snapCandidates, snapIn } from "../src/app/sketch-snap.ts";
 
 // vista 1:1 com y para cima (como o editor): ecrã = (x, -y)
 const hit = (s: SketchData) => ({ ents: allEntities(s), S: (p: P2): [number, number] => [p[0], -p[1]], W: (sx: number, sy: number): P2 => [sx, -sy] });
@@ -513,4 +513,35 @@ test("distinctSnaps: tira duplicados do mesmo tipo, entidade e sítio no ecrã",
   const c = (kind: Candidate["kind"], p: P2, id?: string): Candidate => ({ kind, p, id, d: 0 } as Candidate);
   const out = distinctSnaps([c("endpoint", [0, 0], "a"), c("endpoint", [0.2, 0.1], "a"), c("on", [0, 0]), c("endpoint", [5, 0], "a")], S);
   assert.deepEqual(out.map((x) => x.kind), ["endpoint", "on", "endpoint"]);
+});
+
+test("gridStep: sequência 1-2-5×10ⁿ, o menor passo com pelo menos minPx no ecrã", () => {
+  assert.equal(gridStep(1), 20);       // 15 px → 20
+  assert.equal(gridStep(1.5), 10);     // 10 × 1.5 = 15
+  assert.equal(gridStep(4), 5);
+  assert.equal(gridStep(10), 2);
+  assert.equal(gridStep(100), 0.2);
+  assert.equal(gridStep(0.01), 2000);
+  assert.equal(gridStep(1, 50), 50);
+  assert.equal(gridStep(0), 1);
+  assert.equal(gridStep(NaN), 1);
+});
+
+test("snap à quadrícula: só com passo definido, nó redondo, sem relações", () => {
+  const h = hit(empty());
+  assert.equal(snapIn(h, 22, -38).kind, undefined);
+  const sn = snapIn({ ...h, grid: 10 }, 22, -38);
+  assert.equal(sn.kind, "grid");
+  assert.deepEqual(sn.p, [20, 40]);
+  assert.equal(snapIn({ ...h, grid: 20 }, 30, -30).kind, undefined); // a meio: a 14 px de todos os nós
+  const fine = snapIn({ ...hit(empty()), S: (p: P2): [number, number] => [p[0] * 100, -p[1] * 100], W: (sx: number, sy: number): P2 => [sx / 100, -sy / 100], grid: 0.1 }, 31, -69);
+  assert.deepEqual(fine.p, [0.3, 0.7]);
+});
+
+test("snap à quadrícula: a menor prioridade — extremidade e «sobre a curva» ganham", () => {
+  const { s, b } = scene();
+  const end = snapIn({ ...hit(s), grid: 10 }, 101, -51);
+  assert.equal(end.kind, "endpoint");
+  assert.equal(end.id, b);
+  assert.equal(snapIn({ ...hit(s), grid: 10 }, 33, -52).kind, "on");
 });
