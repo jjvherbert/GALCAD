@@ -320,6 +320,8 @@ export class Store {
   updateDraft(patch: Partial<Feature>) { featOps.updateDraft(this, patch); }
   confirmEdit() { featOps.confirmEdit(this); }
   cancelEdit() { featOps.cancelEdit(this); }
+  /** Extrusão/Revolução/Corte/Furo a partir do esboço aberto (barra do esboço, C5). */
+  featureFromSketch(kind: featOps.SketchFeatureKind) { featOps.featureFromSketch(this, kind); }
 
   // --- esboços, árvore e seleção (store-tree.ts) ---------------------------------
 

@@ -53,6 +53,38 @@ export function startFeature(s: Store, type: FeatureType, opts: Parameters<typeo
   s.rebuild();
 }
 
+/** Features que a barra do esboço cria a partir do esboço aberto (C5). */
+export type SketchFeatureKind = "extrude" | "cut" | "revolve" | "hole";
+
+/**
+ * Cria uma feature a partir do esboço aberto, como no SolidWorks (Extrusão/Revolução/Corte/Furo na
+ * barra do esboço): o esboço entra no documento só em memória (sem histórico nem gravação) e a feature
+ * abre logo a seguir a ele, já ligada a ele. Confirmar grava as duas num só passo; «Cancelar» volta ao
+ * esboço tal como estava.
+ */
+export function featureFromSketch(s: Store, kind: SketchFeatureKind) {
+  const sk = s.state.sketch;
+  if (!sk) return;
+  const base = s.state.doc;
+  let doc1: PartDoc;
+  if (sk.isNew) {
+    const { id: _id, ...rest } = sk.draft;
+    doc1 = addFeature(base, rest as never, sk.index).doc as PartDoc;
+  } else {
+    doc1 = updateFeature(base, sk.id, sk.draft) as PartDoc;
+  }
+  const at = doc1.features.findIndex((f) => f.id === sk.id);
+  if (at < 0) return;
+  s.set({ sketch: null, doc: doc1 });
+  const type: FeatureType = kind === "cut" ? "extrude" : kind;
+  const data = { ...defaultFeature(doc1, type, { flags: s.state.settings.plugins }), sketch: sk.id } as FeatureData;
+  if (kind === "cut" && data.type === "extrude") data.op = "cut";
+  const name = defaultFeatureName(doc1, type);
+  const draft = { ...data, id: nextFeatureId(doc1), name } as Feature;
+  s.set({ edit: { id: draft.id, isNew: true, draft, index: at + 1, fromSketch: { base, sketch: sk } }, choosingPlane: false, pickTarget: null, selection: [] });
+  s.rebuild();
+}
+
 /** Usa a seleção atual no 3D para pré-preencher a feature (ex.: arestas para um filete). */
 function prefill(s: Store, f: FeatureData): FeatureData {
   const sel = s.state.selection;
@@ -198,10 +230,19 @@ export function confirmEdit(s: Store) {
     next = updateFeature(doc, e.id, e.draft);
   }
   s.set({ edit: null, pickTarget: null, selection: [], selectedFeature: e.id, confirmed: { id: e.id, n: (s.state.confirmed?.n ?? 0) + 1 } });
-  s.commit(next, `${e.isNew ? "Criar" : "Editar"} ${e.draft.name}`);
+  const sk = e.fromSketch?.sketch;
+  const label = `${e.isNew ? "Criar" : "Editar"} ${e.draft.name}`;
+  s.commit(next, sk ? `${sk.isNew ? "Criar" : "Editar"} ${sk.draft.name} + ${label}` : label);
 }
 
 export function cancelEdit(s: Store) {
+  const from = s.state.edit?.fromSketch;
+  if (from) {
+    // volta ao esboço como estava (o documento em memória regressa ao de antes do esboço)
+    s.set({ edit: null, pickTarget: null, choosingPlane: false, doc: from.base, sketch: from.sketch });
+    s.rebuild(0);
+    return;
+  }
   s.set({ edit: null, pickTarget: null, choosingPlane: false });
   s.rebuild(0);
 }

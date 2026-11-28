@@ -469,6 +469,12 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
           <button class="ok" onClick={() => store.exitSketch(true)} title="Guardar o esboço e sair (como o ✓ do SolidWorks)"><span class="ic">✓</span><span>Sair do esboço</span></button>
           <button class="no" onClick={() => store.exitSketch(false)} title="Descartar as alterações e sair"><span class="ic">✕</span><span>Cancelar</span></button>
         </div>
+        <div class="sk-make" role="group" aria-label="Criar feature a partir do esboço">
+          <button onClick={() => store.featureFromSketch("extrude")} title="Sair do esboço e extrudir os seus contornos">Extrusão</button>
+          <button onClick={() => store.featureFromSketch("cut")} title="Sair do esboço e cortar o sólido com os seus contornos">Corte</button>
+          <button onClick={() => store.featureFromSketch("revolve")} title="Sair do esboço e revolver os seus contornos">Revolução</button>
+          <button onClick={() => store.featureFromSketch("hole")} title="Sair do esboço e abrir furos nos seus pontos">Furo</button>
+        </div>
         {entitySel.length > 0 && (
           <div class="sk-relations" aria-label="Relações">
             <span class="muted">Relações:</span>

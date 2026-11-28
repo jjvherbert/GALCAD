@@ -42,6 +42,12 @@ export interface FeatureEdit {
   draft: Feature;
   /** Índice onde a feature nova será inserida. */
   index: number;
+  /**
+   * Feature começada a partir do esboço aberto (C5): o documento antes do esboço (`base`, ainda o
+   * atual no histórico, por isso confirmar dá um só passo de anular) e o esboço, para «Cancelar»
+   * voltar a ele.
+   */
+  fromSketch?: { base: PartDoc; sketch: SketchEdit };
 }
 
 export interface SketchEdit {
