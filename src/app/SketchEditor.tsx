@@ -41,6 +41,11 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   const [sel, setSel] = useState<string[]>([]);
   const [hover, setHover] = useState<string | null>(null);
   const [snapHint, setSnapHint] = useState<Snap | null>(null);
+  /** Modificadores do snap: Ctrl (livre) e a alternativa escolhida com Tab, no sítio onde se carregou. */
+  const snapMods = useRef<{ free: boolean; pick: number; at?: [number, number] }>({ free: false, pick: 0 });
+  const [noSnap, setNoSnap] = useState(false);
+  /** Último cursor no ecrã, para os atalhos do teclado recalcularem o snap. */
+  const cursor = useRef<[number, number] | null>(null);
   useEffect(() => setSnapHint(null), [tool]);
   const [drawing, setDrawing] = useState<Draw | null>(null);
   const [mouse, setMouse] = useState<P2 | null>(null);
@@ -167,7 +172,25 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   function snap(sx: number, sy: number, exclude?: Set<string>): Snap {
     // a linha em curso dá o ponto de partida para os snaps de tangente e perpendicular
     const from = drawing?.kind === "line" && ents[drawing.start] ? pt(ents, drawing.start) : undefined;
-    return snapIn({ ents, S, W, from }, sx, sy, exclude);
+    const m = snapMods.current;
+    return snapIn({ ents, S, W, from }, sx, sy, exclude, { free: m.free, pick: m.pick });
+  }
+
+  const drawTool = tool === "point" || tool === "line" || tool === "rect" || tool === "circle" || tool === "arc" || tool === "spline";
+  /** Volta a calcular o snap no último cursor (depois de Ctrl ou Tab, sem mexer o rato). */
+  function refreshSnap() {
+    const c = cursor.current;
+    if (!c || !drawTool) return;
+    const sn = snap(c[0], c[1]);
+    setHover(sn.id ?? null);
+    setSnapHint(sn);
+  }
+  /** Ctrl a desenhar suspende snaps e relações automáticas (SolidWorks); a ref serve o clique deste evento. */
+  function setFreeMode(on: boolean) {
+    if (snapMods.current.free === on) return false;
+    snapMods.current.free = on;
+    setNoSnap(on);
+    return true;
   }
 
   const data = (): SketchData => ({ entities: draft.entities, constraints: draft.constraints });
@@ -211,6 +234,10 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
     const [sx, sy] = local(e);
     const p = W(sx, sy);
     setMouse(p);
+    cursor.current = [sx, sy];
+    setFreeMode(e.ctrlKey);
+    const m = snapMods.current;
+    if (m.pick && (!m.at || Math.hypot(sx - m.at[0], sy - m.at[1]) > 4)) { m.pick = 0; m.at = undefined; }
     const d = drag.current;
     if (d?.mode === "gesture") {
       const g = gest.current;
@@ -237,7 +264,6 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
       if (r.ok) store.updateSketch({ ...draft, entities: r.entities });
       return;
     }
-    const drawTool = tool === "point" || tool === "line" || tool === "rect" || tool === "circle" || tool === "arc" || tool === "spline";
     if (!drawTool && snapHint) setSnapHint(null);
     if (tool === "dim") setHover(dimHit(sx, sy));
     else if (tool === "select" || tool === "trim" || tool === "extend" || tool === "offset" || tool === "skmirror" || tool === "skpattern") setHover(hitAt(sx, sy, { points: false }) ?? (tool === "select" || tool === "skmirror" || tool === "skpattern" ? hitAt(sx, sy) : null));
@@ -281,6 +307,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
       return;
     }
     if (d?.mode === "pan" && e.button !== 0) return;
+    setFreeMode(e.ctrlKey);
     click(sx, sy, e.shiftKey || e.ctrlKey || e.metaKey, e.detail >= 2, e.shiftKey);
   }
 
@@ -294,7 +321,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   }
 
   // --- cliques por ferramenta ---------------------------------------------------------
-  const clickCtx = () => ({ tool, sel, drawing, dimMode, draft, ents, hitAt, dimHit, snap, hitRef, refGroups, convert, commit, data, W, lastValue, mirrorKeep, chamferMode, autoRelations: store.state.settings.autoRelations, setSel, setMsg, setPrompt, setDrawing, setDimEdit });
+  const clickCtx = () => ({ tool, sel, drawing, dimMode, draft, ents, hitAt, dimHit, snap, hitRef, refGroups, convert, commit, data, W, lastValue, mirrorKeep, chamferMode, autoRelations: store.state.settings.autoRelations && !snapMods.current.free, setSel, setMsg, setPrompt, setDrawing, setDimEdit });
   const click = (sx: number, sy: number, additive: boolean, dbl: boolean, shift = false) => handleClick(clickCtx(), sx, sy, additive, dbl, shift);
   const finishSpline = (pts: string[]) => finishSplineIn(clickCtx(), pts);
 
@@ -339,6 +366,16 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
       const k = e.key.toLowerCase();
+      if (k === "control") { if (setFreeMode(true)) refreshSnap(); return; }
+      if (k === "tab" && drawTool && snapHint?.alt) {
+        // Tab: próxima alternativa de snap no cursor (Shift+Tab, a anterior)
+        e.preventDefault();
+        const m = snapMods.current;
+        m.pick += e.shiftKey ? -1 : 1;
+        m.at = cursor.current ?? undefined;
+        refreshSnap();
+        return;
+      }
       if (k === "escape" && (cancelGesture() || ctxMenu)) { setCtxMenu(null); return; }
       if (k === "escape") { if (drawing?.kind === "spline" && drawing.pts.length >= 2) finishSpline(drawing.pts); setDrawing(null); if (!drawing) { setSel([]); setTool("select"); } }
       else if (k === "enter" && drawing?.kind === "spline") finishSpline(drawing.pts);
@@ -351,8 +388,10 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
         if (t) { setTool(t.id); setDrawing(null); }
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => { if (e.key === "Control" && setFreeMode(false)) refreshSnap(); };
     addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
+    addEventListener("keyup", onKeyUp);
+    return () => { removeEventListener("keydown", onKey); removeEventListener("keyup", onKeyUp); };
   });
   // menu de contexto: fecha com um clique fora (o Popup para a propagação dos seus próprios cliques)
   useEffect(() => {
@@ -498,11 +537,13 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
             const g = snapHint.guide && [S(snapHint.guide[0]), S(snapHint.guide[1])];
             return <g class={`snap-hint snap-${k}`} data-snap={k}>
               {g && <line class="snap-guide" x1={g[0][0]} y1={g[0][1]} x2={g[1][0]} y2={g[1][1]} />}{shape}
+              {snapHint.alt && <text class="snap-alt" data-alt={`${snapHint.alt[0] + 1}/${snapHint.alt[1]}`} x={x + 9} y={y - 8}>
+                Tab {snapHint.alt[0] + 1}/{snapHint.alt[1]}</text>}
             </g>;
           })()}
           {snapHint && (() => {
             const rels = relationPreview(snapHint, {
-              auto: st.settings.autoRelations,
+              auto: st.settings.autoRelations && !noSnap,
               from: drawing?.kind === "line" ? pt(ents, drawing.start) : undefined,
               attach: !(drawing?.kind === "circle" || (tool === "point" && snapHint.id)),
             });
