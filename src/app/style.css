@@ -192,6 +192,8 @@ table.plies tr.invalid td.ply-label { color: var(--bad); }
 .origin { fill: none; stroke: #dc2626; stroke-width: 1.5; }
 .origin.hover { stroke-width: 3; }
 .snap-hint { fill: none; stroke: #ea580c; stroke-width: 1.6; pointer-events: none; }
+.snap-hint .snap-guide { stroke: #92400e; stroke-width: 1; stroke-dasharray: 4 3; }
+.snap-inference { stroke: #92400e; }
 .ref-in { stroke: var(--ref); stroke-width: 1.5; }
 .ref-other { stroke: var(--ref); stroke-width: 1; opacity: 0.25; }
 .ent { fill: none; stroke-width: 2; }
