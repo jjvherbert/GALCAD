@@ -34,6 +34,8 @@ import { mouseHostOf } from "./viewport-host.ts";
 import { dimGroup } from "./viewport-section.ts";
 import { buildLoadArrows, disposeLoadArrows } from "./viewport-loads.ts";
 import type { LoadGlyph } from "./load-glyphs.ts";
+import { buildProbeMarks, disposeProbeMarks } from "./viewport-probes.ts";
+import type { ProbeMarker } from "./probe-markers.ts";
 import type { MaterialColors } from "./material-colors.ts";
 import type { ContactColors } from "./contact-colors.ts";
 import { buildMissingOutline } from "./viewport-materials.ts";
@@ -145,10 +147,12 @@ export class Viewport {
     this.pmiSvg.setAttribute("class", "pmi-leaders");
     this.pmiEl = Object.assign(document.createElement("div"), { className: "pmi-layer" });
     this.seedEl = Object.assign(document.createElement("div"), { className: "pmi-layer seed-layer" });
-    el.append(this.pmiSvg, this.pmiEl, this.seedEl);
+    this.probeEl = Object.assign(document.createElement("div"), { className: "pmi-layer probe-layer" });
+    el.append(this.pmiSvg, this.pmiEl, this.seedEl, this.probeEl);
     this.renderer.setAnimationLoop(() => {
       this.stepAnim(); this.stepFlash(); if (this.animate) stepSimAnim(this.simGroup, performance.now()); this.renderer.render(this.scene, this.camera); this.placePmi();
       placeSeedLabels(this.seedLabels, this.camera, this.renderer.domElement);
+      placeSeedLabels(this.probeLabels, this.camera, this.renderer.domElement);
     });
   }
 
@@ -192,6 +196,32 @@ export class Viewport {
     if (!this.loadGroup.parent) this.scene.add(this.loadGroup);
     const n = buildLoadArrows(this.loadGroup, this.loadGlyphList, this.mesh);
     this.el.dataset.arrows = n ? String(n) : "";
+    this.applySection();
+  }
+
+  // --- pontos de sonda (C1c) -----------------------------------------------------------
+
+  private probeGroup = new THREE.Group();
+  private probeEl: HTMLDivElement;
+  private probeLabels: SeedLabel[] = [];
+  private probeSpec = "";
+  private probeList: ProbeMarker[] = [];
+
+  /** Sondas do estudo; só reconstrói quando as sondas mudam (ou o modelo). */
+  setProbeMarkers(probes: ProbeMarker[]) {
+    const spec = JSON.stringify(probes);
+    if (spec === this.probeSpec) return;
+    this.probeSpec = spec;
+    this.probeList = probes;
+    this.rebuildProbes();
+  }
+
+  private rebuildProbes() {
+    disposeProbeMarks(this.probeGroup);
+    this.disposeGroup(this.probeGroup);
+    if (!this.probeGroup.parent) this.scene.add(this.probeGroup);
+    this.probeLabels = buildProbeMarks(this.probeGroup, this.probeEl, this.probeList, this.mesh);
+    this.el.dataset.probes = this.probeLabels.length ? String(this.probeLabels.length) : "";
     this.applySection();
   }
 
@@ -263,6 +293,8 @@ export class Viewport {
     this.seedEl.style.opacity = k("seeds") == null ? "" : String(k("seeds"));
     dimGroup(this.simGroup, k("result"));
     dimGroup(this.loadGroup, k("conditions"));
+    dimGroup(this.probeGroup, k("probes"));
+    this.probeEl.style.opacity = k("probes") == null ? "" : String(k("probes"));
     this.el.dataset.sectionLayers = this.section ? this.section.layers.join("|") : "";
     this.el.dataset.dim = this.section ? SIM_LAYERS.filter((l) => this.layerDimmed(l)).join("|") : "";
     this.el.dataset.geoms = String(this.renderer.info.memory.geometries);
@@ -376,6 +408,7 @@ export class Viewport {
     this.faceMesh = null;
     this.edgeLines = null;
     if (this.loadGlyphList.length && mesh !== prev) this.rebuildLoads();
+    if (this.probeList.length && mesh !== prev) this.rebuildProbes();
     if (this.missingFaces.length && mesh !== prev) this.rebuildMaterialOutline();
     if (!mesh) return;
     ({ faceMesh: this.faceMesh, edgeLines: this.edgeLines, faceOfTri: this.faceOfTri, faceVerts: this.faceVerts } = content.buildBody(this.bodyGroup, mesh, this.mats, this.analysis, this.size));

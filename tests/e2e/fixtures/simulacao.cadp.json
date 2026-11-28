@@ -175,6 +175,21 @@
               ]
             }
           ],
+          "probes": [
+            {
+              "name": "Ponta",
+              "quantity": "u",
+              "at": {
+                "kind": "faces",
+                "faces": [
+                  {
+                    "kind": "face",
+                    "name": "f2:side:l6"
+                  }
+                ]
+              }
+            }
+          ],
           "modes": 6,
           "mesh": {
             "size": 3,

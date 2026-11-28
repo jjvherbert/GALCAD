@@ -8,6 +8,7 @@ import { store } from "./store.ts";
 import { type GeomSnapshot, assemblySnapshot, geomRev, markDonePatch, partSnapshot, stepIssues, touchUser, validate } from "./workflow.ts";
 import { allMaterials } from "./material-library.ts";
 import { type LoadGlyph, loadGlyphs } from "./load-glyphs.ts";
+import { type ProbeMarker, probeMarkers } from "./probe-markers.ts";
 import { type MaterialColors, materialColors } from "./material-colors.ts";
 import { materialsRev, meshStamp } from "./live-mesh.ts";
 import { CancelledError, type RunResult, agentJob, cancelAgentJob, previewStudyMesh, runStudy } from "./sim-client.ts";
@@ -304,6 +305,18 @@ export function loadGlyphSpecs(): LoadGlyph[] {
   const key = (n: string) => (asm ? n.replace(/\/(?=[^/]*$)/, "|") : n);
   const vals = st.result?.variables.values ?? {};
   return loadGlyphs(s, (n) => vals[n], key);
+}
+
+/** Pontos de sonda do estudo estrutural ativo (C1c), com as variáveis do modelo reconstruído. */
+export function probeMarkerSpecs(): ProbeMarker[] {
+  const st = store.state;
+  if (st.workspace !== "fem") return [];
+  const s = activeStudy("fem");
+  if (!s || s.physics !== "fem") return [];
+  const asm = !!store.activeAssembly();
+  const key = (n: string) => (asm ? n.replace(/\/(?=[^/]*$)/, "|") : n);
+  const vals = st.result?.variables.values ?? {};
+  return probeMarkers(s, (n) => vals[n], key);
 }
 
 /**

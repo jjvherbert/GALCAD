@@ -21,7 +21,7 @@ import { BomPanel } from "./BomPanel.tsx";
 import { KnowledgePanel } from "./KnowledgePanel.tsx";
 import { SimPanel } from "./SimPanel.tsx";
 import { sectionView } from "./workflow.ts";
-import { conditionAtFace, conditionFaceColors, contactView, loadGlyphSpecs, materialFaceColors } from "./sim-actions.ts";
+import { conditionAtFace, conditionFaceColors, contactView, loadGlyphSpecs, materialFaceColors, probeMarkerSpecs } from "./sim-actions.ts";
 import { contactColors, type ContactColors } from "./contact-colors.ts";
 import { ContactLegend } from "./ContactLegend.tsx";
 import { MaterialLegend } from "./MaterialLegend.tsx";
@@ -171,6 +171,7 @@ function App() {
   useEffect(() => { vp.current?.setContactColors(contacts); }, [contacts]);
   // espaço FEM: setas das cargas (comprimento pela intensidade, cor por carga)
   useEffect(() => { vp.current?.setLoadGlyphs(loadGlyphSpecs()); }, [st.workspace, st.simStudy, st.doc, st.project, st.active, st.result, st.asmResult]);
+  useEffect(() => { vp.current?.setProbeMarkers(probeMarkerSpecs()); }, [st.workspace, st.simStudy, st.doc, st.project, st.active, st.result, st.asmResult]);
   // espaço FEM: nós das seeds da malha (meshPlan no worker, sem Gmsh), atualizados ao vivo
   useEffect(() => scheduleSeedPreview((p) => {
     vp.current?.setSeedMarks(p);

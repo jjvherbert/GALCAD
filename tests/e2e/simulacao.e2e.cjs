@@ -99,12 +99,20 @@ async function main() {
     v = await vds();
     check("vista por passo: em Malha ficam nítidas as seeds e a malha", v.layers === "seeds|result" && /conditions/.test(v.dim), JSON.stringify(v));
     check("legenda das cargas escondida fora de Cargas", !(await p.$(".load-legend")));
+    // C1c: pontos de sonda no 3D, nítidos em Sondas e esbatidos noutro passo
+    await node("Sondas");
+    v = await vds();
+    const probeN = Number(await p.$eval(".viewport", (e) => e.dataset.probes || "0"));
+    const probeLbl = await p.$$eval(".probe-layer .probe-label", (ls) => ls.map((l) => l.textContent));
+    check("pontos de sonda desenhados e nítidos em Sondas", probeN === 1 && probeLbl[0] === "S1 Ponta" && v.layers === "probes" && (await p.$eval(".probe-layer", (e) => e.style.opacity)) === "", `${probeN}; ${JSON.stringify(probeLbl)}; ${JSON.stringify(v)}`);
+    await node("Cargas e apoios");
+    check("sondas esbatidas fora de Sondas", Number(await p.$eval(".probe-layer", (e) => e.style.opacity || "1")) < 1);
     await node("Estudo");
     check("vista por passo: no Estudo mostra tudo", (await vds()).layers === "");
     const g0 = (await vds()).geoms;
-    for (let i = 0; i < 50; i++) await node(i % 2 ? "Malha" : "Cargas e apoios");
+    for (let i = 0; i < 51; i++) await node(["Malha", "Cargas e apoios", "Sondas"][i % 3]);
     const g1 = (await vds()).geoms;
-    check("50 trocas de secção sem geometrias novas", g1 <= g0, `${g0} → ${g1}`);
+    check("51 trocas de secção sem geometrias novas", g1 <= g0, `${g0} → ${g1}`);
     await node("Cargas e apoios");
     const before = (await p.textContent(".sim-node:has-text('Cargas e apoios')")).match(/(\d+) condi(?:ção|ções)/)?.[1];
     await p.click(".cmd:has-text('Pressão')");
