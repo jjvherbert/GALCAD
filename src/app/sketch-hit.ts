@@ -1,6 +1,7 @@
 // Acerto do editor de esboço 2D.
-import { type P2, allEntities, isImplicit, pt, sampleEntity } from "../sketch/geometry.ts";
+import { type P2, allEntities, pt } from "../sketch/geometry.ts";
 import { segDist } from "./sketch-geom.ts";
+import { nearBox, sketchIndex, worldTol } from "./sketch-index.ts";
 import { type RefGroup } from "./sketch-ref.ts";
 
 type Ents = ReturnType<typeof allEntities>;
@@ -12,11 +13,15 @@ export type HitOpts = { points?: boolean; curves?: boolean; exclude?: Set<string
 export function hitAtIn(h: Hit, sx: number, sy: number, opts: HitOpts = {}): string | null {
   const { ents, S } = h;
   const { points = true, curves = true, exclude } = opts;
+  // índice por entidades + filtro largo no mundo: só se mede no ecrã o que pode estar perto
+  const idx = sketchIndex(ents), w = h.W(sx, sy);
   let best: string | null = null, bestD = 8;
   if (points) {
-    for (const [id, e] of Object.entries(ents)) {
-      if (e.type !== "point" || exclude?.has(id) || (isImplicit(id) && id !== "O")) continue;
-      const [x, y] = S([e.x, e.y]);
+    const tol = worldTol(h.W, sx, sy, bestD);
+    for (const { id, p, implicit } of idx.points) {
+      if (exclude?.has(id) || (implicit && id !== "O")) continue;
+      if (Math.abs(p[0] - w[0]) > tol || Math.abs(p[1] - w[1]) > tol) continue;
+      const [x, y] = S(p);
       const d = Math.hypot(x - sx, y - sy);
       if (d < bestD) { bestD = d; best = id; }
     }
@@ -24,21 +29,24 @@ export function hitAtIn(h: Hit, sx: number, sy: number, opts: HitOpts = {}): str
   }
   if (!curves) return null;
   // curvas reais primeiro; os eixos do esboço só se não houver nenhuma por perto
-  for (const axes of [false, true]) {
-    bestD = 6;
-    for (const [id, e] of Object.entries(ents)) {
-      if (e.type === "point" || exclude?.has(id)) continue;
-      const isAxis = id === "H" || id === "V";
-      if (isAxis !== axes || (isImplicit(id) && !isAxis)) continue;
-      const poly = isAxis ? [[-1e5, 0], [1e5, 0]].map((p) => (id === "V" ? [0, p[0]] : p) as P2) : sampleEntity(ents, id);
-      for (let i = 0; i < poly.length - 1; i++) {
-        const d = segDist([sx, sy], S(poly[i]), S(poly[i + 1]));
-        if (d < bestD) { bestD = d; best = id; }
-      }
+  bestD = 6;
+  const tol = worldTol(h.W, sx, sy, bestD);
+  for (const { id, box, poly } of idx.curves) {
+    if (exclude?.has(id) || !nearBox(box, w, tol)) continue;
+    for (let i = 0; i < poly.length - 1; i++) {
+      const d = segDist([sx, sy], S(poly[i]), S(poly[i + 1]));
+      if (d < bestD) { bestD = d; best = id; }
     }
-    if (best) return best;
   }
-  return null;
+  if (best) return best;
+  bestD = 6;
+  for (const id of ["H", "V"]) {
+    if (!ents[id] || exclude?.has(id)) continue;
+    const poly = [[-1e5, 0], [1e5, 0]].map((p) => (id === "V" ? [0, p[0]] : p) as P2);
+    const d = segDist([sx, sy], S(poly[0]), S(poly[1]));
+    if (d < bestD) { bestD = d; best = id; }
+  }
+  return best;
 }
 
 export function hitRefIn(refGroups: RefGroup[], S: Scr, sx: number, sy: number): number {
