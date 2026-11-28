@@ -4,6 +4,7 @@
 // limites e os piores elementos. Puro: corre no agente e na aplicação. Usa só os nós de canto.
 import { type Msh, elementsOf, NODES_PER, shellBlocks, solidBlocks } from "./msh.ts";
 import { SOLIDS } from "./elements.ts";
+import { pl } from "../doc/plural.ts";
 
 type P3 = [number, number, number];
 const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -322,9 +323,9 @@ export function meshQuality(m: Msh, bodies?: { group: string }[], shell = false)
     metrics.push({ key, label, unit, applies, count, min, max, mean: sum / count, limits, fail, hist: { edges, counts } });
   });
   const notes: string[] = [];
-  if (errors) notes.push(`${errors} elemento(s) invertido(s) ou degenerado(s) (jacobiano ≤ 0): o cálculo não é fiável — refaça a malha`);
+  if (errors) notes.push(`${pl(errors, "elemento invertido ou degenerado", "elementos invertidos ou degenerados")} (jacobiano ≤ 0): o cálculo não é fiável — refaça a malha`);
   const warn = metrics.reduce((s, x) => s + x.limits.reduce((t, l, li) => t + (l.level === "warning" ? x.fail[li] : 0), 0), 0);
-  if (warn) notes.push(`${warn} assinalamento(s) de qualidade (elementos distorcidos): confirme se estão em zonas que importam para o resultado`);
+  if (warn) notes.push(`${pl(warn, "assinalamento", "assinalamentos")} de qualidade (elementos distorcidos): confirme se estão em zonas que importam para o resultado`);
   return { elements: total, nodes: nUsed, types, volume, metrics, perElement, perElementAr, worst, ok: errors === 0, notes };
 }
 

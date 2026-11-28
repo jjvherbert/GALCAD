@@ -5,6 +5,7 @@ import type { Component, Mate, MateKind, MateRef } from "../doc/project.ts";
 import type { StdAxis, StdPlane } from "../doc/types.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { Check, ExprInput, Field, Select, usePickTarget } from "./forms.tsx";
+import { pl } from "../doc/plural.ts";
 
 const fmt = (v: number, d = 2) => v.toLocaleString("pt-PT", { maximumFractionDigits: d });
 
@@ -39,7 +40,7 @@ export function AssemblyTree() {
     <div class="feature-tree assembly-tree" aria-label="Árvore da montagem">
       <div class="tree-head">
         <b>{a.name}</b>
-        <span class={`muted ${r && !r.ok ? "err" : ""}`}>{r ? (r.ok ? (r.dof ? `${r.dof} grau(s) de liberdade livre(s)` : "Totalmente definida") : "Mates por resolver") : "…"}</span>
+        <span class={`muted ${r && !r.ok ? "err" : ""}`}>{r ? (r.ok ? (r.dof ? pl(r.dof, "grau de liberdade livre", "graus de liberdade livres") : "Totalmente definida") : "Mates por resolver") : "…"}</span>
       </div>
       <div class="dropdown">
         <button class="small" onClick={() => setMenu(!menu)}>＋ Inserir componente</button>

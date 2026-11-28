@@ -49,6 +49,7 @@ import "@fontsource/montserrat/500.css";
 import "@fontsource/montserrat/600.css";
 import "@fontsource/montserrat/700.css";
 import "./style.css";
+import { pl } from "../doc/plural.ts";
 
 function selectedKeys(): string[] {
   const { selection, edit, mateEdit } = store.state;
@@ -286,7 +287,7 @@ function App() {
                   ) : r?.config ? <p class="muted">Configuração: {r.config}</p> : null}
                   <SheetsBlock sheets={r?.sheets ?? []} />
                   {st.selection.length > 0 && (
-                    <p class="muted">{st.selection.length} selecionado(s) · os comandos usam a seleção (ex.: Filete com arestas, Esboço numa face).</p>
+                    <p class="muted">{pl(st.selection.length, "selecionado", "selecionados")} · os comandos usam a seleção (ex.: Filete com arestas, Esboço numa face).</p>
                   )}
                 </div>
               </>
@@ -309,7 +310,7 @@ function App() {
       <footer class="statusbar" data-rebuild={st.rebuildPending ? "pending" : "idle"}>
         <span class={st.busy || st.kernelBusy ? "busy" : ""}>{st.busy ? "A reconstruir…" : st.kernelBusy ? "Núcleo ocupado…" : r ? `Reconstruído em ${r.ms} ms (${r.reused} da cache)` : "A carregar o núcleo geométrico…"}</span>
         {st.kernelBusy && <button class="stop" data-role="kernel-stop" title="Cancelar a operação do núcleo (reinicia o núcleo)" onClick={() => store.cancelKernel()}>Parar</button>}
-        {errors > 0 && <span class="err">{errors} feature(s) com erro</span>}
+        {errors > 0 && <span class="err">{pl(errors, "feature", "features")} com erro</span>}
         {st.error && <span class="err" role="alert">{st.error}</span>}
         {st.message && <span class="msg">{st.message}</span>}
         <span class="grow" />

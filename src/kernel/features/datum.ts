@@ -12,6 +12,7 @@ import { T, edgeProps, explore, isValid, makeCompound, oc, v3, volume } from "..
 import { applyOp } from "../boolean.ts";
 import { readMesh } from "./mesh.ts";
 import { base64ToBytes } from "../../doc/base64.ts";
+import { pl } from "../../doc/plural.ts";
 
 /** Atualiza as entidades convertidas de arestas do modelo, projetando cada aresta no plano do esboço. */
 function projectExternal<F extends SketchFeature>(ctx: Ctx, f: F, frame: Frame, report: StepReport): F {
@@ -72,13 +73,13 @@ export function sketch(ctx: Ctx, f0: SketchFeature & Feature, report: StepReport
   });
   const valueErrors = Object.values(r.valueErrors);
   if (valueErrors.length) report.warnings.push(...valueErrors.map((e) => `Cota: ${e}`));
-  if (r.redundant.length) report.warnings.push(`${r.redundant.length} restrição(ões) redundante(s)`);
+  if (r.redundant.length) report.warnings.push(pl(r.redundant.length, "restrição redundante", "restrições redundantes"));
   report.warnings.push(...profiles.errors);
   if (!r.ok) throw new Error(r.message ?? "O esboço não foi resolvido");
   report.info = {
     title: "Esboço",
     rows: [
-      ["Estado", r.dof === 0 ? "Totalmente definido" : `Sub-definido (${r.dof} grau(s) de liberdade)`],
+      ["Estado", r.dof === 0 ? "Totalmente definido" : `Sub-definido (${pl(r.dof, "grau de liberdade", "graus de liberdade")})`],
       ["Contornos fechados", String(profiles.regions.length)],
     ],
   };

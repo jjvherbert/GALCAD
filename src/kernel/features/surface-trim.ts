@@ -7,6 +7,7 @@ import { T, type TopoDS_Face, type TopoDS_Shape, distance, edgeProps, explore, g
 import { nameFrom } from "./solid.ts";
 import { type Step, chainsOf, shiftFrame, one, removeFromSheet, sew, solidsOf } from "./surface-common.ts";
 import { plate, reportDeviation } from "./surface-fill.ts";
+import { pl } from "../../doc/plural.ts";
 
 /** Ferramenta de corte de um aparar: plano (face grande), outra superfície ou esboço extrudido nos dois sentidos. */
 function trimTool(ctx: Ctx, f: TrimSurfaceFeature, report: StepReport): TopoDS_Shape {
@@ -162,7 +163,7 @@ export const deleteFace: Step<DeleteFaceFeature & Feature> = (ctx, f, report) =>
         const rest = named.filter((nf) => !gone.has(nf.face));
         if (patch) {
           const { sewn, known } = patched(ctx, rest, named.filter((nf) => gone.has(nf.face)), f.continuity ?? "tangent", f.id, report);
-          if (sewn.freeEdges > 0) throw new Error(`O remendo deixou ${sewn.freeEdges} aresta(s) livre(s): o sólido não fecha`);
+          if (sewn.freeEdges > 0) throw new Error(`O remendo deixou ${pl(sewn.freeEdges, "aresta livre", "arestas livres")}: o sólido não fecha`);
           const solidBody = nameFrom(solidsOf(sewn.shape), f.id, known);
           keepSolids.push(solidBody.shape);
           keepFaces.push(...solidBody.faces);

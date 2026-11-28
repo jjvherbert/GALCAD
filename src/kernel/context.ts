@@ -7,6 +7,7 @@ import type { SolveResult } from "../sketch/solver.ts";
 import { type Axis, type Frame, STD_AXES, STD_FRAMES, csysAxis, csysPlane, frameFromPlane, to3D } from "./frame.ts";
 import { type NamedBody, type NamedEdge, type NamedFace, namedEdges, resolveEdge, resolveFace } from "./naming.ts";
 import { type TopoDS_Face, type TopoDS_Shape, bbox, edgeProps, explore, faceProps, isTangentEdge, v3 } from "./occ.ts";
+import { pl } from "../doc/plural.ts";
 
 export interface SketchResult {
   frame: Frame;
@@ -192,7 +193,7 @@ export function edges(ctx: Ctx, refs: TopoRef[], report: StepReport): NamedEdge[
         }
       }
       if (!found && smooth) throw new Error(`As arestas da face "${r.name}" são todas tangentes (sem canto vivo)`);
-      if (smooth) report.warnings.push(`${smooth} aresta(s) tangente(s) da face ignorada(s)`);
+      if (smooth) report.warnings.push(`${pl(smooth, "aresta tangente", "arestas tangentes")} da face ${smooth === 1 ? "ignorada" : "ignoradas"}`);
       continue;
     }
     const ce = [...ctx.curves.values()].flatMap((c) => c.edges).find((e) => e.name === r.name);

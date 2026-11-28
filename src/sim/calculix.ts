@@ -8,6 +8,7 @@ import { type Msh, edgeBlocks, elementsOf, faceBlocks, shellBlocks, solidBlocks 
 import { FACES, SOLIDS, type SolidType, faceIntegrals, faceKey, lineIntegrals } from "./elements.ts";
 import { stableIncrement, stableIncrementShell } from "./quality.ts";
 import { type OrthoPly, plyConstants3D, splitPlies } from "./laminate.ts";
+import { pl } from "../doc/plural.ts";
 
 /**
  * Elemento do CalculiX: tetraedros C3D4/C3D10; hexaedros lineares com modos incompatíveis (C3D8I,
@@ -166,7 +167,7 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
       nodeCs.set(n, cs);
       if (!csysAxes(cs, m.nodes.get(n)!)) onAxis++;
     }
-    if (onAxis) warnings.push(`Referencial cilíndrico de ${ld.group}: ${onAxis} nó(s) sobre o eixo, sem direção radial definida`);
+    if (onAxis) warnings.push(`Referencial cilíndrico de ${ld.group}: ${pl(onAxis, "nó", "nós")} sobre o eixo, sem direção radial definida`);
     L.push(`*TRANSFORM, NSET=N_${ld.group}, TYPE=${cs.type === "cyl" ? "C" : "R"}`, [...cs.a, ...cs.b].map(fmt).join(", "));
   }
   for (const ld of c.loads) {

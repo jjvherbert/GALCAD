@@ -5,6 +5,8 @@
 // Comparações (< <= > >= == !=) e lógica (and/&&, or/||, not/!) dão 1 ou 0, para regras e
 // verificações: if(L > 100 and t < 3, 5, 3). Trigonometria em graus: sin(30) = 0.5, asin(0.5) = 30.
 
+import { pl } from "./plural.ts";
+
 export class ExprError extends Error {
   readonly pos: number;
   constructor(message: string, pos: number) {
@@ -166,7 +168,7 @@ export function parse(src: string): Node {
         eat(")");
         const fn = FUNCS[t.v];
         if (!fn) throw new ExprError(`Função desconhecida "${t.v}"`, t.pos);
-        if (args.length < fn.n[0] || args.length > fn.n[1]) throw new ExprError(`"${t.v}" espera ${fn.n[0] === fn.n[1] ? fn.n[0] : `${fn.n[0]}–${fn.n[1]}`} argumento(s)`, t.pos);
+        if (args.length < fn.n[0] || args.length > fn.n[1]) throw new ExprError(`"${t.v}" espera ${fn.n[0] === fn.n[1] ? pl(fn.n[0], "argumento", "argumentos") : `${fn.n[0]}–${fn.n[1]} argumentos`}`, t.pos);
         return { k: "call", fn: t.v, args, pos: t.pos };
       }
       return { k: "var", name: t.v, pos: t.pos };

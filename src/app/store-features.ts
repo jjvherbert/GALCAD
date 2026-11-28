@@ -7,6 +7,7 @@ import { defaultFeature } from "./defaults.ts";
 import { knownPlugin } from "../plugins/index.ts";
 import type { Pick } from "./store-state.ts";
 import type { Store } from "./store.ts";
+import { pl } from "../doc/plural.ts";
 
 /** Peças de que um documento depende por referências externas (transitivamente). */
 export function externalParts(project: CadProject, doc: CadDocument): PartDoc[] {
@@ -95,7 +96,7 @@ export function createTemplate(s: Store, ids: string[], name: string) {
     const all = s.state.project.templates ?? [];
     const n = all.reduce((m, t) => Math.max(m, Number(t.id.slice(1)) || 0), 0);
     const t = makeTemplate(s.state.doc, ids, name, `t${n + 1}`);
-    setTemplates(s, [...all, t], `Template "${name}": ${t.inputs.length} entrada(s), ${t.parameters.length} parâmetro(s)`);
+    setTemplates(s, [...all, t], `Template "${name}": ${pl(t.inputs.length, "entrada", "entradas")}, ${pl(t.parameters.length, "parâmetro", "parâmetros")}`);
   } catch (e) {
     s.set({ error: (e as Error).message });
   }
@@ -117,7 +118,7 @@ export function instantiateTemplate(s: Store, tpl: FeatureTemplate, bindings: Re
   try {
     const { doc, created } = instantiateKnowledge(s.state.doc, tpl, bindings, values);
     s.commitDoc("part", doc as PartDoc, `Instância de ${tpl.name}`);
-    s.set({ message: `${created.length} feature(s) criadas a partir de "${tpl.name}"` });
+    s.set({ message: `${pl(created.length, "feature criada", "features criadas")} a partir de "${tpl.name}"` });
     return true;
   } catch (e) {
     s.set({ error: (e as Error).message });

@@ -2,6 +2,7 @@
 import type { FeatureStatus } from "../kernel/rebuild.ts";
 import type { MassProps, SheetInfo } from "../kernel/protocol.ts";
 import { useStoreKeys } from "./store.ts";
+import { pl } from "../doc/plural.ts";
 
 const fmt = (v: number, d = 2) => v.toLocaleString("pt-PT", { maximumFractionDigits: d, minimumFractionDigits: 0 });
 
@@ -65,7 +66,7 @@ export function SheetsBlock({ sheets }: { sheets: SheetInfo[] }) {
       <table class="mass">
         <tbody>
           {sheets.map((s) => (
-            <tr key={s.id}><td>{name(s.id)}</td><td>{fmt(s.area / 100, 2)} cm² · {s.faces} face(s) · {s.freeEdges ? `${s.freeEdges} aresta(s) livre(s)` : "fechado"}</td></tr>
+            <tr key={s.id}><td>{name(s.id)}</td><td>{fmt(s.area / 100, 2)} cm² · {pl(s.faces, "face", "faces")} · {s.freeEdges ? pl(s.freeEdges, "aresta livre", "arestas livres") : "fechado"}</td></tr>
           ))}
         </tbody>
       </table>

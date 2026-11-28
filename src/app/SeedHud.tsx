@@ -1,6 +1,7 @@
 // Painel flutuante da seed em edição no 3D: valor, distribuição e atalhos (+/−, Shift+roda, B).
 import { store, useStoreKeys } from "./store.ts";
 import { activeSeed, activeSeedIndex, cycleSeedBias, seedBiasName, stepSeed } from "./seed-actions.ts";
+import { pl } from "../doc/plural.ts";
 
 /** Opção «Malha ao vivo» (no painel da seed e no editor da malha): regenera a malha após cada alteração. */
 export function LiveMeshToggle() {
@@ -38,7 +39,7 @@ export function SeedHud() {
         <button class="icon" aria-label="Mais" title="Mais (+, Shift+roda)" onClick={() => stepSeed(sd.mode === "count" ? 1 : -1)}>+</button>
       </span>
       <button class="small" title="Mudar a distribuição (B)" onClick={cycleSeedBias}>{seedBiasName(sd)}</button>
-      <span class="muted seed-hud-hint">{sd.edges.length} aresta(s) · clique nas arestas</span>
+      <span class="muted seed-hud-hint">{pl(sd.edges.length, "aresta", "arestas")} · clique nas arestas</span>
       <LiveMeshToggle />
       <button class="small" onClick={() => store.set({ pickTarget: null })}>Concluir</button>
     </div>

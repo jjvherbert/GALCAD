@@ -12,6 +12,7 @@ import { autoBalloons, importModelDims, importPmi } from "../drawing/edit.ts";
 import { WORKSPACES, openSimSection, setWorkspace } from "./workspaces.ts";
 import { addCondition, addProbe, addStudy, patchMesh, runActiveStudy, runConvergence, setStudyMaterial } from "./sim-actions.ts";
 import { SIM_MATERIALS } from "../doc/study.ts";
+import { pl } from "../doc/plural.ts";
 
 /** Ações do desenho sobre a vista selecionada (ou todas). */
 function drawingAction(what: "modelDims" | "balloons" | "pmi") {
@@ -21,7 +22,7 @@ function drawingAction(what: "modelDims" | "balloons" | "pmi") {
     const sel = store.state.drawingSel;
     const r = importPmi(d, store.state.drawingResult, sel?.kind === "view" ? sel.id : undefined);
     store.commitDrawing(r.doc, "Importar PMI");
-    store.set({ message: `${r.count} item(ns) PMI importado(s) do modelo` });
+    store.set({ message: `${pl(r.count, "item PMI importado", "itens PMI importados")} do modelo` });
     return;
   }
   const sel = store.state.drawingSel;
@@ -32,7 +33,7 @@ function drawingAction(what: "modelDims" | "balloons" | "pmi") {
     doc = r.doc; n += r.count;
   }
   store.commitDrawing(doc, what === "modelDims" ? "Importar cotas" : "Balões");
-  store.set({ message: what === "modelDims" ? `${n} cota(s) importada(s) do modelo` : `${n} balão(ões)` });
+  store.set({ message: what === "modelDims" ? `${pl(n, "cota importada", "cotas importadas")} do modelo` : pl(n, "balão", "balões") });
 }
 
 export interface Command {

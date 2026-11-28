@@ -6,6 +6,7 @@ import { evalParam } from "../../doc/variables.ts";
 import { type Ctx, type StepReport, faceOwner, faces as resolveFaces, planeFrame } from "../context.ts";
 import { ShapeIndex, nameFresh } from "../naming.ts";
 import { T, type TopoDS_Shape, faceProps, gpPnt, makeShell, oc, v3 } from "../occ.ts";
+import { pl } from "../../doc/plural.ts";
 
 type Step<F> = (ctx: Ctx, f: F, report: StepReport) => Ctx;
 type BSpline = InstanceType<ReturnType<typeof oc>["Geom_BSplineSurface"]>;
@@ -73,7 +74,7 @@ export const freeform: Step<FreeformFeature & Feature> = (ctx, f, report) => {
   }
   const nu = surf.NbUPoles(), nv = surf.NbVPoles();
   const missing = f.moves.filter((m) => m.i < 0 || m.j < 0 || m.i >= nu || m.j >= nv);
-  if (missing.length) report.warnings.push(`${missing.length} deslocamento(s) de polos inexistentes ignorado(s) (a rede tem ${nu} × ${nv} polos)`);
+  if (missing.length) report.warnings.push(`${pl(missing.length, "deslocamento de polos inexistentes ignorado", "deslocamentos de polos inexistentes ignorados")} (a rede tem ${nu} × ${nv} polos)`);
   for (const m of f.moves) {
     if (missing.includes(m)) continue;
     const p = T(surf.Pole(m.i + 1, m.j + 1));

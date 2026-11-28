@@ -48,7 +48,7 @@ test("apagar um elemento limpa a fronteira órfã e os nós soltos", () => {
   assert.deepEqual(faces.map((b) => b.tags), [[3]]);
   assert.equal(r.msh.nodes.size, 8);
   assert.ok(![...r.msh.nodes.values()].some((p) => p[0] === 2));
-  assert.ok(r.notes.some((n) => /1 elemento\(s\) de fronteira/.test(n)));
+  assert.ok(r.notes.some((n) => /1 elemento de fronteira retirado/.test(n)));
 });
 
 test("apagar por raio e recusas", () => {

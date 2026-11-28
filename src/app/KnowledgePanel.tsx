@@ -8,6 +8,7 @@ import { FEATURE_LABELS } from "../doc/features.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { download } from "./fileio.ts";
 import { Field, RefList, describeName } from "./forms.tsx";
+import { pl } from "../doc/plural.ts";
 
 type Tab = "rules" | "checks" | "configs" | "templates" | "pubs";
 
@@ -219,7 +220,7 @@ function TemplatesTab() {
       <ul class="kw-list">
         {templates.map((t) => (
           <li key={t.id}>
-            <b>{t.name}</b> <span class="muted">{t.features.length} feature(s) · {t.inputs.length} entrada(s) · {t.parameters.length} parâmetro(s)</span>
+            <b>{t.name}</b> <span class="muted">{pl(t.features.length, "feature", "features")} · {pl(t.inputs.length, "entrada", "entradas")} · {pl(t.parameters.length, "parâmetro", "parâmetros")}</span>
             <div class="row">
               <button class="small primary" onClick={() => setInst(t)}>Instanciar…</button>
               <button class="small" onClick={() => download(`${t.name}.cadt.json`, JSON.stringify({ format: "cadp-template", version: 1, template: t }, null, 2), "application/json")}>Exportar</button>

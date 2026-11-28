@@ -6,6 +6,7 @@ import { type CostRates, DEFAULT_RATES, type Suggestion, localSuggestions } from
 import { toCSV, toXLSX } from "../io/table.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { download } from "./fileio.ts";
+import { pl } from "../doc/plural.ts";
 
 const KIND_LABEL: Record<Suggestion["kind"], string> = {
   standard: "Normalizado", description: "Descrição", process: "Processo", material: "Material", duplicate: "Duplicado",
@@ -38,7 +39,7 @@ export function BomPanel() {
         list = [...(await claudeSuggestions(apiKey.trim(), st.project, a.id, sig.parts)), ...list];
       }
       setSugs(list);
-      store.set({ message: `${list.length} sugestão(ões)` });
+      store.set({ message: pl(list.length, "sugestão", "sugestões") });
     } catch (e) {
       store.set({ error: (e as Error).message });
     } finally {

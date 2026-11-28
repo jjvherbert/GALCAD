@@ -12,6 +12,7 @@ import { externalParts, store, useStoreKeys } from "./store.ts";
 import { Field, RefList, Select } from "./forms.tsx";
 import { download } from "./fileio.ts";
 import { CancelledError, cancelAgentJob, runStudyFor } from "./sim-client.ts";
+import { pl } from "../doc/plural.ts";
 
 const VESSEL: VesselRecord = { craft: "motor", category: "C", LH: 7.5, LWL: 6.5, Bc: 2.2, beta04: 18, V: 25, mLDC: 2000, xAft: 0, forward: 1, zWL: 0, Zside: 0.8 };
 const LAMINATE: Laminate = { layup: "mat_roving_wr_cp", psi: 0.33, k5: 1, name: "PRFV mat/roving" };
@@ -87,7 +88,7 @@ function GalkeelPanelInner() {
     if (!results) return;
     // só para a página que embebe a aplicação no mesmo origin (galkeel-app → public/cad)
     for (const m of galkeelPayloads(results, v, lam, meta())) window.parent.postMessage(m, window.location.origin);
-    setSent(`${results.length} resultado(s) enviados ao caso`);
+    setSent(`${pl(results.length, "resultado enviado", "resultados enviados")} ao caso`);
   };
 
   return (

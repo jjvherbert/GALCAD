@@ -3,6 +3,7 @@ import { type AssemblyDoc, type CadProject, type Component, type Mate, type Mate
 import { KernelRestartError } from "./kernel-client.ts";
 import type { Pick } from "./store-state.ts";
 import type { Store } from "./store.ts";
+import { pl } from "../doc/plural.ts";
 
 /** Projeto com o mate em edição aplicado (pré-visualização na montagem). */
 export function displayProject(s: Store): CadProject {
@@ -44,7 +45,7 @@ export function deleteComponent(s: Store, id: string) {
   const a = asm(s);
   const c = a.components.find((x) => x.id === id);
   const mates = a.mates.filter((m) => m.a.component !== id && m.b.component !== id);
-  s.commitAssembly({ ...a, components: a.components.filter((x) => x.id !== id), mates }, `Apagar ${c?.name}${mates.length < a.mates.length ? ` e ${a.mates.length - mates.length} mate(s)` : ""}`);
+  s.commitAssembly({ ...a, components: a.components.filter((x) => x.id !== id), mates }, `Apagar ${c?.name}${mates.length < a.mates.length ? ` e ${pl(a.mates.length - mates.length, "mate", "mates")}` : ""}`);
 }
 
 /** Começa um mate novo; usa as duas primeiras seleções de componentes, se houver. */
@@ -103,7 +104,7 @@ export async function checkInterference(s: Store) {
     await s.ensureBuilt();
     s.set({ busy: true });
     const r = await s.kernel.interference();
-    s.set({ interference: r, busy: false, message: r.pairs.length ? `${r.pairs.length} interferência(s)` : "Sem interferências" });
+    s.set({ interference: r, busy: false, message: r.pairs.length ? pl(r.pairs.length, "interferência", "interferências") : "Sem interferências" });
   } catch (e) {
     // um reinício do núcleo já foi anunciado em onRestart
     s.set(e instanceof KernelRestartError ? { busy: false } : { busy: false, error: (e as Error).message });

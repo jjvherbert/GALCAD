@@ -495,7 +495,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
           return (
             <div class="kw-item" key={i}>
               <div class="row">
-                <Select label="Ação" value={ed.kind} options={[["move", "Mover nó"], ["delete", "Apagar elemento(s)"]]} onChange={(kind) => upd(kind === "move" ? { kind, at: ed.at, to: ed.kind === "move" ? ed.to : [...ed.at] as [Expr, Expr, Expr] } : { kind, at: ed.at })} />
+                <Select label="Ação" value={ed.kind} options={[["move", "Mover nó"], ["delete", "Apagar elementos"]]} onChange={(kind) => upd(kind === "move" ? { kind, at: ed.at, to: ed.kind === "move" ? ed.to : [...ed.at] as [Expr, Expr, Expr] } : { kind, at: ed.at })} />
                 {ed.kind === "delete" && <ExprInput label="Raio (opcional)" unit="mm" allowEmpty value={ed.radius} onChange={(radius) => upd({ ...ed, radius })} />}
                 <button class="icon" aria-label={`Retirar edição ${i + 1}`} onClick={() => { const e = (m.edits ?? []).filter((_, k) => k !== i); set({ edits: e.length ? e : undefined }); }}>✕</button>
               </div>
