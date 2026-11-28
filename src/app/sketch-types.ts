@@ -18,7 +18,11 @@ export type Draw =
   | { kind: "dim"; picks: string[]; onCurve?: (P2 | null)[] };
 
 /** Snap no cursor: ponto a reutilizar (id), curva onde fica (on), tipo, entidades da relação e linha de inferência. */
-export interface Snap { p: P2; id?: string; on?: string; kind?: SnapKind; refs?: string[]; guide?: [P2, P2] }
+export interface Snap {
+  p: P2; id?: string; on?: string; kind?: SnapKind; refs?: string[]; guide?: [P2, P2];
+  /** alternativa escolhida com Tab e quantas há no cursor ([índice, total]); só com mais de uma */
+  alt?: [number, number];
+}
 
 export const TOOLS: { id: Tool; label: string; key: string; icon: string }[] = [
   { id: "select", label: "Selecionar", key: "Esc", icon: "↖" },

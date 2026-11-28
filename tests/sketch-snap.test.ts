@@ -4,7 +4,7 @@ import { addArc, addCircle, addLine, addPoint, inferHV, type SketchData } from "
 import { allEntities } from "../src/sketch/geometry.ts";
 import { initSolver, sketchState, solveSketch } from "../src/sketch/solver.ts";
 import { type P2 } from "../src/sketch/geometry.ts";
-import { type Candidate, SNAP_PRIORITY, attachSnap, bareSnap, placePoint, rankSnaps, relationPreview, snapCandidates, snapIn } from "../src/app/sketch-snap.ts";
+import { type Candidate, SNAP_PRIORITY, attachSnap, bareSnap, distinctSnaps, placePoint, rankSnaps, relationPreview, snapCandidates, snapIn } from "../src/app/sketch-snap.ts";
 
 // vista 1:1 com y para cima (como o editor): ecrã = (x, -y)
 const hit = (s: SketchData) => ({ ents: allEntities(s), S: (p: P2): [number, number] => [p[0], -p[1]], W: (sx: number, sy: number): P2 => [sx, -sy] });
@@ -477,4 +477,40 @@ test("clique de linha com relações automáticas desligadas: sem H/V nem tangen
 
 test("bareSnap: posição e ponto reutilizado, sem curva nem referências", () => {
   assert.deepEqual(bareSnap({ p: [1, 2], id: "x", kind: "midpoint", on: "l", refs: ["l"] } as never), { p: [1, 2], id: "x" });
+});
+
+test("Ctrl (livre): sem snap, o ponto é o cursor", () => {
+  const { s } = scene();
+  const sn = snapIn(hit(s), 103, -52, undefined, { free: true });
+  assert.deepEqual(sn, { p: [103, 52] });
+});
+
+test("Tab: percorre as alternativas distintas no cursor, por ordem de prioridade", () => {
+  const { s, b, l } = scene();
+  const h = hit(s);
+  // perto da extremidade b: extremidade, depois «sobre» a reta
+  const first = snapIn(h, 98, -51);
+  assert.equal(first.kind, "endpoint");
+  assert.equal(first.id, b);
+  const n = first.alt![1];
+  assert.ok(n >= 2);
+  assert.deepEqual(first.alt, [0, n]);
+  const second = snapIn(h, 98, -51, undefined, { pick: 1 });
+  assert.notEqual(second.kind, "endpoint");
+  assert.deepEqual(second.alt, [1, n]);
+  assert.ok(snapCandidates(h, 98, -51).some((c) => c.kind === "on" && c.on === l));
+  // dá a volta, nos dois sentidos
+  assert.equal(snapIn(h, 98, -51, undefined, { pick: n }).kind, "endpoint");
+  assert.deepEqual(snapIn(h, 98, -51, undefined, { pick: -1 }).alt, [n - 1, n]);
+  // um só candidato: sem «alt»
+  assert.equal(snapIn(hit(empty()), 40, 3).alt, undefined);
+  // bareSnap tira o alt
+  assert.equal(bareSnap(first).alt, undefined);
+});
+
+test("distinctSnaps: tira duplicados do mesmo tipo, entidade e sítio no ecrã", () => {
+  const S = (p: P2): [number, number] => [p[0], -p[1]];
+  const c = (kind: Candidate["kind"], p: P2, id?: string): Candidate => ({ kind, p, id, d: 0 } as Candidate);
+  const out = distinctSnaps([c("endpoint", [0, 0], "a"), c("endpoint", [0.2, 0.1], "a"), c("on", [0, 0]), c("endpoint", [5, 0], "a")], S);
+  assert.deepEqual(out.map((x) => x.kind), ["endpoint", "on", "endpoint"]);
 });

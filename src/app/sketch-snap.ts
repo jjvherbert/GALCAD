@@ -290,12 +290,34 @@ export function snapCandidates(h: SnapCtx, sx: number, sy: number, exclude?: Set
   return rankSnaps(providers.flatMap((pr) => pr.find([sx, sy], h, exclude)));
 }
 
-/** Snap escolhido no cursor (ou o ponto livre do cursor, se não houver nenhum). */
-export function snapIn(h: SnapCtx, sx: number, sy: number, exclude?: Set<string>): Snap {
-  const c = snapCandidates(h, sx, sy, exclude)[0];
-  if (!c) return { p: h.W(sx, sy) };
-  const { d: _d, ...sn } = c;
-  return sn;
+/**
+ * Alternativas distintas para o Tab: tira repetidos do mesmo tipo no mesmo sítio (a menos de 1 px), que
+ * dariam o mesmo resultado; mantém a ordem de `rankSnaps`.
+ */
+export function distinctSnaps(cands: Candidate[], S: (p: P2) => [number, number]): Candidate[] {
+  const seen = new Set<string>();
+  return cands.filter((c) => {
+    const [x, y] = S(c.p), key = `${c.kind}:${c.id ?? ""}:${Math.round(x)}:${Math.round(y)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Modificadores do snap: `free` (Ctrl, SolidWorks) suspende-o; `pick` é a alternativa escolhida com Tab. */
+export interface SnapOpts { free?: boolean; pick?: number }
+
+/**
+ * Snap escolhido no cursor (ou o ponto livre do cursor, se não houver nenhum ou com `free`).
+ * Com várias alternativas, `pick` roda por elas (módulo o número) e o resultado diz qual é (`alt`).
+ */
+export function snapIn(h: SnapCtx, sx: number, sy: number, exclude?: Set<string>, o: SnapOpts = {}): Snap {
+  if (o.free) return { p: h.W(sx, sy) };
+  const cands = distinctSnaps(snapCandidates(h, sx, sy, exclude), h.S);
+  if (!cands.length) return { p: h.W(sx, sy) };
+  const i = (((o.pick ?? 0) % cands.length) + cands.length) % cands.length;
+  const { d: _d, ...sn } = cands[i];
+  return cands.length > 1 ? { ...sn, alt: [i, cands.length] } : sn;
 }
 
 /**

@@ -193,6 +193,7 @@ table.plies tr.invalid td.ply-label { color: var(--bad); }
 .origin.hover { stroke-width: 3; }
 .snap-hint { fill: none; stroke: #ea580c; stroke-width: 1.6; pointer-events: none; }
 .snap-hint .snap-guide { stroke: #92400e; stroke-width: 1; stroke-dasharray: 4 3; }
+.snap-hint .snap-alt { fill: #92400e; stroke: none; font-size: 10px; }
 .snap-inference { stroke: #92400e; }
 .rel-hint { pointer-events: none; }
 .rel-hint rect { fill: #fef3c7; stroke: #d97706; stroke-width: 1; }
