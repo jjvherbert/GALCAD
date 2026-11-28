@@ -32,6 +32,7 @@ export function makeHandlers(s: HandlerService): Handlers {
     meshAdvice: async (r) => none(await s.meshAdvice(r.doc, r.parts, r.study, r.worst)),
     panels: async (r) => none(await s.panels(r.doc, r.parts, r.faces)),
     assemblyStudyCase: async (r) => none(await s.assemblyStudyCase(r.project, r.assembly, r.study)),
+  assemblyContacts: async (r) => none(await s.assemblyContacts(r.project, r.assembly, r.study)),
     curvature: async (r) => {
       const result = s.curvature(r.kind);
       return { result, transfer: [result.values.buffer as ArrayBuffer] };

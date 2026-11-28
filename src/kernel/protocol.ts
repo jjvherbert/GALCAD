@@ -18,6 +18,7 @@ export type Request =
   | { type: "meshSeeds"; doc: PartDoc; parts: PartDoc[]; study: string }
   | { type: "meshAdvice"; doc: PartDoc; parts: PartDoc[]; study: string; worst?: import("../sim/quality.ts").MeshQuality["worst"] }
   | { type: "assemblyStudyCase"; project: CadProject; assembly: string; study: string }
+  | { type: "assemblyContacts"; project: CadProject; assembly: string; study: string }
   | { type: "panels"; doc: PartDoc; parts: PartDoc[]; faces: string[] }
   | { type: "export"; format: ExportFormat; name: string }
   | { type: "curvature"; kind: CurvatureKind }
@@ -141,6 +142,8 @@ export type MeshSeedsResponse = import("./sim-fem.ts").SeedPreview;
 /** Sugestões do avaliador de malha (C9a). */
 export type MeshAdviceResponse = import("../sim/mesh-advice.ts").MeshAdvice;
 
+/** Pares de contacto mestre/escravo de um estudo da montagem (faces "caminho/face"). */
+export interface AssemblyContactsResponse { pairs: import("./sim-asm.ts").ContactPair[] }
 export interface StudyCaseResponse { case: import("../sim/case.ts").SimCase; files: Record<string, string>; warnings: string[] }
 
 /** Normais exatas por vértice da última malha (linhas de realce). */
@@ -247,6 +250,7 @@ export interface ResponseMap {
   meshSeeds: MeshSeedsResponse;
   meshAdvice: MeshAdviceResponse;
   assemblyStudyCase: StudyCaseResponse;
+  assemblyContacts: AssemblyContactsResponse;
   panels: PanelsResponse;
   export: ExportResponse;
   curvature: CurvatureResponse;

@@ -258,6 +258,12 @@ async function main() {
       await node("Contacto");
       const ap = await p.textContent(P);
       check("montagem: árvore com contacto e corpos", /Lâminas coladas/.test(await p.textContent(".sim-study.on")) && /Colado nas faces planas/.test(ap) && /Lâmina A<1>/.test(ap), ap.slice(0, 200));
+      await p.waitForFunction(() => !!document.querySelector(".viewport")?.dataset.contacts, null, { timeout: 30000 }).catch(() => {});
+      const cs = await p.$eval(".viewport", (e) => e.dataset.contacts ?? "");
+      const cl = await p.$$eval("[aria-label='Legenda dos contactos'] li", (ls) => ls.map((l) => `${l.dataset.contact}:${l.dataset.role}:${l.querySelector("i")?.style.background}`));
+      const [cm, cv] = ["master", "slave"].map((r) => cl.find((x) => x.startsWith(`T1:${r}:`))?.split(":")[2]);
+      check("montagem: par de contacto com cores mestre/escravo diferentes", /^T1:.+>.+/.test(cs) && !!cm && !!cv && cm !== cv, `${cs} | ${cl.join(",")}`);
+      await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao-contactos.png") });
       await calc();
       await p.waitForFunction(() => /CalculiX/.test(document.querySelector(".sim-panel .kw-item.ok")?.textContent ?? ""), null, { timeout: 240000 });
       const at = (await p.textContent(`${P} .kw-item.ok`)).replace(/\s+/g, " ");

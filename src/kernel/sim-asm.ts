@@ -44,14 +44,8 @@ function contactPairs(bodies: AsmBody[], tol: number): { a: number; b: number; a
 }
 type Vec3D = [number, number, number];
 
-/**
- * Caso FEM de uma montagem: um volume por corpo (material próprio), faces "caminho/face" nas
- * condições e contacto colado (*TIE) nas faces planas coincidentes entre corpos.
- */
-export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["scope"], title: string): SimFiles {
-  const report: StepReport = { warnings: [] };
-  if (!bodies.length) throw new Error("A montagem não tem corpos sólidos para o estudo");
-  if (s.solidLaminate) throw new Error("Laminado sólido: só num corpo único (não em montagens)");
+/** Faces da montagem na ordem global (a de `explore` em cada corpo posicionado), "caminho/face", e o início de cada corpo. */
+function asmFaces(bodies: AsmBody[]): { faces: CaseFace[]; offset: number[] } {
   const faces: CaseFace[] = [];
   const offset: number[] = [];
   for (const bd of bodies) {
@@ -63,6 +57,41 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
       faces.push({ tag: faces.length + 1, name: `${bd.path}/${nm}`, center: p.center as V3, area: p.area, normal: p.type === "plane" ? normalOnFace(f, p.center) as V3 : undefined });
     });
   }
+  return { faces, offset };
+}
+
+/** Pares de contacto com o escravo = a face menor (os nós dele têm de cair na face mestre); índices em `faces`. */
+function slaveMaster(bodies: AsmBody[], faces: CaseFace[], tol: number): { sl: number; ms: number; area: number }[] {
+  return contactPairs(bodies, tol).map((pr) => {
+    const [sl, ms] = faces[pr.a].area <= faces[pr.b].area ? [pr.a, pr.b] : [pr.b, pr.a];
+    return { sl, ms, area: pr.area };
+  });
+}
+
+/** Par de contacto para a vista 3D: nome do *TIE (T1…), faces "caminho/face" do escravo e do mestre e área comum. */
+export interface ContactPair { name: string; slave: string; master: string; area: number }
+
+/**
+ * Pares de contacto que o caso do estudo vai usar (mesma deteção e ordem de `assemblyStudyCase`),
+ * sem malha nem condições: para colorir mestre/escravo no 3D. Sem contacto ("none"): nenhum.
+ */
+export function assemblyContacts(bodies: AsmBody[], s: FemStudy): ContactPair[] {
+  const mode = s.contact?.mode ?? "bonded";
+  if (mode !== "bonded" && mode !== "friction") return [];
+  // a tolerância da deteção é min(tolerância, 0,01) no caso; sem tolerância dada, o caso usa ≥ 0,01
+  const { faces } = asmFaces(bodies);
+  return slaveMaster(bodies, faces, Math.min(s.contact?.tolerance ?? 0.01, 0.01)).map((p, k) => ({ name: `T${k + 1}`, slave: faces[p.sl].name, master: faces[p.ms].name, area: p.area }));
+}
+
+/**
+ * Caso FEM de uma montagem: um volume por corpo (material próprio), faces "caminho/face" nas
+ * condições e contacto colado (*TIE) nas faces planas coincidentes entre corpos.
+ */
+export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["scope"], title: string): SimFiles {
+  const report: StepReport = { warnings: [] };
+  if (!bodies.length) throw new Error("A montagem não tem corpos sólidos para o estudo");
+  if (s.solidLaminate) throw new Error("Laminado sólido: só num corpo único (não em montagens)");
+  const { faces, offset } = asmFaces(bodies);
   const tags = (refs: TopoRef[], what: string) => {
     if (!refs.length) throw new Error(`${what}: escolha as faces`);
     return refs.map((r) => {
@@ -105,9 +134,7 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
   const mu = Math.max(0, s.contact?.mu ?? 0.3);
   if (mode === "bonded" || mode === "friction") {
     const tol = s.contact?.tolerance ?? Math.max(0.01, 0.05 * c.mesh.size);
-    contactPairs(bodies, Math.min(tol, 0.01)).forEach((pr, k) => {
-      // escravo = a face menor (os nós dele têm de cair na face mestre)
-      const [sl, ms] = faces[pr.a].area <= faces[pr.b].area ? [pr.a, pr.b] : [pr.b, pr.a];
+    slaveMaster(bodies, faces, Math.min(tol, 0.01)).forEach(({ sl, ms }, k) => {
       c.groups[`T${k + 1}_S`] = [faces[sl].tag];
       c.groups[`T${k + 1}_M`] = [faces[ms].tag];
       c.ties!.push({ name: `T${k + 1}`, slave: `T${k + 1}_S`, master: `T${k + 1}_M`, tolerance: tol, slaveBody: `B${bodyOfTag(faces[sl].tag) + 1}`, masterBody: `B${bodyOfTag(faces[ms].tag) + 1}`, ...(mode === "friction" ? { kind: "contact" as const, mu } : {}) });
