@@ -2,9 +2,10 @@
 import { type SketchEntity } from "../doc/types.ts";
 import { type P2, measure, pt } from "../sketch/geometry.ts";
 import { connectedCurves, extend, isLineCorner, trim } from "../sketch/modify.ts";
-import { type SketchData, addArc, addCircle, addConstraint, addEntity, addLine, addRectangle, arcAnglePick, arcLengthPick, lineEndPick, mergePoints, roundDim, smartDimension, threePointAnglePick } from "../sketch/ops.ts";
+import { type SketchData, addArc, addCircle, addConstraint, addEntity, addLine, addRectangle, arcAnglePick, arcLengthPick, lineEndPick, roundDim, smartDimension, threePointAnglePick } from "../sketch/ops.ts";
 import { sketchMirror } from "../sketch/mirror.ts";
-import { type HitOpts, placePoint } from "./sketch-hit.ts";
+import { type HitOpts } from "./sketch-hit.ts";
+import { attachSnap, placePoint } from "./sketch-snap.ts";
 import { type RefGroup } from "./sketch-ref.ts";
 import { type CommitResult, type Draw, type DimMode, type Snap, type Tool } from "./sketch-types.ts";
 import { type ChamferMode, type LastValues, type Prompt, patternPrompt } from "./sketch-cmd.ts";
@@ -143,7 +144,7 @@ export function handleClick(c: ClickCtx, sx: number, sy: number, additive: boole
       if (Math.abs(sn.p[0] - drawing.c1[0]) < 1e-9 || Math.abs(sn.p[1] - drawing.c1[1]) < 1e-9) return;
       const r = addRectangle(s0, drawing.c1, sn.p, drawing.c1Id);
       let s = r.s;
-      if (sn.id) s = mergePoints(s, sn.id, r.points[2]);
+      s = attachSnap(s, r.points[2], sn);
       commit(s, "Retângulo");
       setDrawing(null);
       return;
@@ -169,15 +170,15 @@ export function handleClick(c: ClickCtx, sx: number, sy: number, additive: boole
         setDrawing({ kind: "arc", center: r.id, acc: 0 });
         return;
       }
-      if (!drawing.start) { setDrawing({ ...drawing, start: sn.p, startId: sn.id, acc: 0, last: undefined }); return; }
+      if (!drawing.start) { setDrawing({ ...drawing, start: sn.p, startSnap: sn, acc: 0, last: undefined }); return; }
       const ccw = drawing.acc >= 0;
       const r = addArc(s0, drawing.center, drawing.start, sn.p, ccw);
       let s = r.s;
       const arc = s.entities[r.id] as Extract<SketchEntity, { type: "arc" }>;
       // ligar aos pontos existentes onde o arco começou/acabou
       const startPt = ccw ? arc.s : arc.e, endPt = ccw ? arc.e : arc.s;
-      if (drawing.startId) s = mergePoints(s, drawing.startId, startPt);
-      if (sn.id) s = mergePoints(s, sn.id, endPt);
+      if (drawing.startSnap) s = attachSnap(s, startPt, drawing.startSnap);
+      s = attachSnap(s, endPt, sn);
       commit(s, "Arco");
       setDrawing(null);
       return;

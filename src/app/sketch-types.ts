@@ -1,6 +1,7 @@
 // Tipos e constantes do editor de esboço 2D.
 import type { ConstraintType } from "../doc/types.ts";
 import type { P2 } from "../sketch/geometry.ts";
+import type { SnapKind } from "./sketch-snap.ts";
 
 export type Tool = "select" | "line" | "rect" | "circle" | "arc" | "spline" | "point" | "dim" | "trim" | "extend" | "skfillet" | "skchamfer" | "offset" | "convert" | "skmirror" | "skpattern";
 export type DimMode = "auto" | "horizontal" | "vertical";
@@ -11,12 +12,13 @@ export type Draw =
   | { kind: "line"; start: string; first: string; created: boolean }
   | { kind: "rect"; c1: P2; c1Id?: string }
   | { kind: "circle"; center: string }
-  | { kind: "arc"; center: string; start?: P2; startId?: string; acc: number; last?: number }
+  | { kind: "arc"; center: string; start?: P2; startSnap?: Snap; acc: number; last?: number }
   | { kind: "spline"; pts: string[] }
   /** cota: entidades escolhidas; `onCurve[i]`: ponto do clique com Shift (cotar à curva, não ao centro) */
   | { kind: "dim"; picks: string[]; onCurve?: (P2 | null)[] };
 
-export interface Snap { p: P2; id?: string; on?: string }
+/** Snap no cursor: ponto a reutilizar (id), curva onde fica (on), tipo e entidades da relação. */
+export interface Snap { p: P2; id?: string; on?: string; kind?: SnapKind; refs?: string[] }
 
 export const TOOLS: { id: Tool; label: string; key: string; icon: string }[] = [
   { id: "select", label: "Selecionar", key: "Esc", icon: "↖" },
