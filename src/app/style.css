@@ -207,6 +207,8 @@ table.plies tr.invalid td.ply-label { color: var(--bad); }
 .pt.defined { fill: var(--sk-def); stroke: var(--sk-def); }
 .pt.free { fill: var(--panel); stroke: var(--sk-free); }
 .pt.sel, .pt.hover { fill: #f97316; stroke: #f97316; }
+.pt.vx { fill: none; stroke-width: 1.5; }
+.vcorner-ext { stroke: var(--sk-free); stroke-width: 1; stroke-dasharray: 3 3; fill: none; opacity: .7; }
 .preview { fill: none; stroke: #f97316; stroke-width: 1.5; stroke-dasharray: 4 3; }
 .glyph rect { fill: var(--panel); stroke: var(--line); }
 .glyph text { font-size: 10px; fill: var(--accent); font-weight: 700; }

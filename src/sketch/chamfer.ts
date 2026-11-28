@@ -1,7 +1,7 @@
 // Chanfro de canto do esboço: corta o canto entre duas linhas por uma linha reta (função pura sobre SketchData).
 import type { SketchEntity } from "../doc/types.ts";
 import { add, allEntities, dist, dot, lineAngle, mul, pt, sub } from "./geometry.ts";
-import { dropOrphans } from "./modify.ts";
+import { keepVirtualCorner } from "./modify.ts";
 import { type SketchData, addConstraint, addLine, addPoint } from "./ops.ts";
 
 type Line = Extract<SketchEntity, { type: "line" }>;
@@ -43,15 +43,15 @@ export function sketchChamfer(s0: SketchData, corner: string, spec: ChamferSpec 
   const sp: ChamferSpec = typeof spec === "number" ? { mode: "equal", d: spec } : spec;
   const g = chamferGeometry(s0, corner, sp, flip);
   if (!g) return null;
-  const { lines, far, len, d, T } = g;
-  let s: SketchData = { entities: { ...s0.entities }, constraints: s0.constraints.filter((c) => !c.refs.includes(corner)) };
+  const { lines, far, d, T } = g;
+  let s: SketchData = { entities: { ...s0.entities }, constraints: s0.constraints };
   const np: string[] = [];
   for (let i = 0; i < 2; i++) {
     const p = addPoint(s, T[i]); s = p.s; np.push(p.id);
     const [lid] = lines[i], l = s.entities[lid] as Line;
     s.entities[lid] = l.p1 === corner ? { ...l, p1: p.id } : { ...l, p2: p.id };
-    // a distância ao canto antigo fica definida pelo comprimento restante da linha; no modo ângulo, a 2.ª linha fica pelo ângulo
-    if (i === 0 || sp.mode !== "angle") s = addConstraint(s, "distance", [p.id, far[i]], len[i] - d[i]).s;
+    // a distância do chanfro mede-se ao canto virtual; no modo ângulo, a 2.ª linha fica pelo ângulo
+    if (i === 0 || sp.mode !== "angle") s = addConstraint(s, "distance", [p.id, corner], d[i]).s;
   }
   const l0 = s.entities[lines[0][0]] as Line;
   // orientar o chanfro para que o ângulo entre direções seja o pedido (e não o suplementar)
@@ -61,5 +61,5 @@ export function sketchChamfer(s0: SketchData, corner: string, spec: ChamferSpec 
     const refs = lineAngle(allEntities(s), lines[0][0], ch.id) >= 0 ? [lines[0][0], ch.id] : [ch.id, lines[0][0]];
     s = addConstraint(s, "angle", refs, sp.angle).s;
   }
-  return dropOrphans(s, [corner]);
+  return keepVirtualCorner(s, corner, [[lines[0][0], np[0], far[0]], [lines[1][0], np[1], far[1]]]);
 }
