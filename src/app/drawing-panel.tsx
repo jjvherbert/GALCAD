@@ -1,6 +1,6 @@
 // Editor de desenhos: painel lateral (folha, selo, vistas, anotações e lista de materiais).
 import { useState } from "preact/hooks";
-import { type Annotation, type DrawingDoc, type DrawingView, type GdtChar, type SheetSize, type StdView } from "../doc/project.ts";
+import { type Anchor, type AnchorAt, type Annotation, type DrawingDoc, type DrawingView, type GdtChar, type SheetSize, type StdView } from "../doc/project.ts";
 import { primToSvg } from "../drawing/svg.ts";
 import { GDT_LABELS, gdtSymbol } from "../drawing/prims.ts";
 import { addView, autoBalloons, deleteView, importModelDims, importPmi } from "../drawing/edit.ts";
@@ -8,6 +8,8 @@ import { ISO_SCALES, autoLayout } from "../drawing/auto-layout.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { Check, Field, Select } from "./forms.tsx";
 import { pl } from "../doc/plural.ts";
+import { viewEdgeCurve } from "../drawing/render-dim.ts";
+import type { DrawingResponse } from "../kernel/protocol.ts";
 
 export function rootAsmOf(d: DrawingDoc, v: DrawingView, depth = 0): string | null {
   if (v.kind === "model") return v.source.kind === "assembly" ? v.source.id : null;
@@ -92,7 +94,7 @@ export function DrawingPanel({ d }: { d: DrawingDoc }) {
         {!d.views.length && <li class="muted">Sem vistas. Escolha o modelo e use "Colocar vista" ou "3 vistas + iso".</li>}
       </ul>
       {selView && <ViewProps d={d} v={selView} />}
-      {selAnn && <AnnProps d={d} a={selAnn} />}
+      {selAnn && <AnnProps d={d} a={selAnn} res={st.drawingResult} />}
       <h3>Anotações ({d.annotations.length})</h3>
       <p class="field-hint">Arraste vistas e anotações; Delete apaga; roda = zoom; botão do meio (ou Shift+arrastar) = deslocar; F ou duplo clique = ajustar.</p>
     </div>
@@ -128,7 +130,14 @@ function ViewProps({ d, v }: { d: DrawingDoc; v: DrawingView }) {
 
 const GDT_CHARS = Object.keys(GDT_LABELS) as GdtChar[];
 
-function AnnProps({ d, a }: { d: DrawingDoc; a: Annotation }) {
+const ARC_COND: [AnchorAt, string][] = [["center", "Centro"], ["sharp", "Canto vivo"]];
+
+/** A âncora está num arco com condição de centro/canto vivo (cotas lineares, como o SolidWorks)? */
+function arcAnchor(res: DrawingResponse | null, an: Anchor | undefined): an is Extract<Anchor, { edge: string }> {
+  return !!an && "edge" in an && (an.at === "center" || an.at === "sharp") && viewEdgeCurve(res, an.view, an.edge)?.k === "a";
+}
+
+function AnnProps({ d, a, res }: { d: DrawingDoc; a: Annotation; res: DrawingResponse | null }) {
   const set = (patch: Partial<Annotation>) => store.commitDrawing({ ...d, annotations: d.annotations.map((x) => (x.id === a.id ? ({ ...x, ...patch } as Annotation) : x)) }, "Anotação");
   const text = (label: string, value: string | undefined, key: string) => <Field label={label}><input value={value ?? ""} onChange={(e) => set({ [key]: (e.target as HTMLInputElement).value } as Partial<Annotation>)} /></Field>;
   return (
@@ -137,6 +146,13 @@ function AnnProps({ d, a }: { d: DrawingDoc; a: Annotation }) {
       {a.kind === "dim" && (
         <>
           {!a.model && a.type !== "radius" && a.type !== "diameter" && a.type !== "angle" && <Select label="Tipo" value={a.type} options={[["horizontal", "Horizontal"], ["vertical", "Vertical"], ["aligned", "Alinhada"]]} onChange={(type) => set({ type })} />}
+          {!a.model && (a.type === "horizontal" || a.type === "vertical" || a.type === "aligned") && (() => {
+            const arcs = (["a", "b"] as const).filter((k) => arcAnchor(res, a[k]));
+            return arcs.map((k) => {
+              const an = a[k] as Extract<Anchor, { edge: string }>;
+              return <Select key={k} label={arcs.length > 1 ? `Condição do arco ${k === "a" ? "1" : "2"}` : "Condição do arco"} value={an.at} options={ARC_COND} onChange={(at) => set({ [k]: { ...an, at } } as Partial<Annotation>)} />;
+            });
+          })()}
           {a.model && <p class="muted">Cota do modelo (segue o esboço {a.model.feature}).</p>}
           {text("Prefixo", a.prefix, "prefix")}
           <Field label="Casas decimais"><input type="number" min="0" max="4" value={a.precision ?? 2} onChange={(e) => set({ precision: Number((e.target as HTMLInputElement).value) })} /></Field>
