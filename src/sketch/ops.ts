@@ -42,6 +42,14 @@ export function addConstraint(s: SketchData, type: ConstraintType, refs: string[
   return { s: n, id };
 }
 
+/** Relação horizontal/vertical que uma linha de `a` a `b` recebe ao ser desenhada (tolerância de 2°). */
+export function inferHV(a: P2, b: P2): "horizontal" | "vertical" | null {
+  const ang = Math.abs((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI);
+  if (ang < 2 || ang > 178) return "horizontal";
+  if (Math.abs(ang - 90) < 2) return "vertical";
+  return null;
+}
+
 /** Linha entre dois pontos existentes (ou novos), com relação horizontal/vertical automática. */
 export function addLine(s: SketchData, a: string, b: string, opts: { construction?: boolean; infer?: boolean } = {}): { s: SketchData; id: string } {
   let r = addEntity(s, "l", { type: "line", p1: a, p2: b, ...(opts.construction ? { construction: true } : {}) });
@@ -49,9 +57,8 @@ export function addLine(s: SketchData, a: string, b: string, opts: { constructio
   if (opts.infer !== false) {
     const ents = allEntities(r.s);
     const pa = ents[a] as { x: number; y: number }, pb = ents[b] as { x: number; y: number };
-    const ang = Math.abs((Math.atan2(pb.y - pa.y, pb.x - pa.x) * 180) / Math.PI);
-    if (ang < 2 || ang > 178) r = addConstraint(r.s, "horizontal", [id]);
-    else if (Math.abs(ang - 90) < 2) r = addConstraint(r.s, "vertical", [id]);
+    const hv = inferHV([pa.x, pa.y], [pb.x, pb.y]);
+    if (hv) r = addConstraint(r.s, hv, [id]);
     r = { s: dropImpliedPointOn(r.s, id), id };
   }
   return { s: r.s, id };

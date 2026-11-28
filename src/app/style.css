@@ -194,6 +194,9 @@ table.plies tr.invalid td.ply-label { color: var(--bad); }
 .snap-hint { fill: none; stroke: #ea580c; stroke-width: 1.6; pointer-events: none; }
 .snap-hint .snap-guide { stroke: #92400e; stroke-width: 1; stroke-dasharray: 4 3; }
 .snap-inference { stroke: #92400e; }
+.rel-hint { pointer-events: none; }
+.rel-hint rect { fill: #fef3c7; stroke: #d97706; stroke-width: 1; }
+.rel-hint text { fill: #78350f; font: 600 11px system-ui, sans-serif; text-anchor: middle; }
 .ref-in { stroke: var(--ref); stroke-width: 1.5; }
 .ref-other { stroke: var(--ref); stroke-width: 1; opacity: 0.25; }
 .ent { fill: none; stroke-width: 2; }

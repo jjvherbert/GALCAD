@@ -5,7 +5,7 @@ import { connectedCurves, extend, isLineCorner, trim } from "../sketch/modify.ts
 import { type SketchData, addArc, addCircle, addConstraint, addEntity, addLine, addRectangle, arcAnglePick, arcLengthPick, lineEndPick, roundDim, smartDimension, threePointAnglePick } from "../sketch/ops.ts";
 import { sketchMirror } from "../sketch/mirror.ts";
 import { type HitOpts } from "./sketch-hit.ts";
-import { attachSnap, placePoint } from "./sketch-snap.ts";
+import { attachSnap, bareSnap, lineSnapRelation, placePoint } from "./sketch-snap.ts";
 import { type RefGroup } from "./sketch-ref.ts";
 import { type CommitResult, type Draw, type DimMode, type Snap, type Tool } from "./sketch-types.ts";
 import { type ChamferMode, type LastValues, type Prompt, patternPrompt } from "./sketch-cmd.ts";
@@ -34,6 +34,8 @@ export type ClickCtx = {
   mirrorKeep: boolean;
   /** Chanfro: distância igual, distância + ângulo ou duas distâncias. */
   chamferMode: ChamferMode;
+  /** Relações automáticas ao desenhar; desligadas, o snap só posiciona e funde pontos. */
+  autoRelations: boolean;
   setSel: (s: string[]) => void;
   setMsg: (m: string | null) => void;
   setPrompt: (p: Prompt | null) => void;
@@ -116,7 +118,8 @@ export function handleClick(c: ClickCtx, sx: number, sy: number, additive: boole
     return;
   }
   const s0 = data();
-  const sn = snap(sx, sy);
+  const raw = snap(sx, sy);
+  const sn = c.autoRelations ? raw : bareSnap(raw);
   switch (tool) {
     case "point": {
       if (sn.id) return;
@@ -134,8 +137,8 @@ export function handleClick(c: ClickCtx, sx: number, sy: number, additive: boole
       if (dbl || sn.id === drawing.start) { setDrawing(null); return; }
       const r = placePoint(s0, sn);
       // tangente/perpendicular: a relação define a direção, sem horizontal/vertical inferida (ficaria redundante)
-      const rel = (sn.kind === "tangent" || sn.kind === "perpendicular") && sn.refs?.[0] ? sn.kind : null;
-      let l = addLine(r.s, drawing.start, r.id, { infer: !rel });
+      const rel = lineSnapRelation(sn);
+      let l = addLine(r.s, drawing.start, r.id, { infer: !rel && c.autoRelations });
       if (rel) l = { s: addConstraint(l.s, rel, [l.id, sn.refs![0]]).s, id: l.id };
       if (!commit(l.s, "Linha")) return;
       if (r.id === drawing.first) setDrawing(null);

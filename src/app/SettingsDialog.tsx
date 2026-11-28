@@ -111,6 +111,7 @@ export function SettingsDialog() {
         <section>
           <h3>Esboço</h3>
           <label class="row"><span>Quadrícula de fundo</span><input type="checkbox" checked={s.sketchGrid} onChange={(e) => set({ sketchGrid: (e.currentTarget as HTMLInputElement).checked })} /></label>
+          <label class="row" title="Ao desenhar, criar horizontal/vertical, tangente, perpendicular, ponto médio e «ponto em» a partir do snap. Desligado: o snap só posiciona e funde pontos."><span>Relações automáticas</span><input type="checkbox" checked={s.autoRelations} onChange={(e) => set({ autoRelations: (e.currentTarget as HTMLInputElement).checked })} /></label>
         </section>
 
         <section>

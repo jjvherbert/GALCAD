@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import { type ConstraintType, type SketchEntity, DIMENSION_TYPES } from "../doc/types.ts";
 import { projTolOf, refEdgesOf, refGroupsOf } from "./sketch-ref.ts";
 import { type HitOpts, dimHitIn, hitAtIn, hitRefIn } from "./sketch-hit.ts";
-import { snapIn } from "./sketch-snap.ts";
+import { REL_GLYPH, relationPreview, snapIn } from "./sketch-snap.ts";
 import { finishSplineIn, handleClick } from "./sketch-click.ts";
 import { convertEdges } from "./sketch-convert.ts";
 import { type ChamferMode, type LastValues, type Prompt, LAST_DEFAULTS, applyPromptIn, saveDimIn } from "./sketch-cmd.ts";
@@ -243,7 +243,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
     else if (tool === "select" || tool === "trim" || tool === "extend" || tool === "offset" || tool === "skmirror" || tool === "skpattern") setHover(hitAt(sx, sy, { points: false }) ?? (tool === "select" || tool === "skmirror" || tool === "skpattern" ? hitAt(sx, sy) : null));
     else if (tool === "convert") { const i = hitRef(sx, sy); setHover(i >= 0 ? `ref:${i}` : null); }
     else if (tool === "skfillet" || tool === "skchamfer") { const h = hitAt(sx, sy, { curves: false }); setHover(h && isLineCorner(data(), h) ? h : null); }
-    else { const sn = snap(sx, sy); setHover(sn.id ?? null); setSnapHint(sn.kind ? sn : null); }
+    else { const sn = snap(sx, sy); setHover(sn.id ?? null); setSnapHint(sn); }
     if (drawing?.kind === "arc" && drawing.start) {
       const c = pt(ents, drawing.center);
       const a = Math.atan2(p[1] - c[1], p[0] - c[0]);
@@ -294,7 +294,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   }
 
   // --- cliques por ferramenta ---------------------------------------------------------
-  const clickCtx = () => ({ tool, sel, drawing, dimMode, draft, ents, hitAt, dimHit, snap, hitRef, refGroups, convert, commit, data, W, lastValue, mirrorKeep, chamferMode, setSel, setMsg, setPrompt, setDrawing, setDimEdit });
+  const clickCtx = () => ({ tool, sel, drawing, dimMode, draft, ents, hitAt, dimHit, snap, hitRef, refGroups, convert, commit, data, W, lastValue, mirrorKeep, chamferMode, autoRelations: store.state.settings.autoRelations, setSel, setMsg, setPrompt, setDrawing, setDimEdit });
   const click = (sx: number, sy: number, additive: boolean, dbl: boolean, shift = false) => handleClick(clickCtx(), sx, sy, additive, dbl, shift);
   const finishSpline = (pts: string[]) => finishSplineIn(clickCtx(), pts);
 
@@ -498,6 +498,20 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
             const g = snapHint.guide && [S(snapHint.guide[0]), S(snapHint.guide[1])];
             return <g class={`snap-hint snap-${k}`} data-snap={k}>
               {g && <line class="snap-guide" x1={g[0][0]} y1={g[0][1]} x2={g[1][0]} y2={g[1][1]} />}{shape}
+            </g>;
+          })()}
+          {snapHint && (() => {
+            const rels = relationPreview(snapHint, {
+              auto: st.settings.autoRelations,
+              from: drawing?.kind === "line" ? pt(ents, drawing.start) : undefined,
+              attach: !(drawing?.kind === "circle" || (tool === "point" && snapHint.id)),
+            });
+            if (!rels.length) return null;
+            const [x, y] = S(snapHint.p), text = rels.map((r) => REL_GLYPH[r].sym).join(" ");
+            const w = 8 + [...text].length * 7.5;
+            return <g class="rel-hint" data-rel={rels.join(" ")} transform={`translate(${x + 12},${y + 12})`}>
+              <title>{rels.map((r) => REL_GLYPH[r].label).join(", ")}</title>
+              <rect width={w} height={16} rx={3} /><text x={w / 2} y={12}>{text}</text>
             </g>;
           })()}
         </svg>

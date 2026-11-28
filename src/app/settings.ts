@@ -22,6 +22,8 @@ export interface Settings {
   theme: "light" | "dark" | "system";
   /** Quadrícula de fundo no esboço. */
   sketchGrid: boolean;
+  /** Esboço: criar relações ao desenhar (horizontal/vertical, tangente, ponto médio...). Desligado: só funde pontos. */
+  autoRelations: boolean;
   /** Limite por tentativa de malha (s). */
   meshTimeout: number;
   /** Limite de cada passo do solver (s). */
@@ -57,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showPlanes: false,
   theme: "system",
   sketchGrid: false,
+  autoRelations: true,
   meshTimeout: 120,
   solveTimeout: 3600,
   kernelTimeout: 300,
@@ -93,6 +96,7 @@ export function sanitizeSettings(s: Partial<Settings>): Settings {
     showPlanes: bool(s.showPlanes, d.showPlanes),
     theme: pick(s.theme, ["light", "dark", "system"] as const, d.theme),
     sketchGrid: bool(s.sketchGrid, d.sketchGrid),
+    autoRelations: bool(s.autoRelations, d.autoRelations),
     meshTimeout: clamp(s.meshTimeout, LIMITS.meshTimeout, d.meshTimeout),
     solveTimeout: clamp(s.solveTimeout, LIMITS.solveTimeout, d.solveTimeout),
     kernelTimeout: clamp(s.kernelTimeout, LIMITS.kernelTimeout, d.kernelTimeout),

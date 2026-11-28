@@ -1,10 +1,10 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
-import { addArc, addCircle, addLine, addPoint, type SketchData } from "../src/sketch/ops.ts";
+import { addArc, addCircle, addLine, addPoint, inferHV, type SketchData } from "../src/sketch/ops.ts";
 import { allEntities } from "../src/sketch/geometry.ts";
 import { initSolver, sketchState, solveSketch } from "../src/sketch/solver.ts";
 import { type P2 } from "../src/sketch/geometry.ts";
-import { type Candidate, SNAP_PRIORITY, attachSnap, placePoint, rankSnaps, snapCandidates, snapIn } from "../src/app/sketch-snap.ts";
+import { type Candidate, SNAP_PRIORITY, attachSnap, bareSnap, placePoint, rankSnaps, relationPreview, snapCandidates, snapIn } from "../src/app/sketch-snap.ts";
 
 // vista 1:1 com y para cima (como o editor): ecrã = (x, -y)
 const hit = (s: SketchData) => ({ ents: allEntities(s), S: (p: P2): [number, number] => [p[0], -p[1]], W: (sx: number, sy: number): P2 => [sx, -sy] });
@@ -309,21 +309,23 @@ test("precedência: tangente e perpendicular ganham a «em», perdem para a extr
   assert.equal(snapIn({ ...hit(s), from: [100, 120] }, 100, -50).kind, "endpoint");
 });
 
-test("clique de linha com snap de tangente/perpendicular: cria a relação, sem H/V inferida", async () => {
+async function lineClick(s0: SketchData, start: string, sn: ReturnType<typeof snapIn>, autoRelations = true) {
   const { handleClick } = await import("../src/app/sketch-click.ts");
-  const run = (s0: SketchData, start: string, sn: ReturnType<typeof snapIn>) => {
-    let out: SketchData | null = null;
-    const noop = () => {};
-    handleClick({
-      tool: "line", sel: [], drawing: { kind: "line", start, first: start, created: false }, dimMode: "auto" as never,
-      draft: s0, ents: allEntities(s0), hitAt: () => null, dimHit: () => null, snap: () => sn, hitRef: () => -1,
-      refGroups: [], convert: noop, commit: (n) => { out = n; return "ok"; }, data: () => s0, W: (x, y) => [x, -y],
-      lastValue: { current: {} as never }, mirrorKeep: true, chamferMode: "equal" as never,
-      setSel: noop, setMsg: noop, setPrompt: noop, setDrawing: noop, setDimEdit: noop,
-    }, 0, 0, false, false);
-    assert.ok(out);
-    return out as SketchData;
-  };
+  let out: SketchData | null = null;
+  const noop = () => {};
+  handleClick({
+    tool: "line", sel: [], drawing: { kind: "line", start, first: start, created: false }, dimMode: "auto" as never,
+    draft: s0, ents: allEntities(s0), hitAt: () => null, dimHit: () => null, snap: () => sn, hitRef: () => -1,
+    refGroups: [], convert: noop, commit: (n) => { out = n; return "ok"; }, data: () => s0, W: (x, y) => [x, -y],
+    lastValue: { current: {} as never }, mirrorKeep: true, chamferMode: "equal" as never, autoRelations,
+    setSel: noop, setMsg: noop, setPrompt: noop, setDrawing: noop, setDimEdit: noop,
+  }, 0, 0, false, false);
+  assert.ok(out);
+  return out as SketchData;
+}
+
+test("clique de linha com snap de tangente/perpendicular: cria a relação, sem H/V inferida", async () => {
+  const run = lineClick;
   const { s, k, l } = scene();
   const fromT: P2 = [200 + 30 * Math.SQRT2, 50];
   let s1 = s;
@@ -331,7 +333,7 @@ test("clique de linha com snap de tangente/perpendicular: cria a relação, sem 
   const t = tangentPts(fromT, [200, 50], 30)[0];
   const sT = snapIn({ ...hit(s1), from: fromT }, t[0], -t[1]);
   assert.equal(sT.kind, "tangent");
-  const st = run(s1, q.id, sT);
+  const st = await run(s1, q.id, sT);
   const tan = st.constraints.filter((x) => x.type === "tangent");
   assert.equal(tan.length, 1);
   assert.equal(tan[0].refs[1], k);
@@ -344,7 +346,7 @@ test("clique de linha com snap de tangente/perpendicular: cria a relação, sem 
   const p = addPoint(s2, [30, 120]); s2 = p.s;
   const sP = snapIn({ ...hit(s2), from: [30, 120] }, 30, -50);
   assert.equal(sP.kind, "perpendicular");
-  const sp = run(s2, p.id, sP);
+  const sp = await run(s2, p.id, sP);
   const per = sp.constraints.filter((x) => x.type === "perpendicular");
   assert.equal(per.length, 1);
   assert.equal(per[0].refs[1], l);
@@ -416,4 +418,63 @@ test("desenhar com inferência paralela deixa o esboço sub-definido (nada sobre
   const q = placePoint(s, sn); s = q.s;
   s = addLine(s, p.id, q.id).s;
   assert.equal(sketchState(solveSketch(s)), "under");
+});
+
+test("inferHV: só dentro de 2° da horizontal/vertical", () => {
+  assert.equal(inferHV([0, 0], [100, 1]), "horizontal");
+  assert.equal(inferHV([0, 0], [-100, -1]), "horizontal");
+  assert.equal(inferHV([0, 0], [1, 100]), "vertical");
+  assert.equal(inferHV([0, 0], [100, 5]), null);
+  assert.equal(inferHV([0, 0], [70, 70]), null);
+});
+
+test("relationPreview: glifos das relações que o clique vai criar", () => {
+  const { s, b } = scene();
+  // extremidade → coincidente; com linha em curso quase horizontal → H à frente
+  const end = snapIn(hit(s), 103, -52);
+  assert.equal(end.id, b);
+  assert.deepEqual(relationPreview(end, { auto: true }), ["coincident"]);
+  assert.deepEqual(relationPreview(end, { auto: true, from: [0, 51] }), ["horizontal", "coincident"]);
+  // ponto médio
+  const mid = snapIn(hit(s), 50, -52);
+  assert.equal(mid.kind, "midpoint");
+  assert.deepEqual(relationPreview(mid, { auto: true }), ["midpoint"]);
+  // linha livre horizontal, sem snap
+  assert.deepEqual(relationPreview({ p: [300, -300] }, { auto: true, from: [0, -300] }), ["horizontal"]);
+  // relações desligadas: só a coincidência (reutilizar o ponto) sobrevive
+  assert.deepEqual(relationPreview(end, { auto: false, from: [0, 51] }), ["coincident"]);
+  assert.deepEqual(relationPreview(mid, { auto: false }), []);
+  // centro de círculo novo: não prende nada
+  assert.deepEqual(relationPreview(mid, { auto: true, attach: false }), []);
+});
+
+test("relationPreview: tangente a partir de um ponto vai à frente, sem H/V", () => {
+  const { s, k } = scene();
+  const fromT: P2 = [200 + 30 * Math.SQRT2, 50];
+  const t = tangentPts(fromT, [200, 50], 30)[0];
+  const sT = snapIn({ ...hit(s), from: fromT }, t[0], -t[1]);
+  assert.equal(sT.kind, "tangent");
+  assert.deepEqual(sT.refs, [k]);
+  assert.deepEqual(relationPreview(sT, { auto: true, from: fromT }), ["tangent", "pointOn"]);
+});
+
+test("clique de linha com relações automáticas desligadas: sem H/V nem tangente", async () => {
+  const { s, k } = scene();
+  const fromT: P2 = [200 + 30 * Math.SQRT2, 50];
+  const q = addPoint(s, fromT);
+  const t = tangentPts(fromT, [200, 50], 30)[0];
+  const sT = snapIn({ ...hit(q.s), from: fromT }, t[0], -t[1]);
+  assert.equal(sT.kind, "tangent");
+  const out = await lineClick(q.s, q.id, sT, false);
+  assert.ok(!out.constraints.some((x) => x.type === "tangent" || x.type === "pointOn" && x.refs[1] === k));
+  // linha horizontal livre também não ganha «horizontal»
+  const h = addPoint(s, [0, -300]);
+  const out2 = await lineClick(h.s, h.id, { p: [300, -300] }, false);
+  assert.ok(!out2.constraints.some((x) => x.type === "horizontal"));
+  const out3 = await lineClick(h.s, h.id, { p: [300, -300] }, true);
+  assert.ok(out3.constraints.some((x) => x.type === "horizontal"));
+});
+
+test("bareSnap: posição e ponto reutilizado, sem curva nem referências", () => {
+  assert.deepEqual(bareSnap({ p: [1, 2], id: "x", kind: "midpoint", on: "l", refs: ["l"] } as never), { p: [1, 2], id: "x" });
 });
