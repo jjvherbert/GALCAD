@@ -172,3 +172,81 @@ test("substores: um listener em dois grupos é chamado uma só vez por set", () 
   assert.equal(n, 1);
   for (const off of offs) off();
 });
+
+// C5: barra «criar feature» dentro do esboço (Extrusão/Corte/Revolução/Furo, como no SolidWorks)
+function sketchWithLine() {
+  fresh();
+  store.startSketch({ kind: "std", name: "XY" });
+  const sk = store.state.sketch!;
+  // conteúdo qualquer: basta o esboço ter mudado para se ver que entra no documento
+  store.updateSketch({ ...sk.draft, name: "EsboçoC5" } as typeof sk.draft);
+  return store.state.sketch!;
+}
+
+test("barra do esboço: Extrusão sai do esboço e abre a extrusão ligada a ele", () => {
+  const sk = sketchWithLine();
+  const before = store.state.doc.features.length;
+  store.featureFromSketch("extrude");
+  assert.equal(store.state.sketch, null);
+  const e = store.state.edit!;
+  assert.ok(e?.isNew);
+  assert.equal(e.draft.type, "extrude");
+  assert.equal((e.draft as { sketch?: string }).sketch, sk.id);
+  assert.equal((e.draft as { op?: string }).op, "add");
+  // o esboço já está no documento (só em memória) e a extrusão vem logo a seguir
+  const at = store.state.doc.features.findIndex((f) => f.id === sk.id);
+  assert.equal(store.state.doc.features.length, before + 1);
+  assert.equal(e.index, at + 1);
+});
+
+test("barra do esboço: confirmar grava esboço + feature e um só desfazer volta ao antes do esboço", () => {
+  const sk = sketchWithLine();
+  const ids0 = store.state.doc.features.map((f) => f.id);
+  store.featureFromSketch("extrude");
+  const fid = store.state.edit!.draft.id;
+  store.confirmEdit();
+  const ids1 = store.state.doc.features.map((f) => f.id);
+  assert.deepEqual(ids1, [...ids0, sk.id, fid]);
+  store.undo();
+  assert.deepEqual(store.state.doc.features.map((f) => f.id), ids0);
+});
+
+test("barra do esboço: Cancelar na feature volta ao esboço tal como estava", () => {
+  const sk = sketchWithLine();
+  const ids0 = store.state.doc.features.map((f) => f.id);
+  store.featureFromSketch("revolve");
+  assert.equal(store.state.edit?.draft.type, "revolve");
+  store.cancelEdit();
+  assert.equal(store.state.edit, null);
+  assert.equal(store.state.sketch?.id, sk.id);
+  assert.equal(store.state.sketch?.draft.name, "EsboçoC5");
+  assert.deepEqual(store.state.doc.features.map((f) => f.id), ids0);
+});
+
+test("barra do esboço: Corte é uma extrusão com op «cut»; Furo usa o esboço", () => {
+  let sk = sketchWithLine();
+  store.featureFromSketch("cut");
+  assert.equal(store.state.edit?.draft.type, "extrude");
+  assert.equal((store.state.edit!.draft as { op?: string }).op, "cut");
+  store.cancelEdit();
+  sk = store.state.sketch!;
+  store.featureFromSketch("hole");
+  assert.equal(store.state.edit?.draft.type, "hole");
+  assert.equal((store.state.edit!.draft as { sketch?: string }).sketch, sk.id);
+  store.cancelEdit();
+});
+
+test("barra do esboço: editar um esboço existente e extrudir atualiza-o em vez de o duplicar", () => {
+  sketchWithLine();
+  store.exitSketch(true);
+  const id = store.state.doc.features.at(-1)!.id;
+  const n = store.state.doc.features.length;
+  store.editSketch(id);
+  store.updateSketch({ ...store.state.sketch!.draft, name: "Renomeado" } as NonNullable<typeof store.state.sketch>["draft"]);
+  store.featureFromSketch("extrude");
+  store.confirmEdit();
+  assert.equal(store.state.doc.features.length, n + 1);
+  assert.equal(store.state.doc.features.find((f) => f.id === id)?.name, "Renomeado");
+  store.undo();
+  assert.equal(store.state.doc.features.find((f) => f.id === id)?.name, "EsboçoC5");
+});
