@@ -39,8 +39,24 @@ export interface Candidate {
   d: number;
 }
 
-/** Contexto do snap: o da deteção, mais o ponto de partida da linha a desenhar (tangente, perpendicular). */
-export type SnapCtx = Hit & { from?: P2 };
+/**
+ * Contexto do snap: o da deteção, mais o ponto de partida da linha a desenhar (tangente, perpendicular)
+ * e o passo da quadrícula (mundo) quando o snap à quadrícula está ativo.
+ */
+export type SnapCtx = Hit & { from?: P2; grid?: number };
+
+/** Passo «redondo» da quadrícula (1-2-5×10ⁿ, mundo): o menor com pelo menos `minPx` píxeis no ecrã. */
+export function gridStep(k: number, minPx = 15): number {
+  if (!(k > 0) || !Number.isFinite(k)) return 1;
+  let e = Math.floor(Math.log10(minPx / k));
+  for (;;) {
+    for (const m of [1, 2, 5]) {
+      const step = m * 10 ** e;
+      if (step * k >= minPx * (1 - 1e-9)) return step;
+    }
+    e++;
+  }
+}
 
 export interface SnapProvider {
   kind: SnapKind;
@@ -274,10 +290,24 @@ const extensionProvider: SnapProvider = {
   },
 };
 
+/** Nó da quadrícula mais próximo (só com o snap à quadrícula ativo). Não liga nada: só posiciona. */
+const gridProvider: SnapProvider = {
+  kind: "grid", priority: SNAP_PRIORITY.grid,
+  find(c, { S, W, grid }) {
+    if (!grid) return [];
+    const w = W(c[0], c[1]);
+    // toPrecision tira o ruído de vírgula flutuante (3 × 0.1 → 0.3) para o valor ficar «redondo»
+    const node = (x: number) => Number((Math.round(x / grid) * grid).toPrecision(12)) + 0;
+    const p: P2 = [node(w[0]), node(w[1])];
+    const d = dist(S(p), c);
+    return d < POINT_TOL ? [{ kind: "grid", p, d }] : [];
+  },
+};
+
 /** Registo dos fornecedores ativos (os próximos slices de C3a acrescentam-se aqui). */
 export const SNAP_PROVIDERS: SnapProvider[] = [
   pointsProvider, intersectionProvider, midpointProvider, quadrantProvider, tangentProvider,
-  perpendicularProvider, parallelProvider, extensionProvider, onCurveProvider,
+  perpendicularProvider, parallelProvider, extensionProvider, onCurveProvider, gridProvider,
 ];
 
 /** Ordena por precedência do tipo e depois pela distância em píxeis. */

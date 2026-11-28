@@ -22,6 +22,8 @@ export interface Settings {
   theme: "light" | "dark" | "system";
   /** Quadrícula de fundo no esboço. */
   sketchGrid: boolean;
+  /** Snap aos nós da quadrícula (só com a quadrícula visível). */
+  sketchGridSnap: boolean;
   /** Esboço: criar relações ao desenhar (horizontal/vertical, tangente, ponto médio...). Desligado: só funde pontos. */
   autoRelations: boolean;
   /** Limite por tentativa de malha (s). */
@@ -59,6 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showPlanes: false,
   theme: "system",
   sketchGrid: false,
+  sketchGridSnap: false,
   autoRelations: true,
   meshTimeout: 120,
   solveTimeout: 3600,
@@ -96,6 +99,7 @@ export function sanitizeSettings(s: Partial<Settings>): Settings {
     showPlanes: bool(s.showPlanes, d.showPlanes),
     theme: pick(s.theme, ["light", "dark", "system"] as const, d.theme),
     sketchGrid: bool(s.sketchGrid, d.sketchGrid),
+    sketchGridSnap: bool(s.sketchGridSnap, d.sketchGridSnap),
     autoRelations: bool(s.autoRelations, d.autoRelations),
     meshTimeout: clamp(s.meshTimeout, LIMITS.meshTimeout, d.meshTimeout),
     solveTimeout: clamp(s.solveTimeout, LIMITS.solveTimeout, d.solveTimeout),

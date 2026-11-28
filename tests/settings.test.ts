@@ -72,3 +72,9 @@ test("sanitizeSettings: plugins e helpExpanded têm defeito seguro e fundem com 
   assert.equal(mau.helpExpanded, false);
   assert.deepEqual(sanitizeSettings({ plugins: { galkeelHull: 1, outro: true } } as unknown as Partial<Settings>).plugins, { galkeelHull: false });
 });
+
+test("sketchGridSnap: desligado por defeito, só aceita booleanos", () => {
+  assert.equal(sanitizeSettings({}).sketchGridSnap, false);
+  assert.equal(sanitizeSettings({ sketchGridSnap: "sim" } as unknown as Partial<Settings>).sketchGridSnap, false);
+  assert.equal(sanitizeSettings({ sketchGridSnap: true }).sketchGridSnap, true);
+});
