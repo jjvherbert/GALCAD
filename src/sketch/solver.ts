@@ -35,7 +35,7 @@ export interface SolveResult {
 const kindOf = (ents: Record<string, SketchEntity>, id: string) => ents[id]?.type;
 
 /** Converte uma restrição do documento nas primitivas do PlaneGCS. */
-function toPrimitives(c: SketchConstraint, ents: Record<string, SketchEntity>, value: number | undefined): SketchPrimitive[] {
+function toPrimitives(c: SketchConstraint, ents: Record<string, SketchEntity>, value: number | undefined, onCurve: ReadonlySet<string> = new Set()): SketchPrimitive[] {
   const [a, b, c3] = c.refs;
   const ka = kindOf(ents, a), kb = kindOf(ents, b);
   const id = c.id;
@@ -126,17 +126,18 @@ function toPrimitives(c: SketchConstraint, ents: Record<string, SketchEntity>, v
         P({ id: `${id}#2`, type: "point_on_line_pl", p_id: line(b).p2, l_id: a }),
       ];
     case "tangent": {
-      if (ka === "line" && kb === "circle") return [P({ id, type: "tangent_lc", l_id: a, c_id: b })];
-      if (ka === "circle" && kb === "line") return [P({ id, type: "tangent_lc", l_id: b, c_id: a })];
-      if ((ka === "line" && kb === "arc") || (ka === "arc" && kb === "line")) {
-        const [lid, aid] = ka === "line" ? [a, b] : [b, a];
-        const l = line(lid), arc = ents[aid] as Extract<SketchEntity, { type: "arc" }>;
-        // Ponta comum (boleado): o `tangent_la` mede a distância centro–reta, que com o ponto já na reta
-        // e no arco tem raiz dupla e deixa graus de liberdade falsos. Na ponta, tangência é o raio
-        // centro→ponta perpendicular à reta.
-        const shared = [arc.s, arc.e].find((q) => q === l.p1 || q === l.p2);
-        if (shared) return [P({ id, type: "perpendicular_pppp", l1p1_id: l.p1, l1p2_id: l.p2, l2p1_id: arc.c, l2p2_id: shared })];
-        return [P({ id, type: "tangent_la", l_id: lid, a_id: aid })];
+      if ((ka === "line" && (kb === "circle" || kb === "arc")) || ((ka === "circle" || ka === "arc") && kb === "line")) {
+        const [lid, cid] = ka === "line" ? [a, b] : [b, a];
+        const l = line(lid), cur = ents[cid] as Extract<SketchEntity, { type: "circle" | "arc" }>;
+        // Ponta da reta já na curva (boleado, ou ponto preso com pointOn pelo snap de tangente): o
+        // `tangent_lc`/`tangent_la` mede a distância centro–reta, que com o ponto já na reta e na curva
+        // tem raiz dupla e deixa graus de liberdade falsos (sobredefinido). Nesse ponto, tangência é o
+        // raio centro→ponto perpendicular à reta.
+        const ends = cur.type === "arc" ? [cur.s, cur.e] : [];
+        const touch = [l.p1, l.p2].find((q) => ends.includes(q) || onCurve.has(`${q}|${cid}`));
+        if (touch) return [P({ id, type: "perpendicular_pppp", l1p1_id: l.p1, l1p2_id: l.p2, l2p1_id: cur.c, l2p2_id: touch })];
+        if (cur.type === "circle") return [P({ id, type: "tangent_lc", l_id: lid, c_id: cid })];
+        return [P({ id, type: "tangent_la", l_id: lid, a_id: cid })];
       }
       if (ka === "circle" && kb === "circle") return [P({ id, type: "tangent_cc", c1_id: a, c2_id: b })];
       if (ka === "circle" && kb === "arc") return [P({ id, type: "tangent_ca", c_id: a, a_id: b })];
@@ -247,6 +248,7 @@ export function solveSketch(sketch: Pick<SketchFeature, "entities" | "constraint
   const ents = allEntities(sketch);
   const valueErrors: Record<string, string> = {};
   const prims = geometryPrimitives(ents);
+  const onCurve = new Set(sketch.constraints.filter((c) => c.type === "pointOn" && !c.driven).map((c) => `${c.refs[0]}|${c.refs[1]}`));
 
   for (const c of sketch.constraints) {
     if (c.driven) continue; // cotas de referência não comandam a geometria
@@ -260,7 +262,7 @@ export function solveSketch(sketch: Pick<SketchFeature, "entities" | "constraint
       }
     }
     try {
-      prims.push(...toPrimitives(c, ents, value));
+      prims.push(...toPrimitives(c, ents, value, onCurve));
     } catch (e) {
       valueErrors[c.id] = (e as Error).message;
     }

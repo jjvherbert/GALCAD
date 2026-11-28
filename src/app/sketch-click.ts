@@ -133,7 +133,10 @@ export function handleClick(c: ClickCtx, sx: number, sy: number, additive: boole
       }
       if (dbl || sn.id === drawing.start) { setDrawing(null); return; }
       const r = placePoint(s0, sn);
-      const l = addLine(r.s, drawing.start, r.id);
+      // tangente/perpendicular: a relação define a direção, sem horizontal/vertical inferida (ficaria redundante)
+      const rel = (sn.kind === "tangent" || sn.kind === "perpendicular") && sn.refs?.[0] ? sn.kind : null;
+      let l = addLine(r.s, drawing.start, r.id, { infer: !rel });
+      if (rel) l = { s: addConstraint(l.s, rel, [l.id, sn.refs![0]]).s, id: l.id };
       if (!commit(l.s, "Linha")) return;
       if (r.id === drawing.first) setDrawing(null);
       else setDrawing({ ...drawing, start: r.id, created: r.created });

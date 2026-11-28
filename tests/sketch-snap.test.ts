@@ -1,13 +1,15 @@
-import { test } from "node:test";
+import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { addArc, addCircle, addLine, addPoint, type SketchData } from "../src/sketch/ops.ts";
 import { allEntities } from "../src/sketch/geometry.ts";
+import { initSolver, sketchState, solveSketch } from "../src/sketch/solver.ts";
 import { type P2 } from "../src/sketch/geometry.ts";
 import { type Candidate, SNAP_PRIORITY, attachSnap, placePoint, rankSnaps, snapCandidates, snapIn } from "../src/app/sketch-snap.ts";
 
 // vista 1:1 com y para cima (como o editor): ecrã = (x, -y)
 const hit = (s: SketchData) => ({ ents: allEntities(s), S: (p: P2): [number, number] => [p[0], -p[1]], W: (sx: number, sy: number): P2 => [sx, -sy] });
 const empty = (): SketchData => ({ entities: {}, constraints: [] });
+before(() => initSolver());
 
 /** Reta horizontal de (0,50) a (100,50) e círculo de centro (200,50), r = 30. */
 function scene() {
@@ -236,4 +238,132 @@ test("excluir: curvas do ponto arrastado não dão interseção", () => {
   const { s } = cross();
   const firstPoint = Object.keys(s.entities).find((id) => s.entities[id].type === "point")!;
   assert.notEqual(snapIn(hit(s), 51, -50, new Set([firstPoint])).kind, "intersection");
+});
+
+// ---------------------------------------------------------------------------
+// tangente e perpendicular (precisam do ponto de partida da linha em curso)
+// ---------------------------------------------------------------------------
+
+/** Pontos de tangência de `from` ao círculo (c, r). */
+function tangentPts(from: P2, c: P2, r: number): P2[] {
+  const d = Math.hypot(from[0] - c[0], from[1] - c[1]);
+  const phi = Math.atan2(from[1] - c[1], from[0] - c[0]);
+  const al = Math.acos(r / d);
+  return [phi + al, phi - al].map((a) => [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)] as P2);
+}
+
+test("snap de tangente: de um ponto exterior aos dois pontos de tangência do círculo", () => {
+  const { s, k } = scene();
+  // a 30√2 do centro: tangências a ±45°, longe dos quadrantes
+  const from: P2 = [200 + 30 * Math.SQRT2, 50];
+  for (const t of tangentPts(from, [200, 50], 30)) {
+    const sn = snapIn({ ...hit(s), from }, t[0] + 1, -t[1] - 1);
+    assert.equal(sn.kind, "tangent");
+    assert.ok(near(sn.p, t));
+    assert.equal(sn.on, k);
+    assert.deepEqual(sn.refs, [k]);
+  }
+  // sem linha em curso não há tangente; com o ponto de partida dentro do círculo também não
+  const t0 = tangentPts(from, [200, 50], 30)[0];
+  assert.equal(snapCandidates(hit(s), t0[0], -t0[1]).filter((x) => x.kind === "tangent").length, 0);
+  assert.equal(snapCandidates({ ...hit(s), from: [205, 50] }, t0[0], -t0[1]).filter((x) => x.kind === "tangent").length, 0);
+});
+
+test("snap de tangente num arco: só os pontos de tangência dentro do arco", () => {
+  // arco anti-horário de 0° a 180° (metade de cima), centro (0,0), r = 50; a partir de (0,-100)
+  let s = empty();
+  const c = addPoint(s, [0, 0]); s = c.s;
+  s = addArc(s, c.id, [50, 0], [-50, 0]).s;
+  const from: P2 = [0, -100];
+  // de baixo, os pontos de tangência ficam na metade de baixo (fora do arco)
+  for (const t of tangentPts(from, [0, 0], 50)) {
+    assert.equal(snapCandidates({ ...hit(s), from }, t[0], -t[1]).filter((x) => x.kind === "tangent").length, 0);
+  }
+  // de cima, ficam na metade de cima (dentro)
+  const up: P2 = [0, 100];
+  for (const t of tangentPts(up, [0, 0], 50)) {
+    assert.equal(snapIn({ ...hit(s), from: up }, t[0], -t[1]).kind, "tangent");
+  }
+});
+
+test("snap perpendicular: o pé da perpendicular dentro do segmento", () => {
+  const { s, l } = scene();
+  const from: P2 = [30, 120];
+  const sn = snapIn({ ...hit(s), from }, 32, -53);
+  assert.equal(sn.kind, "perpendicular");
+  assert.deepEqual(sn.p, [30, 50]);
+  assert.equal(sn.on, l);
+  assert.deepEqual(sn.refs, [l]);
+  // pé fora do segmento: não há perpendicular; sem ponto de partida também não
+  assert.equal(snapCandidates({ ...hit(s), from: [150, 120] }, 100, -50).filter((x) => x.kind === "perpendicular").length, 0);
+  assert.equal(snapCandidates(hit(s), 30, -50).filter((x) => x.kind === "perpendicular").length, 0);
+  // o pé em cima do ponto de partida (linha de comprimento nulo) não conta
+  assert.equal(snapCandidates({ ...hit(s), from: [30, 50] }, 30, -50).filter((x) => x.kind === "perpendicular").length, 0);
+});
+
+test("precedência: tangente e perpendicular ganham a «em», perdem para a extremidade", () => {
+  assert.ok(SNAP_PRIORITY.tangent < SNAP_PRIORITY.on && SNAP_PRIORITY.perpendicular < SNAP_PRIORITY.on);
+  assert.ok(SNAP_PRIORITY.endpoint < SNAP_PRIORITY.tangent && SNAP_PRIORITY.quadrant < SNAP_PRIORITY.tangent);
+  const { s } = scene();
+  // pé da perpendicular a (100,50) coincide com a extremidade: ganha a extremidade
+  assert.equal(snapIn({ ...hit(s), from: [100, 120] }, 100, -50).kind, "endpoint");
+});
+
+test("clique de linha com snap de tangente/perpendicular: cria a relação, sem H/V inferida", async () => {
+  const { handleClick } = await import("../src/app/sketch-click.ts");
+  const run = (s0: SketchData, start: string, sn: ReturnType<typeof snapIn>) => {
+    let out: SketchData | null = null;
+    const noop = () => {};
+    handleClick({
+      tool: "line", sel: [], drawing: { kind: "line", start, first: start, created: false }, dimMode: "auto" as never,
+      draft: s0, ents: allEntities(s0), hitAt: () => null, dimHit: () => null, snap: () => sn, hitRef: () => -1,
+      refGroups: [], convert: noop, commit: (n) => { out = n; return "ok"; }, data: () => s0, W: (x, y) => [x, -y],
+      lastValue: { current: {} as never }, mirrorKeep: true, chamferMode: "equal" as never,
+      setSel: noop, setMsg: noop, setPrompt: noop, setDrawing: noop, setDimEdit: noop,
+    }, 0, 0, false, false);
+    assert.ok(out);
+    return out as SketchData;
+  };
+  const { s, k, l } = scene();
+  const fromT: P2 = [200 + 30 * Math.SQRT2, 50];
+  let s1 = s;
+  const q = addPoint(s1, fromT); s1 = q.s;
+  const t = tangentPts(fromT, [200, 50], 30)[0];
+  const sT = snapIn({ ...hit(s1), from: fromT }, t[0], -t[1]);
+  assert.equal(sT.kind, "tangent");
+  const st = run(s1, q.id, sT);
+  const tan = st.constraints.filter((x) => x.type === "tangent");
+  assert.equal(tan.length, 1);
+  assert.equal(tan[0].refs[1], k);
+  assert.ok(st.constraints.some((x) => x.type === "pointOn" && x.refs[1] === k));
+  // pointOn + tangente na mesma ponta não pode deixar o esboço sobredefinido (raiz dupla do tangent_lc)
+  const rt = solveSketch(st);
+  assert.equal(sketchState(rt), "under", `redundantes: ${rt.redundant.join(",")}`);
+  // perpendicular a partir de (30,120): a linha nova fica vertical só pela relação, sem «vertical»
+  let s2 = s;
+  const p = addPoint(s2, [30, 120]); s2 = p.s;
+  const sP = snapIn({ ...hit(s2), from: [30, 120] }, 30, -50);
+  assert.equal(sP.kind, "perpendicular");
+  const sp = run(s2, p.id, sP);
+  const per = sp.constraints.filter((x) => x.type === "perpendicular");
+  assert.equal(per.length, 1);
+  assert.equal(per[0].refs[1], l);
+  assert.ok(!sp.constraints.some((x) => x.type === "vertical"));
+  assert.equal(sketchState(solveSketch(sp)), "under");
+});
+
+test("tangente reta–arco com a ponta presa ao arco (pointOn): resolve sem sobredefinir", () => {
+  let s = empty();
+  const c = addPoint(s, [0, 0]); s = c.s;
+  const a = addArc(s, c.id, [50, 0], [0, 50]); s = a.s;
+  const p = addPoint(s, [100, 100]); s = p.s;
+  const r = 50, d = Math.hypot(100, 100), phi = Math.PI / 4, al = Math.acos(r / d);
+  const q = addPoint(s, [r * Math.cos(phi - al), r * Math.sin(phi - al)]); s = q.s;
+  const l = addLine(s, p.id, q.id, { infer: false }); s = l.s;
+  s = { ...s, constraints: [...s.constraints,
+    { id: "on", type: "pointOn", refs: [q.id, a.id] },
+    { id: "tg", type: "tangent", refs: [l.id, a.id] },
+  ] } as SketchData;
+  const res = solveSketch(s);
+  assert.equal(sketchState(res), "under", `redundantes: ${res.redundant.join(",")}`);
 });

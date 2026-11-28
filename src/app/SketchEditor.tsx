@@ -164,7 +164,11 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   function hitAt(sx: number, sy: number, opts: HitOpts = {}): string | null { return hitAtIn({ ents, S, W }, sx, sy, opts); }
   const dimHit = (sx: number, sy: number) => dimHitIn({ ents, S, W }, sx, sy);
 
-  function snap(sx: number, sy: number, exclude?: Set<string>): Snap { return snapIn({ ents, S, W }, sx, sy, exclude); }
+  function snap(sx: number, sy: number, exclude?: Set<string>): Snap {
+    // a linha em curso dá o ponto de partida para os snaps de tangente e perpendicular
+    const from = drawing?.kind === "line" && ents[drawing.start] ? pt(ents, drawing.start) : undefined;
+    return snapIn({ ents, S, W, from }, sx, sy, exclude);
+  }
 
   const data = (): SketchData => ({ entities: draft.entities, constraints: draft.constraints });
 
@@ -486,6 +490,8 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
               : k === "centre" ? <circle cx={x} cy={y} r={6} />
               : k === "midpoint" ? <path d={`M${x},${y - 6}L${x + 6},${y + 5}L${x - 6},${y + 5}Z`} />
               : k === "quadrant" ? <path d={`M${x},${y - 6}L${x + 6},${y}L${x},${y + 6}L${x - 6},${y}Z`} />
+              : k === "tangent" ? <><circle cx={x} cy={y + 3} r={4} /><path d={`M${x - 7},${y - 1}L${x + 7},${y - 1}`} /></>
+              : k === "perpendicular" ? <path d={`M${x - 6},${y + 5}L${x + 6},${y + 5}M${x},${y + 5}L${x},${y - 6}`} />
               : k === "intersection" ? <path d={`M${x - 6},${y - 6}L${x + 6},${y + 6}M${x - 6},${y + 6}L${x + 6},${y - 6}M${x - 6},${y}L${x + 6},${y}`} />
               : <path d={`M${x - 5},${y - 5}L${x + 5},${y + 5}M${x - 5},${y + 5}L${x + 5},${y - 5}`} />;
             return <g class={`snap-hint snap-${k}`} data-snap={k}>{shape}</g>;
