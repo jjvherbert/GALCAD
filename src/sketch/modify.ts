@@ -20,7 +20,7 @@ const wrap = (a: number) => ((a % TAU) + TAU) % TAU;
 /** Peças geométricas elementares de uma entidade (para interseções). */
 export type Piece = { k: "seg"; a: P2; b: P2 } | { k: "circ"; c: P2; r: number; a0?: number; sw?: number };
 
-function pieces(ents: Record<string, SketchEntity>, id: string): Piece[] {
+export function pieces(ents: Record<string, SketchEntity>, id: string): Piece[] {
   const e = ents[id];
   if (e.type === "line") return [{ k: "seg", a: pt(ents, e.p1), b: pt(ents, e.p2) }];
   if (e.type === "circle") return [{ k: "circ", c: pt(ents, e.c), r: e.r }];
@@ -71,6 +71,14 @@ function circleHits(c: P2, r: number, pc: Piece): number[] {
   const m = add(c, mul(u, a));
   const pts: P2[] = h < 1e-12 ? [m] : [add(m, [-u[1] * h, u[0] * h]), add(m, [u[1] * h, -u[0] * h])];
   return pts.filter((q) => onArc(pc, q)).map((q) => angleOf(c, q));
+}
+
+/** Pontos de interseção de duas peças (dentro de ambas; sem repetidos, ex.: tangência). */
+export function pieceIntersections(p: Piece, q: Piece): P2[] {
+  const pts: P2[] = p.k === "seg"
+    ? lineHits(p.a, p.b, q).filter((t) => t >= -1e-9 && t <= 1 + 1e-9).map((t) => add(p.a, mul(sub(p.b, p.a), t)))
+    : circleHits(p.c, p.r, q).map((a): P2 => [p.c[0] + p.r * Math.cos(a), p.c[1] + p.r * Math.sin(a)]).filter((x) => onArc(p, x));
+  return pts.filter((x, i) => pts.findIndex((y) => dist(x, y) < 1e-9) === i);
 }
 
 /** Outras entidades que podem cortar/limitar (todas as curvas, incluindo construção). */

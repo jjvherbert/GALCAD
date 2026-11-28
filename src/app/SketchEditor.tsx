@@ -485,6 +485,8 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
             const shape = k === "endpoint" ? <rect x={x - 5} y={y - 5} width={10} height={10} />
               : k === "centre" ? <circle cx={x} cy={y} r={6} />
               : k === "midpoint" ? <path d={`M${x},${y - 6}L${x + 6},${y + 5}L${x - 6},${y + 5}Z`} />
+              : k === "quadrant" ? <path d={`M${x},${y - 6}L${x + 6},${y}L${x},${y + 6}L${x - 6},${y}Z`} />
+              : k === "intersection" ? <path d={`M${x - 6},${y - 6}L${x + 6},${y + 6}M${x - 6},${y + 6}L${x + 6},${y - 6}M${x - 6},${y}L${x + 6},${y}`} />
               : <path d={`M${x - 5},${y - 5}L${x + 5},${y + 5}M${x - 5},${y + 5}L${x + 5},${y - 5}`} />;
             return <g class={`snap-hint snap-${k}`} data-snap={k}>{shape}</g>;
           })()}

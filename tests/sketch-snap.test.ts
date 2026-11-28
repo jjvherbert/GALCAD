@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addCircle, addLine, addPoint, type SketchData } from "../src/sketch/ops.ts";
+import { addArc, addCircle, addLine, addPoint, type SketchData } from "../src/sketch/ops.ts";
 import { allEntities } from "../src/sketch/geometry.ts";
 import { type P2 } from "../src/sketch/geometry.ts";
 import { type Candidate, SNAP_PRIORITY, attachSnap, placePoint, rankSnaps, snapCandidates, snapIn } from "../src/app/sketch-snap.ts";
@@ -49,10 +49,12 @@ test("snap sobre a curva: projeção do cursor e «ponto em»", () => {
   assert.equal(onLine.kind, "on");
   assert.equal(onLine.on, l);
   assert.deepEqual(onLine.p, [25, 50]);
-  const onCircle = snapIn(hit(s), 232, -50);
+  // a 45° (longe dos quadrantes): projeção radial no círculo
+  const onCircle = snapIn(hit(s), 223, -73);
   assert.equal(onCircle.kind, "on");
   assert.equal(onCircle.on, k);
-  assert.ok(Math.abs(onCircle.p[0] - 230) < 1e-9 && Math.abs(onCircle.p[1] - 50) < 1e-9);
+  const q = 30 / Math.SQRT2;
+  assert.ok(Math.abs(onCircle.p[0] - (200 + q)) < 1e-9 && Math.abs(onCircle.p[1] - (50 + q)) < 1e-9);
 });
 
 test("snap no eixo quando não há curva por perto", () => {
@@ -129,4 +131,109 @@ test("attachSnap: funde com o existente, ou deixa igual se for o mesmo ponto", (
   assert.equal(merged.entities[p.id], undefined);
   assert.equal(attachSnap(s, a, { p: [0, 50], id: a, kind: "endpoint" }), s);
   assert.equal(attachSnap(s, a, { p: [7, 7] }), s);
+});
+
+const near = (p: P2, q: P2) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9;
+
+test("snap de quadrante: os quatro pontos cardeais do círculo, com «ponto em»", () => {
+  const { s, k } = scene();
+  for (const [sx, sy, p] of [[231, -51, [230, 50]], [199, -79, [200, 80]], [171, -49, [170, 50]], [201, -21, [200, 20]]] as const) {
+    const sn = snapIn(hit(s), sx, sy);
+    assert.equal(sn.kind, "quadrant");
+    assert.equal(sn.on, k);
+    assert.ok(near(sn.p, p as unknown as P2), `${sn.p} ≈ ${p}`);
+  }
+});
+
+test("snap de quadrante num arco: só os quadrantes dentro do arco", () => {
+  // arco anti-horário de 0° a 90°, centro (0,0), r = 50: tem 0° e 90°, não tem 180° nem 270°
+  let s = empty();
+  const c = addPoint(s, [0, 0]); s = c.s;
+  s = addArc(s, c.id, [50, 0], [0, 50]).s;
+  const cands = (sx: number, sy: number) => snapCandidates(hit(s), sx, sy).filter((x) => x.kind === "quadrant");
+  assert.equal(cands(-50, 1).length, 0);
+  assert.equal(cands(1, 50).length, 0);
+  // os extremos já são pontos: a extremidade ganha ao quadrante
+  assert.equal(snapIn(hit(s), 50, 1).kind, "endpoint");
+  // arco de 315° a 45°: o quadrante a 0° fica a meio do arco
+  let t = empty();
+  const c2 = addPoint(t, [0, 0]); t = c2.s;
+  t = addArc(t, c2.id, [50 * Math.SQRT1_2, -50 * Math.SQRT1_2], [50 * Math.SQRT1_2, 50 * Math.SQRT1_2]).s;
+  const sn = snapIn(hit(t), 51, -1);
+  assert.equal(sn.kind, "quadrant");
+  assert.ok(near(sn.p, [50, 0]));
+  assert.notEqual(snapIn(hit(t), -51, -1).kind, "quadrant");
+});
+
+/** Duas retas que se cruzam em (50,50) sem ponto comum, e um círculo de centro (50,0), r = 50. */
+function cross() {
+  let s = empty();
+  const ids: string[] = [];
+  for (const [p, q] of [[[0, 0], [100, 100]], [[0, 100], [100, 0]]] as const) {
+    const a = addPoint(s, [...p]); s = a.s;
+    const b = addPoint(s, [...q]); s = b.s;
+    const l = addLine(s, a.id, b.id, { infer: false }); s = l.s;
+    ids.push(l.id);
+  }
+  return { s, l1: ids[0], l2: ids[1] };
+}
+
+test("snap de interseção reta-reta: ponto novo nas duas retas", () => {
+  const { s, l1, l2 } = cross();
+  const sn = snapIn(hit(s), 52, -48);
+  assert.equal(sn.kind, "intersection");
+  assert.ok(near(sn.p, [50, 50]));
+  assert.deepEqual(new Set(sn.refs), new Set([l1, l2]));
+  assert.equal(sn.id, undefined);
+});
+
+test("snap de interseção reta-círculo e círculo-círculo", () => {
+  // reta horizontal y = 50 de (0,50) a (100,50) e círculo (200,50) r 30 não se tocam; junta-se uma reta que corta o círculo
+  let { s } = scene();
+  const a = addPoint(s, [150, 60]); s = a.s;
+  const b = addPoint(s, [250, 60]); s = b.s;
+  s = addLine(s, a.id, b.id, { infer: false }).s;
+  const x = Math.sqrt(30 * 30 - 10 * 10);
+  const lc = snapIn(hit(s), 200 + x + 1, -61);
+  assert.equal(lc.kind, "intersection");
+  assert.ok(near(lc.p, [200 + x, 60]));
+  // dois círculos r 30 com centros a 40: cortam-se em x = 220, y = 50 ± √(900 − 400)
+  const c2 = addPoint(s, [240, 50]); s = c2.s;
+  s = addCircle(s, c2.id, 30).s;
+  const y = Math.sqrt(500);
+  const cc = snapIn(hit(s), 221, -(50 + y) - 1);
+  assert.equal(cc.kind, "intersection");
+  assert.ok(near(cc.p, [220, 50 + y]));
+});
+
+test("precedência: interseção ganha ao ponto médio; a extremidade ganha à interseção", () => {
+  // médio da reta l1 coincide com a interseção (50,50): ganha a interseção
+  const { s } = cross();
+  const cands = snapCandidates(hit(s), 50, -50);
+  assert.ok(cands.some((x) => x.kind === "midpoint"));
+  assert.equal(cands[0].kind, "intersection");
+  // canto de duas retas com ponto comum: é extremidade, e não há interseção repetida
+  let t = empty();
+  const o = addPoint(t, [0, 0]); t = o.s;
+  const p = addPoint(t, [100, 0]); t = p.s;
+  const q = addPoint(t, [0, 100]); t = q.s;
+  t = addLine(t, o.id, p.id, { infer: false }).s;
+  t = addLine(t, o.id, q.id, { infer: false }).s;
+  const corner = snapCandidates(hit(t), 2, -2);
+  assert.equal(corner[0].kind, "endpoint");
+  assert.ok(!corner.some((x) => x.kind === "intersection"));
+});
+
+test("placePoint na interseção: duas relações «ponto em»", () => {
+  const { s, l1, l2 } = cross();
+  const r = placePoint(s, snapIn(hit(s), 51, -50));
+  assert.equal(r.created, true);
+  const on = r.s.constraints.filter((x) => x.type === "pointOn" && x.refs[0] === r.id).map((x) => x.refs[1]);
+  assert.deepEqual(new Set(on), new Set([l1, l2]));
+});
+
+test("excluir: curvas do ponto arrastado não dão interseção", () => {
+  const { s } = cross();
+  const firstPoint = Object.keys(s.entities).find((id) => s.entities[id].type === "point")!;
+  assert.notEqual(snapIn(hit(s), 51, -50, new Set([firstPoint])).kind, "intersection");
 });

@@ -4,7 +4,8 @@
 // precedência do tipo (SolidWorks): extremidade > centro > interseção > ponto médio > quadrante >
 // tangente/perpendicular > inferência > sobre a curva > eixos > grelha; em empate, ganha o mais
 // próximo do cursor. Os snaps em pontos (extremidade, centro) usam 8 px; os em curvas 6 px.
-import { type P2, isImplicit, pt } from "../sketch/geometry.ts";
+import { type P2, entityPoints, isImplicit, pt } from "../sketch/geometry.ts";
+import { type Piece, pieceIntersections, pieces } from "../sketch/modify.ts";
 import { type SketchData, addConstraint, addPoint, mergePoints } from "../sketch/ops.ts";
 import { projectOn } from "./sketch-geom.ts";
 import { type Hit, hitAtIn } from "./sketch-hit.ts";
@@ -75,6 +76,75 @@ const midpointProvider: SnapProvider = {
   },
 };
 
+/** Curvas reais que podem dar snap (não implícitas, não excluídas, sem pontos excluídos). */
+function curves(ents: Hit["ents"], exclude?: Set<string>): string[] {
+  return Object.entries(ents).filter(([id, e]) => e.type !== "point" && !isImplicit(id) && !exclude?.has(id)
+    && !entityPoints(e).some((q) => exclude?.has(q))).map(([id]) => id);
+}
+
+const TAU = 2 * Math.PI;
+const wrap = (a: number) => ((a % TAU) + TAU) % TAU;
+
+/** Quadrantes de círculos e arcos (0°, 90°, 180°, 270°; nos arcos, só os que estão no arco). */
+const quadrantProvider: SnapProvider = {
+  kind: "quadrant", priority: SNAP_PRIORITY.quadrant,
+  find(c, { ents, S }, exclude) {
+    const out: Candidate[] = [];
+    for (const id of curves(ents, exclude)) {
+      const e = ents[id];
+      if (e.type !== "circle" && e.type !== "arc") continue;
+      const [pc] = pieces(ents, id);
+      if (pc?.k !== "circ") continue;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        if (pc.sw !== undefined && wrap(a - pc.a0!) > pc.sw + 1e-9) continue;
+        const p: P2 = [pc.c[0] + pc.r * Math.cos(a), pc.c[1] + pc.r * Math.sin(a)];
+        const d = dist(S(p), c);
+        if (d < POINT_TOL) out.push({ kind: "quadrant", p, on: id, d });
+      }
+    }
+    return out;
+  },
+};
+
+/** Distância (no mundo) de um ponto a uma peça; nos arcos, ao círculo inteiro (filtro largo). */
+function pieceDist(pc: Piece, w: P2): number {
+  if (pc.k === "circ") return Math.abs(Math.hypot(w[0] - pc.c[0], w[1] - pc.c[1]) - pc.r);
+  const dx = pc.b[0] - pc.a[0], dy = pc.b[1] - pc.a[1], l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((w[0] - pc.a[0]) * dx + (w[1] - pc.a[1]) * dy) / l2)) : 0;
+  return Math.hypot(w[0] - pc.a[0] - t * dx, w[1] - pc.a[1] - t * dy);
+}
+
+/**
+ * Interseções de duas curvas perto do cursor: cria um ponto novo com «ponto em» nas duas.
+ * Onde já há um ponto (ex.: o canto de duas retas), o snap é o da extremidade, não este.
+ */
+const intersectionProvider: SnapProvider = {
+  kind: "intersection", priority: SNAP_PRIORITY.intersection,
+  find(c, { ents, S, W }, exclude) {
+    const w = W(c[0], c[1]);
+    const o = S([0, 0]), u = S([1, 0]);
+    const tol = POINT_TOL / (Math.hypot(u[0] - o[0], u[1] - o[1]) || 1);
+    // só as curvas a menos da tolerância do cursor entram nos pares
+    const near = curves(ents, exclude).map((id) => ({ id, ps: pieces(ents, id) }))
+      .filter(({ ps }) => ps.some((pc) => pieceDist(pc, w) < tol));
+    const existing = Object.values(ents).flatMap((e) => (e.type === "point" ? [S([e.x, e.y])] : []));
+    const out: Candidate[] = [];
+    for (let i = 0; i < near.length; i++) {
+      for (let j = i + 1; j < near.length; j++) {
+        for (const p of near[i].ps) for (const q of near[j].ps) {
+          for (const x of pieceIntersections(p, q)) {
+            const sx = S(x), d = dist(sx, c);
+            if (d >= POINT_TOL || existing.some((y) => dist(y, sx) < 0.5)) continue;
+            out.push({ kind: "intersection", p: x, refs: [near[i].id, near[j].id], d });
+          }
+        }
+      }
+    }
+    return out;
+  },
+};
+
 /** Sobre uma curva real (ou um eixo, se não houver curva): projeção do cursor, relação «ponto em». */
 const onCurveProvider: SnapProvider = {
   kind: "on", priority: SNAP_PRIORITY.on,
@@ -91,7 +161,9 @@ const onCurveProvider: SnapProvider = {
 };
 
 /** Registo dos fornecedores ativos (os próximos slices de C3a acrescentam-se aqui). */
-export const SNAP_PROVIDERS: SnapProvider[] = [pointsProvider, midpointProvider, onCurveProvider];
+export const SNAP_PROVIDERS: SnapProvider[] = [
+  pointsProvider, intersectionProvider, midpointProvider, quadrantProvider, onCurveProvider,
+];
 
 /** Ordena por precedência do tipo e depois pela distância em píxeis. */
 export function rankSnaps(cands: Candidate[]): Candidate[] {
@@ -111,10 +183,13 @@ export function snapIn(h: Hit, sx: number, sy: number, exclude?: Set<string>): S
   return sn;
 }
 
-/** Liga um ponto já criado ao snap: funde com o existente, ponto médio, ou «ponto em». */
+/** Liga um ponto já criado ao snap: funde com o existente, ponto médio, interseção (dois «ponto em»), ou «ponto em». */
 export function attachSnap(s: SketchData, pid: string, sn: Snap): SketchData {
   if (sn.id) return sn.id === pid ? s : mergePoints(s, sn.id, pid);
   if (sn.kind === "midpoint" && sn.refs?.[0]) return addConstraint(s, "midpoint", [pid, sn.refs[0]]).s;
+  if (sn.kind === "intersection" && sn.refs?.length === 2) {
+    return sn.refs.reduce((acc, r) => addConstraint(acc, "pointOn", [pid, r]).s, s);
+  }
   if (sn.on) return addConstraint(s, "pointOn", [pid, sn.on]).s;
   return s;
 }
