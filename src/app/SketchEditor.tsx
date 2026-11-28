@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { type ConstraintType, type SketchEntity, DIMENSION_TYPES } from "../doc/types.ts";
 import { projTolOf, refEdgesOf, refGroupsOf } from "./sketch-ref.ts";
-import { type HitOpts, dimHitIn, hitAtIn, hitRefIn, snapIn } from "./sketch-hit.ts";
+import { type HitOpts, dimHitIn, hitAtIn, hitRefIn } from "./sketch-hit.ts";
+import { snapIn } from "./sketch-snap.ts";
 import { finishSplineIn, handleClick } from "./sketch-click.ts";
 import { convertEdges } from "./sketch-convert.ts";
 import { type ChamferMode, type LastValues, type Prompt, LAST_DEFAULTS, applyPromptIn, saveDimIn } from "./sketch-cmd.ts";
@@ -39,6 +40,8 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   const [chamferMode, setChamferMode] = useState<ChamferMode>("equal");
   const [sel, setSel] = useState<string[]>([]);
   const [hover, setHover] = useState<string | null>(null);
+  const [snapHint, setSnapHint] = useState<Snap | null>(null);
+  useEffect(() => setSnapHint(null), [tool]);
   const [drawing, setDrawing] = useState<Draw | null>(null);
   const [mouse, setMouse] = useState<P2 | null>(null);
   const [dimEdit, setDimEdit] = useState<{ id: string; text: string } | null>(null);
@@ -230,11 +233,13 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
       if (r.ok) store.updateSketch({ ...draft, entities: r.entities });
       return;
     }
+    const drawTool = tool === "point" || tool === "line" || tool === "rect" || tool === "circle" || tool === "arc" || tool === "spline";
+    if (!drawTool && snapHint) setSnapHint(null);
     if (tool === "dim") setHover(dimHit(sx, sy));
     else if (tool === "select" || tool === "trim" || tool === "extend" || tool === "offset" || tool === "skmirror" || tool === "skpattern") setHover(hitAt(sx, sy, { points: false }) ?? (tool === "select" || tool === "skmirror" || tool === "skpattern" ? hitAt(sx, sy) : null));
     else if (tool === "convert") { const i = hitRef(sx, sy); setHover(i >= 0 ? `ref:${i}` : null); }
     else if (tool === "skfillet" || tool === "skchamfer") { const h = hitAt(sx, sy, { curves: false }); setHover(h && isLineCorner(data(), h) ? h : null); }
-    else setHover(snap(sx, sy).id ?? null);
+    else { const sn = snap(sx, sy); setHover(sn.id ?? null); setSnapHint(sn.kind ? sn : null); }
     if (drawing?.kind === "arc" && drawing.start) {
       const c = pt(ents, drawing.center);
       const a = Math.atan2(p[1] - c[1], p[0] - c[0]);
@@ -432,7 +437,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
             {entitySel.length && (() => { const d = smartDimension(data(), entitySel, "auto"); return d ? <button onClick={() => { setTool("dim"); setDrawing({ kind: "dim", picks: entitySel }); setMsg("Clique onde quer a cota"); }}>↔ Cotar</button> : null; })()}
           </div>
         )}
-        <svg width={size[0]} height={size[1]} onPointerDown={onDown as never} onPointerMove={onMove as never} onPointerUp={onUp as never} class={`tool-${tool}`}>
+        <svg width={size[0]} height={size[1]} onPointerDown={onDown as never} onPointerMove={onMove as never} onPointerUp={onUp as never} onPointerLeave={() => setSnapHint(null)} class={`tool-${tool}`}>
           {store.state.settings.sketchGrid && <Grid v={v} w={size[0]} h={size[1]} />}
           <g class="ref-edges">
             {refEdges.inPlane.map(([a, b], i) => <line key={`i${i}`} class="ref-in" x1={S(a)[0]} y1={S(a)[1]} x2={S(b)[0]} y2={S(b)[1]} />)}
@@ -475,6 +480,14 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
             return <rect key={id} x={x - 3} y={y - 3} width={6} height={6} class={`pt ${cls(id, e)}`} />;
           })}
           <circle cx={v.tx} cy={v.ty} r={4} class={`origin ${hover === "O" || sel.includes("O") ? "hover" : ""}`} />
+          {snapHint?.kind && (() => {
+            const [x, y] = S(snapHint.p), k = snapHint.kind;
+            const shape = k === "endpoint" ? <rect x={x - 5} y={y - 5} width={10} height={10} />
+              : k === "centre" ? <circle cx={x} cy={y} r={6} />
+              : k === "midpoint" ? <path d={`M${x},${y - 6}L${x + 6},${y + 5}L${x - 6},${y + 5}Z`} />
+              : <path d={`M${x - 5},${y - 5}L${x + 5},${y + 5}M${x - 5},${y + 5}L${x + 5},${y - 5}`} />;
+            return <g class={`snap-hint snap-${k}`} data-snap={k}>{shape}</g>;
+          })()}
         </svg>
         {problems.length > 0 && (
           <div class={`sk-problems ${state}`} role="region" aria-label="Restrições em conflito">

@@ -1,9 +1,7 @@
-// Acerto, snap e pontos de clique do editor de esboço 2D.
+// Acerto do editor de esboço 2D.
 import { type P2, allEntities, isImplicit, pt, sampleEntity } from "../sketch/geometry.ts";
-import { type SketchData, addConstraint, addPoint } from "../sketch/ops.ts";
-import { projectOn, segDist } from "./sketch-geom.ts";
+import { segDist } from "./sketch-geom.ts";
 import { type RefGroup } from "./sketch-ref.ts";
-import { type Snap } from "./sketch-types.ts";
 
 type Ents = ReturnType<typeof allEntities>;
 type Scr = (p: P2) => [number, number];
@@ -41,27 +39,6 @@ export function hitAtIn(h: Hit, sx: number, sy: number, opts: HitOpts = {}): str
     if (best) return best;
   }
   return null;
-}
-
-export function snapIn(h: Hit, sx: number, sy: number, exclude?: Set<string>): Snap {
-  const { ents, W } = h;
-  const hitAt = (a: number, b: number, o: HitOpts = {}) => hitAtIn(h, a, b, o);
-  const id = hitAt(sx, sy, { curves: false, exclude });
-  if (id) return { p: pt(ents, id), id };
-  const on = hitAt(sx, sy, { points: false, exclude });
-  const p = W(sx, sy);
-  if (on && on !== "H" && on !== "V") return { p: projectOn(ents, on, p), on };
-  if (on === "H") return { p: [p[0], 0], on };
-  if (on === "V") return { p: [0, p[1]], on };
-  return { p };
-}
-
-/** Ponto num local de clique: reutiliza o existente ou cria um novo (com "ponto em" se sobre uma curva). */
-export function placePoint(s: SketchData, sn: Snap): { s: SketchData; id: string; created: boolean } {
-  if (sn.id) return { s, id: sn.id, created: false };
-  let r = addPoint(s, sn.p);
-  if (sn.on) r = { s: addConstraint(r.s, "pointOn", [r.id, sn.on]).s, id: r.id };
-  return { ...r, created: true };
 }
 
 export function hitRefIn(refGroups: RefGroup[], S: Scr, sx: number, sy: number): number {
