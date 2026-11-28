@@ -143,6 +143,15 @@ function tokenize(src) {
 			i += m[0].length;
 			continue;
 		}
+		if (ch === "°" || ch === "º") {
+			toks.push({
+				t: "id",
+				v: "deg",
+				pos: i
+			});
+			i++;
+			continue;
+		}
 		if (/[\p{L}_]/u.test(ch)) {
 			const m = /^[\p{L}_][\p{L}\p{N}_]*/u.exec(src.slice(i));
 			toks.push(m[0] in WORD_OPS ? {

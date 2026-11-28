@@ -13,6 +13,9 @@ test("expressões: precedência, unidades e funções em graus", () => {
   assert.equal(evalExpr("(1 + 2) * 3"), 9);
   assert.equal(evalExpr("10 cm + 5mm"), 105);
   assert.equal(evalExpr("1 in"), 25.4);
+  assert.equal(evalExpr("45°"), 45);
+  assert.equal(evalExpr("30 º + 15°"), 45);
+  assert.equal(evalExpr("90°"), evalExpr("90 deg"));
   assert.ok(Math.abs(evalExpr("sin(30)") - 0.5) < 1e-12);
   assert.ok(Math.abs(evalExpr("atan2(1, 1)") - 45) < 1e-12);
   assert.equal(evalExpr("max(1, 7, 3)"), 7);
