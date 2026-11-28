@@ -1,6 +1,6 @@
 // Avaliador de expressões seguro (sem eval). Comprimentos em mm, ângulos em graus.
 //
-// Sintaxe: números (com sufixo de unidade opcional: mm, cm, m, in, deg, rad), variáveis,
+// Sintaxe: números (com sufixo de unidade opcional: mm, cm, m, in, deg ou °, rad), variáveis,
 // + - * / % ^ (potência, associativa à direita), parênteses e funções.
 // Comparações (< <= > >= == !=) e lógica (and/&&, or/||, not/!) dão 1 ou 0, para regras e
 // verificações: if(L > 100 and t < 3, 5, 3). Trigonometria em graus: sin(30) = 0.5, asin(0.5) = 30.
@@ -71,6 +71,9 @@ function tokenize(src: string): Tok[] {
       i += m[0].length;
       continue;
     }
+    // «°» (e «º», o ordinal que o teclado português dá à mão) lê-se como a unidade deg: 45° = 45 deg.
+    // Vem antes das letras porque «º» é \p{L}.
+    if (ch === "°" || ch === "º") { toks.push({ t: "id", v: "deg", pos: i }); i++; continue; }
     if (/[\p{L}_]/u.test(ch)) {
       const m = /^[\p{L}_][\p{L}\p{N}_]*/u.exec(src.slice(i))!;
       toks.push(m[0] in WORD_OPS ? { t: "op", v: WORD_OPS[m[0]], pos: i } : { t: "id", v: m[0], pos: i });
