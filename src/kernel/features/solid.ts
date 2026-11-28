@@ -2,7 +2,7 @@
 import type { EndCondition, ExtrudeFeature, Feature, LoftFeature, RegionRef, RevolveFeature, RibFeature, SweepFeature, Vec3 } from "../../doc/types.ts";
 import { regionKey, resolveRegions } from "../regions.ts";
 import { evalParam } from "../../doc/variables.ts";
-import type { Region } from "../../sketch/profiles.ts";
+import { type Region, openGapText } from "../../sketch/profiles.ts";
 import { type Ctx, type SketchResult, type StepReport, axisOf, faces as resolveFaces, featureName, modelSize } from "../context.ts";
 import { type Frame, offsetFrame, rotateFrame, to3D } from "../frame.ts";
 import { chainWire, loopWire, mapEdgesToEntities, regionFace } from "../sketch3d.ts";
@@ -24,7 +24,10 @@ export function sketchOf(ctx: Ctx, id: string): SketchResult {
 function closedRegions(ctx: Ctx, id: string): { s: SketchResult; regions: Region[] } {
   const s = sketchOf(ctx, id);
   if (s.profiles.errors.length) throw new Error(`Esboço "${featureName(ctx, id)}": ${s.profiles.errors[0]}`);
-  if (!s.profiles.regions.length) throw new Error(`O esboço "${featureName(ctx, id)}" não tem contornos fechados`);
+  if (!s.profiles.regions.length) {
+    const gap = openGapText(s.profiles);
+    throw new Error(`O esboço "${featureName(ctx, id)}" não tem contornos fechados${gap ? ` (${gap})` : ""}`);
+  }
   return { s, regions: s.profiles.regions };
 }
 
