@@ -140,8 +140,16 @@ export function hatchTriangles(tris: number[], spacing: number, angle = Math.PI 
 }
 
 /** Ponto de uma curva usado como âncora. */
-export function curveAnchor(c: Curve2D, at: "start" | "end" | "mid" | "center"): P {
-  if (at === "center" && (c.k === "c" || c.k === "a")) return c.c;
+export function curveAnchor(c: Curve2D, at: "start" | "end" | "mid" | "center" | "sharp"): P {
+  if (at === "sharp" && c.k === "a") {
+    // canto vivo virtual: as tangentes nos extremos do arco cruzam-se na bissetriz, a r/cos(Δ/2) do centro;
+    // tangentes quase paralelas (arco perto de 180°) não têm canto: fica o centro
+    const h = normAngle(c.a1 - c.a0) / 2, k = Math.cos(h);
+    if (Math.abs(k) < 0.02) return c.c;
+    const m = c.a0 + h;
+    return [c.c[0] + (c.r / k) * Math.cos(m), c.c[1] + (c.r / k) * Math.sin(m)];
+  }
+  if ((at === "center" || at === "sharp") && (c.k === "c" || c.k === "a")) return c.c;
   const pts = curvePoints(c);
   if (at === "start") return pts[0];
   if (at === "end") return pts[pts.length - 1];

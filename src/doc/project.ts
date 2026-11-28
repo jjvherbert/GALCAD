@@ -136,9 +136,11 @@ export type DrawingView =
   /** Vista auxiliar: perpendicular a uma aresta reta da vista-mãe (mostra em verdadeira grandeza a face inclinada). */
   | (ViewBase & { kind: "auxiliary"; parent: string; edge: string; flip?: boolean });
 
+/** Ponto de uma aresta: extremos, meio, centro (círculo/arco) ou canto vivo virtual (arco: interseção das tangentes nos extremos, como o SolidWorks). */
+export type AnchorAt = "start" | "end" | "mid" | "center" | "sharp";
 /** Ponto de ancoragem associativo: aresta do modelo vista numa vista (ou ponto fixo da vista). */
 export type Anchor =
-  | { view: string; edge: string; at: "start" | "end" | "mid" | "center" }
+  | { view: string; edge: string; at: AnchorAt }
   | { view: string; point: [number, number] };
 
 export type DimType = "horizontal" | "vertical" | "aligned" | "radius" | "diameter" | "angle";

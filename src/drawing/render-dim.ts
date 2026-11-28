@@ -1,13 +1,18 @@
 // Cotas do desenho (ISO 129-1) e ligação ao PMI: âncoras, cotas lineares/circulares/angulares.
 import type { Anchor, Annotation, GdtChar } from "../doc/project.ts";
-import type { Curve2D, PmiInView } from "../kernel/protocol.ts";
+import type { Curve2D, DrawingResponse, PmiInView } from "../kernel/protocol.ts";
 import { curveAnchor, dist, normAngle } from "./geom2d.ts";
 import { type P, type Prim, add, arrow, mul, textWidth } from "./prims.ts";
 import { type Ctx, fmtNum, toSheet } from "./render-base.ts";
 
 /** Curva (coordenadas da vista) de uma aresta numa vista; procura também pelo nome base (~k). */
 function edgeCurve(ctx: Ctx, view: string, edge: string): Curve2D | null {
-  const r = ctx.res?.views[view];
+  return viewEdgeCurve(ctx.res, view, edge);
+}
+
+/** Curva de uma aresta no resultado do desenho (para a UI saber, p. ex., se a âncora está num arco). */
+export function viewEdgeCurve(res: DrawingResponse | null, view: string, edge: string): Curve2D | null {
+  const r = res?.views[view];
   if (!r) return null;
   if (r.edges[edge]) return r.edges[edge];
   const base = (n: string) => n.replace(/~\d+/g, "");
