@@ -6,7 +6,7 @@ import type { PluginFlags } from "../plugins/registry.ts";
 import type { CadDocument } from "../doc/types.ts";
 import type { CadProject, PartDoc } from "../doc/project.ts";
 import type {
-  AssemblyResponse, CurvatureKind, CurvatureResponse, ContinuityResponse, CombsResponse, DeviationResponse, NormalsResponse, PanelsResponse, SnapshotResponse, StudyCaseResponse, MeshSeedsResponse, MeshAdviceResponse, DrawingResponse, ExportFormat, ExportResponse,
+  AssemblyContactsResponse, AssemblyResponse, CurvatureKind, CurvatureResponse, ContinuityResponse, CombsResponse, DeviationResponse, NormalsResponse, PanelsResponse, SnapshotResponse, StudyCaseResponse, MeshSeedsResponse, MeshAdviceResponse, DrawingResponse, ExportFormat, ExportResponse,
   InterferenceResponse, RebuildResponse, Request, Response, SignatureResponse,
 } from "../kernel/protocol.ts";
 
@@ -210,6 +210,11 @@ export class KernelClient {
 
   assemblyStudyCase(project: CadProject, assembly: string, study: string): Promise<StudyCaseResponse> {
     return this.call<StudyCaseResponse>({ type: "assemblyStudyCase", project, assembly, study });
+  }
+
+  /** Pares de contacto mestre/escravo do estudo da montagem (os mesmos do caso), para os colorir no 3D. */
+  assemblyContacts(project: CadProject, assembly: string, study: string): Promise<AssemblyContactsResponse> {
+    return this.call<AssemblyContactsResponse>({ type: "assemblyContacts", project, assembly, study });
   }
 
   snapshot(doc: PartDoc, parts: PartDoc[], feature: string): Promise<SnapshotResponse> {

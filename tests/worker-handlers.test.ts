@@ -8,7 +8,7 @@ import type { MeshData } from "../src/kernel/mesh.ts";
 import type { RequestOf, RequestType } from "../src/kernel/protocol.ts";
 
 const TYPES: RequestType[] = [
-  "rebuild", "snapshot", "studyCase", "assemblyStudyCase", "panels", "export", "curvature", "deviation",
+  "rebuild", "snapshot", "studyCase", "assemblyStudyCase", "assemblyContacts", "panels", "export", "curvature", "deviation",
   "continuity", "normals", "combs", "assembly", "interference", "drawing", "signatures", "meshSeeds",
   "meshAdvice",
 ];
@@ -91,6 +91,7 @@ test("cada handler passa os argumentos do pedido ao serviço", async () => {
   await run(svc, { type: "studyCase", doc, parts, study: "s1" });
   await run(svc, { type: "panels", doc, parts, faces: ["F1"] });
   await run(svc, { type: "assemblyStudyCase", project, assembly: "a1", study: "s1" });
+  await run(svc, { type: "assemblyContacts", project, assembly: "a1", study: "s1" });
   await run(svc, { type: "export", format: "stl", name: "n" });
   await run(svc, { type: "curvature", kind: "mean" });
   await run(svc, { type: "combs", edges: ["E1"] });
@@ -105,6 +106,7 @@ test("cada handler passa os argumentos do pedido ao serviço", async () => {
     ["studyCase", [doc, parts, "s1"]],
     ["panels", [doc, parts, ["F1"]]],
     ["assemblyStudyCase", [project, "a1", "s1"]],
+    ["assemblyContacts", [project, "a1", "s1"]],
     ["export", ["stl", "n"]],
     ["curvature", ["mean"]],
     ["combs", [["E1"]]],

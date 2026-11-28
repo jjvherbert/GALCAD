@@ -1,11 +1,12 @@
 // Serviço do núcleo: reconstrução, malhas e exportação. Usado pelo worker (e em testes).
 import { cast } from "replicad";
-import type { AssemblyInstance, AssemblyResponse, NormalsResponse, PanelsResponse, SnapshotResponse, StudyCaseResponse, MeshSeedsResponse, MeshAdviceResponse, CombsResponse, ContinuityResponse, CurvatureKind, CurvatureResponse, DeviationResponse, DrawingResponse, ExportFormat, InterferenceResponse, SignatureResponse, ExportResponse, MassProps, RebuildResponse, SheetInfo, SketchView } from "./protocol.ts";
+import type { AssemblyContactsResponse, AssemblyInstance, AssemblyResponse, NormalsResponse, PanelsResponse, SnapshotResponse, StudyCaseResponse, MeshSeedsResponse, MeshAdviceResponse, CombsResponse, ContinuityResponse, CurvatureKind, CurvatureResponse, DeviationResponse, DrawingResponse, ExportFormat, InterferenceResponse, SignatureResponse, ExportResponse, MassProps, RebuildResponse, SheetInfo, SketchView } from "./protocol.ts";
 import type { Ctx } from "./context.ts";
 import type { NamedBody } from "./naming.ts";
 import { combs, continuity, curvature, deviation, exactNormals } from "./analysis.ts";
 import type { NamedEdge } from "./naming.ts";
 import type { CadDocument } from "../doc/types.ts";
+import type { FemStudy } from "../doc/study.ts";
 import { Engine } from "./rebuild.ts";
 import type { CadProject, PartProperties } from "../doc/project.ts";
 import { DEFAULT_DENSITY } from "../doc/types.ts";
@@ -14,7 +15,7 @@ import { configuredDoc, runChecks, splitPartKey } from "../doc/knowledge.ts";
 import type { PartDoc } from "../doc/project.ts";
 import type { BuildEnv } from "./context.ts";
 import { freezeGeom, publish } from "./features/external.ts";
-import { type AsmBody, assemblyStudyCase, singleSolid, studyCase } from "./sim.ts";
+import { type AsmBody, assemblyContacts, assemblyStudyCase, singleSolid, studyCase } from "./sim.ts";
 import { seedPreview } from "./sim-fem.ts";
 import { adviseMesh } from "./mesh-advisor.ts";
 import type { MeshQuality } from "../sim/quality.ts";
@@ -353,6 +354,21 @@ export class KernelService {
    * instância e junta-os num composto (um volume por corpo), com o contacto colado detetado.
    */
   async assemblyStudyCase(project: CadProject, id: string, studyId: string): Promise<StudyCaseResponse> {
+    return this.withAsmBodies(project, id, studyId, (bodies, study, asmDoc) => {
+      const out = assemblyStudyCase(bodies, study, resolveVariables(asmDoc.variables ?? []).scope, study.name);
+      const files: Record<string, string> = {};
+      for (const [k, v] of Object.entries(out.files)) files[k] = typeof v === "string" ? v : new TextDecoder().decode(v);
+      return { case: out.case, files, warnings: out.warnings };
+    });
+  }
+
+  /** Pares de contacto (mestre/escravo) que o caso do estudo da montagem vai usar: para os colorir no 3D. */
+  async assemblyContacts(project: CadProject, id: string, studyId: string): Promise<AssemblyContactsResponse> {
+    return this.withAsmBodies(project, id, studyId, (bodies, study) => ({ pairs: assemblyContacts(bodies, study) }));
+  }
+
+  /** Resolve os mates, posiciona o sólido de cada instância numa arena própria e corre `fn` sobre os corpos. */
+  private async withAsmBodies<R>(project: CadProject, id: string, studyId: string, fn: (bodies: AsmBody[], study: FemStudy, asmDoc: CadProject["assemblies"][number]) => R): Promise<R> {
     const asmDoc = project.assemblies.find((a) => a.id === id);
     if (!asmDoc) throw new Error("Montagem inexistente");
     const study = asmDoc.studies?.find((s) => s.id === studyId);
@@ -374,10 +390,7 @@ export class KernelService {
         t.SetValues(R[0], R[1], R[2], p[0], R[3], R[4], R[5], p[1], R[6], R[7], R[8], p[2]);
         return [{ path: i.path.join("/"), name: i.names.join(" / "), ctx: b.ctx, solid, placed: T(T(new o.BRepBuilderAPI_Transform(solid, t, true, false)).Shape()) }];
       });
-      const out = assemblyStudyCase(bodies, study, resolveVariables(asmDoc.variables ?? []).scope, study.name);
-      const files: Record<string, string> = {};
-      for (const [k, v] of Object.entries(out.files)) files[k] = typeof v === "string" ? v : new TextDecoder().decode(v);
-      return { case: out.case, files, warnings: out.warnings };
+      return fn(bodies, study, asmDoc);
     } finally {
       arena.free();
       setArena(this.asmArena);

@@ -15,7 +15,7 @@ import { cfdCase, stlPatches } from "./sim-cfd.ts";
 
 export type { SimFiles } from "./sim-common.ts";
 export type { AsmBody } from "./sim-asm.ts";
-export { assemblyStudyCase, singleSolid } from "./sim-asm.ts";
+export { assemblyContacts, assemblyStudyCase, type ContactPair, singleSolid } from "./sim-asm.ts";
 export { femCase } from "./sim-fem.ts";
 export { cfdCase } from "./sim-cfd.ts";
 

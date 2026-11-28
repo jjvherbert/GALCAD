@@ -319,6 +319,15 @@ export function materialFaceColors(faces: readonly { name: string }[] | undefine
   return materialColors(s, faces.map((f) => ({ name: f.name, body: asm ? f.name.slice(0, Math.max(0, f.name.indexOf("|"))) : "" })));
 }
 
+/** Estudo FEM de montagem no passo das interações (para pedir os pares de contacto ao núcleo); senão null. */
+export function contactView(): { assembly: string; study: string } | null {
+  const st = store.state;
+  if (st.workspace !== "fem" || st.simSection !== "contact") return null;
+  const asm = store.activeAssembly();
+  const s = activeStudy("fem");
+  return asm && s?.physics === "fem" ? { assembly: asm.id, study: s.id } : null;
+}
+
 /** Duplo clique numa face (ou aresta) dos espaços de simulação: abre (e destaca) a condição que a usa; sem condição, não faz nada. */
 export function conditionAtFace(p: { kind: string; name?: string; component?: string }) {
   if ((p.kind !== "face" && p.kind !== "edge") || !p.name) return;

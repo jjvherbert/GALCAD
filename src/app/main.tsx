@@ -21,7 +21,9 @@ import { BomPanel } from "./BomPanel.tsx";
 import { KnowledgePanel } from "./KnowledgePanel.tsx";
 import { SimPanel } from "./SimPanel.tsx";
 import { sectionView } from "./workflow.ts";
-import { conditionAtFace, conditionFaceColors, loadGlyphSpecs, materialFaceColors } from "./sim-actions.ts";
+import { conditionAtFace, conditionFaceColors, contactView, loadGlyphSpecs, materialFaceColors } from "./sim-actions.ts";
+import { contactColors, type ContactColors } from "./contact-colors.ts";
+import { ContactLegend } from "./ContactLegend.tsx";
 import { MaterialLegend } from "./MaterialLegend.tsx";
 import { LoadLegend } from "./LoadLegend.tsx";
 import { activeSeedIndex, handleSeedKey, lastSeedPreview, scheduleLiveMesh, scheduleSeedPreview, stepSeed } from "./seed-actions.ts";
@@ -155,6 +157,18 @@ function App() {
     [st.workspace, st.simStudy, st.simSection, st.doc, st.project, st.active, st.result, asmView],
   );
   useEffect(() => { vp.current?.setMaterialColors(matColors); }, [matColors]);
+  // espaço FEM de montagem, passo das interações: os pares de contacto (os mesmos do caso) com mestre/escravo
+  const [contacts, setContacts] = useState<ContactColors | null>(null);
+  useEffect(() => {
+    const cv = contactView();
+    if (!cv) { setContacts(null); return; }
+    let live = true;
+    store.kernel.assemblyContacts(st.project, cv.assembly, cv.study)
+      .then((r) => { if (live) setContacts(contactColors(r.pairs)); })
+      .catch(() => { if (live) setContacts(null); });
+    return () => { live = false; };
+  }, [st.workspace, st.simStudy, st.simSection, st.project, st.active]);
+  useEffect(() => { vp.current?.setContactColors(contacts); }, [contacts]);
   // espaço FEM: setas das cargas (comprimento pela intensidade, cor por carga)
   useEffect(() => { vp.current?.setLoadGlyphs(loadGlyphSpecs()); }, [st.workspace, st.simStudy, st.doc, st.project, st.active, st.result, st.asmResult]);
   // espaço FEM: nós das seeds da malha (meshPlan no worker, sem Gmsh), atualizados ao vivo
@@ -287,7 +301,7 @@ function App() {
           {st.pickTarget && !st.sketch && <div class="pick-banner">Modo de seleção: {st.pickTarget.accept.map((a) => ({ face: "faces", edge: "arestas", plane: "planos", axis: "eixos", region: "regiões" })[a]).join(" / ")} · Esc para terminar</div>}
           {!st.sketch && /^seed\d+$/.test(st.pickTarget?.field ?? "") && <SeedHud />}
           {simWs && !st.sketch && <LiveMeshStale />}
-          {st.workspace === "fem" && !st.sketch && <div class="vp-legends">{matColors && <MaterialLegend colors={matColors} />}<LoadLegend /></div>}
+          {st.workspace === "fem" && !st.sketch && <div class="vp-legends">{matColors && <MaterialLegend colors={matColors} />}{contacts && <ContactLegend colors={contacts} />}<LoadLegend /></div>}
         </section>
         {simWs && kind !== "drawing" && <aside class="side side-right ws-side" key={`ws-r-${st.workspace}`}><SimPanel /></aside>}
       </div>

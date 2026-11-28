@@ -35,6 +35,7 @@ import { dimGroup } from "./viewport-section.ts";
 import { buildLoadArrows, disposeLoadArrows } from "./viewport-loads.ts";
 import type { LoadGlyph } from "./load-glyphs.ts";
 import type { MaterialColors } from "./material-colors.ts";
+import type { ContactColors } from "./contact-colors.ts";
 import { buildMissingOutline } from "./viewport-materials.ts";
 import { SIM_LAYERS, type SimLayer } from "./workflow.ts";
 
@@ -66,6 +67,8 @@ export class Viewport {
   conditionFaces: Map<string, number> | null = null;
   /** Cor de base das faces pelo material (passo do material); null = cor do tema. */
   materialFaces: Map<string, number> | null = null;
+  /** Cor de base das faces dos pares de contacto (passo das interações); null = sem cores de contacto. */
+  contactFaces: Map<string, number> | null = null;
   /** Fração visível da cor das condições quando a camada está esbatida (null = cor plena). */
   conditionDim: number | null = null;
   theme: Theme = themes.light;
@@ -216,6 +219,20 @@ export class Viewport {
     if (!this.materialGroup.parent) this.scene.add(this.materialGroup);
     const n = buildMissingOutline(this.materialGroup, this.mesh, this.missingFaces, this.size);
     this.el.dataset.missingOutline = n ? String(n) : "";
+  }
+
+  // --- cores dos pares de contacto (C1c) ----------------------------------------------------
+
+  private contactSpec = "";
+
+  /** Cores das faces mestre/escrava de cada par de contacto; null = sem cores de contacto. */
+  setContactColors(cc: ContactColors | null) {
+    const spec = cc ? JSON.stringify([[...cc.faces], cc.legend]) : "";
+    if (spec === this.contactSpec) return;
+    this.contactSpec = spec;
+    this.contactFaces = cc && cc.faces.size ? cc.faces : null;
+    this.el.dataset.contacts = cc ? cc.legend.map((r) => `${r.name}:${r.master}>${r.slave}`).join("|") : "";
+    this.recolor();
   }
 
   // --- vista por passo da simulação (C1c) ----------------------------------------------
