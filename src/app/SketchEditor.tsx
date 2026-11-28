@@ -323,7 +323,9 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   function applyPrompt() { applyPromptIn(cmdCtx()); }
   function saveDim() { saveDimIn(cmdCtx()); }
 
-  useEffect(() => {
+  // layout: o atalho tem de ver o estado desta renderização já no evento seguinte (um Esc logo a seguir a
+  // abrir o menu de contexto chegava ao handler antigo, com o menu fechado, e não o fechava)
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
       const k = e.key.toLowerCase();
