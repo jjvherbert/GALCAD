@@ -1,7 +1,7 @@
 // Aplicar o valor de filete/deslocamento e gravar cotas editadas do editor de esboço 2D.
 import { evalExpr } from "../doc/expr.ts";
 import { type ChamferSpec, sketchChamfer } from "../sketch/chamfer.ts";
-import { offset, sketchFillet } from "../sketch/modify.ts";
+import { nearParallelNote, offset, sketchFillet } from "../sketch/modify.ts";
 import { type CircularPattern, type LinearPattern, type PatternSpec, sketchPattern } from "../sketch/pattern.ts";
 import type { SketchData } from "../sketch/ops.ts";
 import type { CommitResult } from "./sketch-types.ts";
@@ -92,15 +92,23 @@ export function applyPromptIn(c: CmdCtx) {
     if (commit(r, "Repetir")) { setPrompt(null); setSel([]); }
   } else if (prompt.kind === "fillet") {
     const r = sketchFillet(data(), prompt.target[0], Math.abs(v));
-    if (!r) { setMsg("Raio demasiado grande para as linhas do canto"); return; }
-    if (commit(r, "Filete de canto")) setPrompt(null);
+    const corner = prompt.target[0];
+    if (!r) { setMsg(nearParallelNote(data(), corner, true) ?? "Raio demasiado grande para as linhas do canto"); return; }
+    const warn = nearParallelNote(data(), corner, false);
+    if (commit(r, "Filete de canto")) { setPrompt(null); if (warn) setMsg(warn); }
   } else if (spec) {
     lastValue.current.chamferMode = spec.mode;
     if (spec.mode === "angle") lastValue.current.chamferAng = prompt.text2 ?? "45";
     if (spec.mode === "two") lastValue.current.chamfer2 = prompt.text2 ?? prompt.text;
     const r = sketchChamfer(data(), prompt.target[0], spec, prompt.flip);
-    if (!r) { setMsg(spec.mode === "angle" ? "O chanfro não cabe com esta distância e ângulo" : "Distância demasiado grande para as linhas do canto"); return; }
-    if (commit(r, "Chanfro de canto")) setPrompt(null);
+    const corner = prompt.target[0];
+    if (!r) {
+      setMsg(nearParallelNote(data(), corner, true)
+        ?? (spec.mode === "angle" ? "O chanfro não cabe com esta distância e ângulo" : "Distância demasiado grande para as linhas do canto"));
+      return;
+    }
+    const warn = nearParallelNote(data(), corner, false);
+    if (commit(r, "Chanfro de canto")) { setPrompt(null); if (warn) setMsg(warn); }
   } else {
     if (commit(offset(data(), prompt.target, v), "Deslocar")) { setPrompt(null); setSel([]); }
   }

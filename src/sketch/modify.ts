@@ -271,6 +271,36 @@ export function extend(s0: SketchData, id: string, click: P2): SketchData | null
 // Filete de canto
 // ---------------------------------------------------------------------------
 
+/** Desvio máximo (graus) ao paralelo para as retas de um canto contarem como «quase paralelas». */
+export const NEAR_PARALLEL_DEG = 1;
+
+/**
+ * Desvio (graus, 0..90) das duas retas do canto em relação ao paralelo: 0 = colineares ou dobradas
+ * sobre si. null se o canto não tiver exatamente duas retas.
+ */
+export function cornerParallelDeviation(s0: SketchData, corner: string): number | null {
+  const ents = allEntities(s0);
+  const lines = Object.values(s0.entities).filter((e): e is Line => e.type === "line" && (e.p1 === corner || e.p2 === corner));
+  if (lines.length !== 2) return null;
+  const P = pt(ents, corner);
+  const [u1, u2] = lines.map((l) => norm(sub(pt(ents, l.p1 === corner ? l.p2 : l.p1), P)));
+  const ang = Math.acos(Math.max(-1, Math.min(1, dot(u1, u2))));
+  return (Math.min(ang, Math.PI - ang) * 180) / Math.PI;
+}
+
+/**
+ * Aviso para o boleado/chanfro de um canto cujas retas são quase paralelas (como o SolidWorks avisa):
+ * `failed` = a operação não foi possível. null se as retas não forem quase paralelas.
+ */
+export function nearParallelNote(s0: SketchData, corner: string, failed: boolean): string | null {
+  const dev = cornerParallelDeviation(s0, corner);
+  if (dev === null || dev >= NEAR_PARALLEL_DEG) return null;
+  const txt = `As retas do canto são quase paralelas (${dev.toFixed(2)}°)`;
+  return failed
+    ? `${txt}: não há canto para arredondar ou cortar.`
+    : `${txt}: o canto virtual fica mal definido e pode saltar ao mexer nas retas.`;
+}
+
 /** Substitui o canto entre duas linhas (no ponto `corner`) por um arco tangente de raio r. */
 export function sketchFillet(s0: SketchData, corner: string, r: number): SketchData | null {
   const ents = allEntities(s0);
