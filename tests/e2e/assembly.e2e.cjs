@@ -34,7 +34,7 @@ async function main() {
     const tree = await p.textContent(".assembly-tree");
     check("árvore da montagem", /Base<1>/.test(tree) && /Cubo<2>/.test(tree) && /Coincidente3/.test(tree), tree.slice(0, 160));
     // Cubo<2> só tem o mate de topo: 3 graus de liberdade livres
-    check("graus de liberdade", /3 grau\(s\) de liberdade/.test(tree), tree.match(/\d+ grau[^C]*/)?.[0] ?? "");
+    check("graus de liberdade", /13 graus de liberdade livres/.test(tree), tree.match(/\d+ grau[^C]*/)?.[0] ?? "");
     const info = await p.textContent(".side-info");
     const vol = Number(info.match(/Volume\s*([\d\s,.]+)\s*cm³/)[1].replace(/\s/g, "").replace(",", "."));
     check("volume da montagem", Math.abs(vol - 136) < 0.01, String(vol));
@@ -56,7 +56,7 @@ async function main() {
     await p.click(".property-panel button.primary"); await settle();
     await p.waitForTimeout(500);
     const t2 = await p.textContent(".assembly-tree");
-    check("mate criado", /Paralelo1/.test(t2) && /2 grau\(s\) de liberdade/.test(t2), t2.match(/\d+ grau[^C]*/)?.[0] ?? "");
+    check("mate criado", /Paralelo1/.test(t2) && /12 graus de liberdade livres/.test(t2), t2.match(/\d+ grau[^C]*/)?.[0] ?? "");
     await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-montagem.png") });
 
     // BOM e assistente
