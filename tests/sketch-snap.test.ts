@@ -367,3 +367,53 @@ test("tangente reta–arco com a ponta presa ao arco (pointOn): resolve sem sobr
   const res = solveSketch(s);
   assert.equal(sketchState(res), "under", `redundantes: ${res.redundant.join(",")}`);
 });
+
+test("inferência paralela: alinha a linha em curso com uma reta existente, sem relação", () => {
+  const { s, l } = scene();
+  // linha a partir de (20,-40): o cursor quase horizontal a partir daí
+  const sn = snapIn({ ...hit(s), from: [20, -40] }, 80, 43);
+  assert.equal(sn.kind, "inference");
+  assert.deepEqual(sn.p, [80, -40]);
+  assert.deepEqual(sn.refs, [l]);
+  assert.deepEqual(sn.guide, [[20, -40], [80, -40]]);
+  // só posiciona: o ponto novo não ganha restrição nenhuma
+  const r = placePoint(s, sn);
+  assert.equal(r.s.constraints.length, s.constraints.length);
+});
+
+test("inferência paralela: sem início não há; perto do início também não", () => {
+  const { s } = scene();
+  assert.notEqual(snapIn(hit(s), 80, 43).kind, "inference");
+  assert.notEqual(snapIn({ ...hit(s), from: [20, -40] }, 23, 41).kind, "inference");
+});
+
+test("inferência de prolongamento: fora do troço, guia da extremidade mais próxima", () => {
+  const { s, l } = scene();
+  const sn = snapIn(hit(s), -40, -53);
+  assert.equal(sn.kind, "inference");
+  assert.deepEqual(sn.p, [-40, 50]);
+  assert.deepEqual(sn.refs, [l]);
+  assert.deepEqual(sn.guide, [[0, 50], [-40, 50]]);
+  assert.equal(placePoint(s, sn).s.constraints.length, s.constraints.length);
+  // dentro do troço é «sobre a curva», não inferência
+  const inside = snapCandidates(hit(s), 25, -53);
+  assert.ok(!inside.some((c) => c.kind === "inference"));
+  assert.equal(inside[0].kind, "on");
+});
+
+test("precedência: a extremidade ganha à inferência", () => {
+  const { s, b } = scene();
+  const cands = snapCandidates({ ...hit(s), from: [0, -40] }, 103, -48);
+  assert.ok(cands.some((c) => c.kind === "inference"));
+  assert.equal(cands[0].kind, "endpoint");
+  assert.equal(cands[0].id, b);
+});
+
+test("desenhar com inferência paralela deixa o esboço sub-definido (nada sobredefinido)", () => {
+  let { s } = scene();
+  const p = addPoint(s, [20, -40]); s = p.s;
+  const sn = snapIn({ ...hit(s), from: [20, -40] }, 80, 43);
+  const q = placePoint(s, sn); s = q.s;
+  s = addLine(s, p.id, q.id).s;
+  assert.equal(sketchState(solveSketch(s)), "under");
+});

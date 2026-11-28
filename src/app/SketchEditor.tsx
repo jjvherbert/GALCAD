@@ -492,9 +492,13 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
               : k === "quadrant" ? <path d={`M${x},${y - 6}L${x + 6},${y}L${x},${y + 6}L${x - 6},${y}Z`} />
               : k === "tangent" ? <><circle cx={x} cy={y + 3} r={4} /><path d={`M${x - 7},${y - 1}L${x + 7},${y - 1}`} /></>
               : k === "perpendicular" ? <path d={`M${x - 6},${y + 5}L${x + 6},${y + 5}M${x},${y + 5}L${x},${y - 6}`} />
+              : k === "inference" ? <path d={`M${x - 6},${y + 6}L${x + 6},${y - 6}`} />
               : k === "intersection" ? <path d={`M${x - 6},${y - 6}L${x + 6},${y + 6}M${x - 6},${y + 6}L${x + 6},${y - 6}M${x - 6},${y}L${x + 6},${y}`} />
               : <path d={`M${x - 5},${y - 5}L${x + 5},${y + 5}M${x - 5},${y + 5}L${x + 5},${y - 5}`} />;
-            return <g class={`snap-hint snap-${k}`} data-snap={k}>{shape}</g>;
+            const g = snapHint.guide && [S(snapHint.guide[0]), S(snapHint.guide[1])];
+            return <g class={`snap-hint snap-${k}`} data-snap={k}>
+              {g && <line class="snap-guide" x1={g[0][0]} y1={g[0][1]} x2={g[1][0]} y2={g[1][1]} />}{shape}
+            </g>;
           })()}
         </svg>
         {problems.length > 0 && (

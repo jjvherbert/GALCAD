@@ -33,6 +33,8 @@ export interface Candidate {
   on?: string;
   /** entidades da relação automática (ex.: a reta do ponto médio) */
   refs?: string[];
+  /** linha de inferência a desenhar a tracejado (mundo), da origem da inferência até ao ponto */
+  guide?: [P2, P2];
   /** distância ao cursor, em píxeis */
   d: number;
 }
@@ -219,10 +221,63 @@ const perpendicularProvider: SnapProvider = {
   },
 };
 
+/** Linhas retas que podem guiar uma inferência: [id, início, direção unitária, comprimento]. */
+function lineDirs(ents: Hit["ents"], exclude?: Set<string>): [string, P2, P2, number][] {
+  const out: [string, P2, P2, number][] = [];
+  for (const id of curves(ents, exclude)) {
+    const e = ents[id];
+    if (e.type !== "line") continue;
+    const a = pt(ents, e.p1), b = pt(ents, e.p2), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len > 1e-12) out.push([id, a, [(b[0] - a[0]) / len, (b[1] - a[1]) / len], len]);
+  }
+  return out;
+}
+
+/**
+ * Inferência «paralela» (SolidWorks: linha de inferência castanha): a linha em curso, a partir do
+ * início, alinhada com uma reta existente. Só posiciona o ponto — não acrescenta relação nenhuma,
+ * como no SolidWorks (as relações automáticas são as amarelas: tangente, perpendicular, …).
+ */
+const parallelProvider: SnapProvider = {
+  kind: "inference", priority: SNAP_PRIORITY.inference,
+  find(c, { ents, S, W, from }, exclude) {
+    if (!from) return [];
+    const w = W(c[0], c[1]), out: Candidate[] = [];
+    for (const [id, , u] of lineDirs(ents, exclude)) {
+      const t = (w[0] - from[0]) * u[0] + (w[1] - from[1]) * u[1];
+      const p: P2 = [from[0] + t * u[0], from[1] + t * u[1]];
+      if (dist(S(p), S(from)) < POINT_TOL) continue;
+      const d = dist(S(p), c);
+      if (d < CURVE_TOL) out.push({ kind: "inference", p, refs: [id], guide: [from, p], d });
+    }
+    return out;
+  },
+};
+
+/**
+ * Inferência «prolongamento»: o ponto no prolongamento de uma reta, fora do troço (dentro do troço
+ * é «sobre a curva»). Também só posiciona o ponto, sem relação.
+ */
+const extensionProvider: SnapProvider = {
+  kind: "inference", priority: SNAP_PRIORITY.inference,
+  find(c, { ents, S, W }, exclude) {
+    const w = W(c[0], c[1]), out: Candidate[] = [];
+    for (const [id, a, u, len] of lineDirs(ents, exclude)) {
+      const t = (w[0] - a[0]) * u[0] + (w[1] - a[1]) * u[1];
+      if (t >= 0 && t <= len) continue;
+      const p: P2 = [a[0] + t * u[0], a[1] + t * u[1]];
+      const q: P2 = t < 0 ? a : [a[0] + len * u[0], a[1] + len * u[1]];
+      const d = dist(S(p), c);
+      if (d < CURVE_TOL) out.push({ kind: "inference", p, refs: [id], guide: [q, p], d });
+    }
+    return out;
+  },
+};
+
 /** Registo dos fornecedores ativos (os próximos slices de C3a acrescentam-se aqui). */
 export const SNAP_PROVIDERS: SnapProvider[] = [
   pointsProvider, intersectionProvider, midpointProvider, quadrantProvider, tangentProvider,
-  perpendicularProvider, onCurveProvider,
+  perpendicularProvider, parallelProvider, extensionProvider, onCurveProvider,
 ];
 
 /** Ordena por precedência do tipo e depois pela distância em píxeis. */
@@ -243,7 +298,10 @@ export function snapIn(h: SnapCtx, sx: number, sy: number, exclude?: Set<string>
   return sn;
 }
 
-/** Liga um ponto já criado ao snap: funde com o existente, ponto médio, interseção (dois «ponto em»), ou «ponto em». */
+/**
+ * Liga um ponto já criado ao snap: funde com o existente, ponto médio, interseção (dois «ponto em»),
+ * ou «ponto em». As inferências (paralela, prolongamento) só posicionam: não ligam nada.
+ */
 export function attachSnap(s: SketchData, pid: string, sn: Snap): SketchData {
   if (sn.id) return sn.id === pid ? s : mergePoints(s, sn.id, pid);
   if (sn.kind === "midpoint" && sn.refs?.[0]) return addConstraint(s, "midpoint", [pid, sn.refs[0]]).s;
