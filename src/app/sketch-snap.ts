@@ -37,10 +37,13 @@ export interface Candidate {
   d: number;
 }
 
+/** Contexto do snap: o da deteção, mais o ponto de partida da linha a desenhar (tangente, perpendicular). */
+export type SnapCtx = Hit & { from?: P2 };
+
 export interface SnapProvider {
   kind: SnapKind;
   priority: number;
-  find(cursor: [number, number], h: Hit, exclude?: Set<string>): Candidate[];
+  find(cursor: [number, number], h: SnapCtx, exclude?: Set<string>): Candidate[];
 }
 
 const dist = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -160,9 +163,66 @@ const onCurveProvider: SnapProvider = {
   },
 };
 
+/**
+ * Tangente a círculos e arcos a partir do início da linha: os (até) dois pontos de tangência.
+ * O ponto novo fica «ponto em» na curva e, ao fechar a linha, ganha a relação «tangente».
+ */
+const tangentProvider: SnapProvider = {
+  kind: "tangent", priority: SNAP_PRIORITY.tangent,
+  find(c, { ents, S, from }, exclude) {
+    if (!from) return [];
+    const out: Candidate[] = [];
+    for (const id of curves(ents, exclude)) {
+      const e = ents[id];
+      if (e.type !== "circle" && e.type !== "arc") continue;
+      const [pc] = pieces(ents, id);
+      if (pc?.k !== "circ") continue;
+      const dx = from[0] - pc.c[0], dy = from[1] - pc.c[1], dd = Math.hypot(dx, dy);
+      // dentro do círculo ou sobre ele não há tangente vinda do início
+      if (dd <= pc.r * (1 + 1e-9)) continue;
+      const phi = Math.atan2(dy, dx), al = Math.acos(pc.r / dd);
+      for (const a of [phi + al, phi - al]) {
+        if (pc.sw !== undefined && wrap(a - pc.a0!) > pc.sw + 1e-9) continue;
+        const p: P2 = [pc.c[0] + pc.r * Math.cos(a), pc.c[1] + pc.r * Math.sin(a)];
+        const d = dist(S(p), c);
+        if (d < POINT_TOL) out.push({ kind: "tangent", p, on: id, refs: [id], d });
+      }
+    }
+    return out;
+  },
+};
+
+/**
+ * Perpendicular a uma reta a partir do início da linha: o pé da perpendicular (dentro do troço).
+ * O ponto novo fica «ponto em» na reta e, ao fechar a linha, ganha a relação «perpendicular».
+ */
+const perpendicularProvider: SnapProvider = {
+  kind: "perpendicular", priority: SNAP_PRIORITY.perpendicular,
+  find(c, { ents, S, from }, exclude) {
+    if (!from) return [];
+    const out: Candidate[] = [];
+    for (const id of curves(ents, exclude)) {
+      const e = ents[id];
+      if (e.type !== "line") continue;
+      const a = pt(ents, e.p1), b = pt(ents, e.p2);
+      const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+      if (!l2) continue;
+      const t = ((from[0] - a[0]) * dx + (from[1] - a[1]) * dy) / l2;
+      if (t < -1e-9 || t > 1 + 1e-9) continue;
+      const p: P2 = [a[0] + t * dx, a[1] + t * dy];
+      // o início já está na reta: a linha teria comprimento nulo
+      if (dist(S(p), S(from)) < POINT_TOL) continue;
+      const d = dist(S(p), c);
+      if (d < POINT_TOL) out.push({ kind: "perpendicular", p, on: id, refs: [id], d });
+    }
+    return out;
+  },
+};
+
 /** Registo dos fornecedores ativos (os próximos slices de C3a acrescentam-se aqui). */
 export const SNAP_PROVIDERS: SnapProvider[] = [
-  pointsProvider, intersectionProvider, midpointProvider, quadrantProvider, onCurveProvider,
+  pointsProvider, intersectionProvider, midpointProvider, quadrantProvider, tangentProvider,
+  perpendicularProvider, onCurveProvider,
 ];
 
 /** Ordena por precedência do tipo e depois pela distância em píxeis. */
@@ -171,12 +231,12 @@ export function rankSnaps(cands: Candidate[]): Candidate[] {
 }
 
 /** Todos os candidatos perto do cursor, já ordenados (o primeiro é o escolhido). */
-export function snapCandidates(h: Hit, sx: number, sy: number, exclude?: Set<string>, providers = SNAP_PROVIDERS): Candidate[] {
+export function snapCandidates(h: SnapCtx, sx: number, sy: number, exclude?: Set<string>, providers = SNAP_PROVIDERS): Candidate[] {
   return rankSnaps(providers.flatMap((pr) => pr.find([sx, sy], h, exclude)));
 }
 
 /** Snap escolhido no cursor (ou o ponto livre do cursor, se não houver nenhum). */
-export function snapIn(h: Hit, sx: number, sy: number, exclude?: Set<string>): Snap {
+export function snapIn(h: SnapCtx, sx: number, sy: number, exclude?: Set<string>): Snap {
   const c = snapCandidates(h, sx, sy, exclude)[0];
   if (!c) return { p: h.W(sx, sy) };
   const { d: _d, ...sn } = c;
