@@ -10,6 +10,7 @@ import { focusSelect } from "./forms-base.tsx";
 import { type Anchor, FloatingMenu, anchorOf } from "./FloatingMenu.tsx";
 import { inactivePluginFeature } from "./plugin-gate.ts";
 import { solidList } from "./solid-list.ts";
+import { NO_FILTER, type TreeFilter, filterActive, matchesFilter } from "./tree-filter.ts";
 
 
 export function FeatureTree() {
@@ -28,6 +29,9 @@ export function FeatureTree() {
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   // lista «Sólidos» (recolhida por defeito)
   const [openSolids, setOpenSolids] = useState(false);
+  // pesquisa e filtros: com algum ativo, a árvore passa a lista plana só com as correspondências
+  const [flt, setFlt] = useState<TreeFilter>(NO_FILTER);
+  const filtering = filterActive(flt);
   const rb = doc.rollback ?? doc.features.length;
   const absorbed = absorbedSketches(doc);
   const children = new Map<string, number[]>();
@@ -50,7 +54,7 @@ export function FeatureTree() {
     return (
       <li key={f.id}
         class={`feat ${state} ${nest?.child ? "child" : ""} ${nest?.inFolder ? "in-folder" : ""} ${selectedFeature === f.id ? "selected" : ""} ${dragId === f.id ? "dragging" : ""} ${dropHere ? (dropHere.bad ? "drop-bad" : "drop-ok") : ""}`}
-        draggable
+        draggable={!filtering}
         onDragStart={() => setDragId(f.id)}
         onDragEnd={() => { setDragId(null); setDrop(null); }}
         onDragOver={(e) => {
@@ -170,6 +174,28 @@ export function FeatureTree() {
   let barDone = false;
   return (
     <div class="tree" onClick={() => setMenu(null)}>
+      {doc.features.length > 0 && (
+        <div class="tree-search">
+          <input type="search" placeholder="Pesquisar por nome ou tipo" aria-label="Pesquisar na árvore" value={flt.q}
+            onInput={(e) => setFlt({ ...flt, q: (e.target as HTMLInputElement).value })}
+            onKeyDown={(e) => { if (e.key === "Escape") setFlt({ ...flt, q: "" }); }} />
+          <div class="set-chips" role="group" aria-label="Filtros da árvore">
+            {([["sketches", "Esboços"], ["errors", "Com erros"], ["suppressed", "Suprimidas"]] as const).map(([k, label]) => (
+              <button key={k} class={`chip ${flt[k] ? "on" : ""}`} aria-pressed={flt[k]} onClick={() => setFlt({ ...flt, [k]: !flt[k] })}>{label}</button>
+            ))}
+            {filtering && <button class="chip" onClick={() => setFlt(NO_FILTER)}>Limpar</button>}
+          </div>
+        </div>
+      )}
+      {filtering ? (() => {
+        const hits = doc.features.flatMap((f, i) => (matchesFilter(f, stateOf(f, i), flt) ? [i] : []));
+        return (
+          <>
+            <p class="muted tree-count" role="status">{hits.length ? `${hits.length} de ${doc.features.length} features` : "Nenhuma feature corresponde."}</p>
+            <ul aria-label="Árvore de features filtrada">{hits.map((i) => <Fragment key={doc.features[i].id}>{row(doc.features[i], i)}</Fragment>)}</ul>
+          </>
+        );
+      })() : (
       <ul aria-label="Árvore de features">
         {solids.length > 0 && (
           <li class="feat solids">
@@ -204,6 +230,7 @@ export function FeatureTree() {
         })}
         {rb >= doc.features.length && doc.features.length > 0 && <RollbackBar end />}
       </ul>
+      )}
       {!doc.features.length && <p class="muted empty">Comece por um <b>Esboço</b> num plano, ou importe um STEP ou STL.</p>}
       {family && doc.features.some((f) => f.id === family) && <FamilyDialog id={family} onClose={() => setFamily(null)} />}
     </div>
