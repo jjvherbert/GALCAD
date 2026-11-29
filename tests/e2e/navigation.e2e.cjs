@@ -130,6 +130,13 @@ async function main() {
     const sel = await p.locator(".feat.selected .name").allTextContents();
     check("primeiro erro selecionado", sel.length === 1 && sel[0].includes("Partida"), sel.join());
     check("filtro que o escondia foi limpo", (await p.locator(".tree-search .chip.on").count()) === 0);
+    // F2 renomeia a feature selecionada (C6); nome repetido é recusado
+    await p.mouse.move(cx, vb.y + vb.height - 5); await p.keyboard.press("F2");
+    check("F2 abre a edição do nome", (await p.locator("input.rename").count()) === 1);
+    await p.fill("input.rename", "Extrusão1"); await p.press("input.rename", "Enter");
+    check("nome repetido recusado", (await p.textContent(".msg").catch(() => "")).includes("já está a ser usado") && (await p.locator(".feat.selected .name").textContent()).includes("Partida"));
+    await p.keyboard.press("F2"); await p.fill("input.rename", "Avariada"); await p.press("input.rename", "Enter");
+    check("F2 + Enter renomeia", (await p.locator(".feat.selected .name").textContent()).includes("Avariada"));
     // estilo fio de arame
     await p.click(".heads-up button[title='Estilo de visualização']"); await p.click(".heads-up .menu button:has-text('fio de arame')");
     // regiões: dois círculos sobrepostos → extrudir só a lente

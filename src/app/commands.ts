@@ -137,6 +137,7 @@ export const COMMANDS: Command[] = [
   { id: "edit.undo", label: "Desfazer", short: "Desfazer", group: "Editar", keys: ["Ctrl+Z"], run: () => store.undo() },
   { id: "edit.redo", label: "Refazer", short: "Refazer", group: "Editar", keys: ["Ctrl+Y"], run: () => store.redo() },
   { id: "edit.delete", label: "Apagar feature selecionada", short: "Apagar", group: "Editar", keys: ["Delete"], run: () => { const id = store.state.selectedFeature; if (id && !busy()) store.deleteFeature(id); } },
+  { id: "edit.rename", label: "Renomear feature selecionada", short: "Renomear", group: "Editar", keys: ["F2"], run: () => { const id = store.state.selectedFeature; if (id && !busy()) dispatchEvent(new CustomEvent("cad:rename", { detail: id })); } },
   { id: "edit.rebuild", label: "Reconstruir", short: "Reconstruir", group: "Editar", keys: ["Ctrl+B"], icon: "🚦", run: () => store.rebuild(0) },
   { id: "edit.forceRebuild", label: "Forçar reconstrução completa", short: "Forçar reconstr.", group: "Editar", keys: ["Ctrl+Q"], run: () => store.rebuild(0, true) },
   { id: "edit.repeat", label: "Repetir último comando", short: "Repetir", group: "Editar", keys: ["Enter"], run: repeatLast },

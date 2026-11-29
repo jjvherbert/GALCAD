@@ -77,9 +77,12 @@ export function toggleSketchShown(s: Store, id: string) {
   s.commit(updateFeature(s.state.doc, id, { shown: show }), `${show ? "Mostrar" : "Esconder"} ${f.name}`);
 }
 
+/** Renomear (como no FeatureManager: o nome é único no documento — um repetido é recusado). */
 export function rename(s: Store, id: string, name: string) {
-  if (!name.trim()) return;
-  s.commit(updateFeature(s.state.doc, id, { name: name.trim() }), `Renomear`);
+  const n = name.trim(), f = s.state.doc.features.find((x) => x.id === id);
+  if (!n || !f || n === f.name) return;
+  if (s.state.doc.features.some((x) => x.id !== id && x.name === n)) { s.set({ message: `O nome «${n}» já está a ser usado por outra feature.` }); return; }
+  s.commit(updateFeature(s.state.doc, id, { name: n }), `Renomear`);
 }
 
 export function move(s: Store, id: string, toIndex: number) {

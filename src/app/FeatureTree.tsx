@@ -35,6 +35,12 @@ export function FeatureTree() {
   // «Ir para o primeiro erro»: depois de selecionar, rola a linha para a vista
   const [jump, setJump] = useState(0);
   useEffect(() => { if (jump) document.querySelector(".tree .feat.selected")?.scrollIntoView({ block: "nearest" }); }, [jump]);
+  // F2 (comando edit.rename): abre o campo de nome da feature selecionada
+  useEffect(() => {
+    const on = (e: Event) => setRenaming((e as CustomEvent<string>).detail);
+    addEventListener("cad:rename", on);
+    return () => removeEventListener("cad:rename", on);
+  }, []);
   const rb = doc.rollback ?? doc.features.length;
   const absorbed = absorbedSketches(doc);
   const children = new Map<string, number[]>();
