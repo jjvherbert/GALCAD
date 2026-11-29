@@ -236,6 +236,29 @@ test("barra do esboço: Corte é uma extrusão com op «cut»; Furo usa o esboç
   store.cancelEdit();
 });
 
+test("Furo com uma face plana escolhida: abre um esboço nessa face para os centros (Hole Wizard)", () => {
+  fresh();
+  const editing = () => store.state.edit;
+  const face = { kind: "face" as const, name: "f1:end:l1", hint: { normal: [0, 0, 1] } as never, type: "plane" };
+  store.setSelection([face], false);
+  store.startFeature("hole");
+  assert.ok(!editing(), "não abre o diálogo do Furo antes de haver centros");
+  const sk = store.state.sketch!;
+  assert.equal(sk.intent, "hole");
+  assert.deepEqual((sk.draft as { plane: unknown }).plane, { kind: "face", ref: { kind: "face", name: face.name, hint: face.hint } });
+  store.featureFromSketch("hole");
+  assert.equal(editing()?.draft.type, "hole");
+  assert.equal((editing()!.draft as { sketch?: string }).sketch, sk.id);
+  store.cancelEdit();
+  // sem face (ou com uma face curva) mantém-se o diálogo normal
+  fresh();
+  store.setSelection([{ ...face, type: "cylinder" }], false);
+  store.startFeature("hole");
+  assert.equal(editing()?.draft.type, "hole");
+  assert.equal(store.state.sketch, null);
+  store.cancelEdit();
+});
+
 test("barra do esboço: editar um esboço existente e extrudir atualiza-o em vez de o duplicar", () => {
   sketchWithLine();
   store.exitSketch(true);

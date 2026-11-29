@@ -130,22 +130,22 @@ async function main() {
     assert.ok(Math.abs((await volume()) - 108) < 0.01);
     step("extrusão: 108 cm³");
 
-    // 4. esboço na face de topo com 2 pontos → furos M8 roscados cegos
+    // 4. Hole Wizard: face de topo + Furo abre um esboço nela já com a ferramenta Ponto → 2 centros → furos M8 roscados cegos
     const vb = await p.locator(".viewport").boundingBox();
     await p.mouse.click(vb.x + vb.width / 2, vb.y + vb.height / 2 - 40);
-    await p.click("button.cmd:has-text('Esboço')");
+    await p.click("button.cmd:has-text('Furo')");
     await p.waitForSelector(".sketch-editor");
     await sketchReady();
+    assert.ok(await p.locator(".sketch-editor button.on[title^='Ponto']").count(), "o esboço do furo abre com a ferramenta Ponto");
     const b2 = await p.locator(".sk-canvas").boundingBox();
     const ref = await p.$$eval(".ref-in", (els) => els.map((e) => [Number(e.getAttribute("x1")), Number(e.getAttribute("y1"))]));
     assert.equal(ref.length, 4, "o contorno da face aparece como referência");
     const rx = ref.map((q) => q[0]), ry = ref.map((q) => q[1]);
-    await p.keyboard.press("p");
     await p.mouse.click(b2.x + Math.min(...rx) + (Math.max(...rx) - Math.min(...rx)) * 0.25, b2.y + (Math.min(...ry) + Math.max(...ry)) / 2);
     await p.mouse.click(b2.x + Math.min(...rx) + (Math.max(...rx) - Math.min(...rx)) * 0.75, b2.y + (Math.min(...ry) + Math.max(...ry)) / 2);
-    await p.click("button:has-text('Sair do esboço')");
+    await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-furo-face.png") });
+    await p.click(".sk-make button.primary:has-text('Furo')");
     await settle();
-    await p.click("button.cmd:has-text('Furo')");
     const field = (label) => p.locator(`.property-panel label.field:has(.field-label:text-is("${label}")) select`);
     await field("Tipo").selectOption("tapped");
     await field("Rosca").selectOption("M8");
