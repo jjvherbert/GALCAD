@@ -365,6 +365,50 @@ test("regiões: retângulo cortado por uma linha, revolução de metade", async 
   near(vol(r1), 2 * Math.PI * 20 * 20 * 10, 1e-4);
 });
 
+test("regiões (C5): dois retângulos disjuntos extrudem os dois; escolher um extrude só esse", async () => {
+  const s = new SketchBuilder();
+  s.rect(0, 0, 40, 20, 40, 20);
+  s.rect(60, 0, 30, 30, 30, 30);
+  const { doc: d0 } = doc(s.build(), { type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 10 } });
+  const e = new Engine();
+  const r0 = await e.rebuild(d0);
+  // contornos disjuntos não pedem escolha (como no SolidWorks): extrude tudo
+  assert.deepEqual(errors(r0), []);
+  near(vol(r0), (40 * 20 + 30 * 30) * 10);
+  const regs = r0.ctx.sketches.get("f1")!.regions;
+  assert.equal(regs.length, 2);
+  const right = regs.find((g) => g.seed[0] > 50)!;
+  const r1 = await e.rebuild(updateFeature(d0, "f2", { regions: [{ sig: right.sig, seed: right.seed }] } as Partial<Feature>));
+  assert.deepEqual(errors(r1), []);
+  near(vol(r1), 30 * 30 * 10);
+});
+
+test("regiões (C5): ilha — círculo dentro do quadrado dá furo; escolher o disco ou o anel", async () => {
+  const s = new SketchBuilder();
+  s.rect(0, 0, 60, 60, 60, 60);
+  const c = s.circle(30, 30, 10);
+  const cc = (s.entities[c] as { c: string }).c;
+  s.constrain("radius", [c], 10);
+  s.constrain("distanceX", ["O", cc], 30);
+  s.constrain("distanceY", ["O", cc], 30);
+  const { doc: d0 } = doc(s.build(), { type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 5 } });
+  const e = new Engine();
+  const r0 = await e.rebuild(d0);
+  const ring = 60 * 60 - Math.PI * 100;
+  assert.deepEqual(errors(r0), []);
+  near(vol(r0), ring * 5, 1e-4);
+  const regs = r0.ctx.sketches.get("f1")!.regions;
+  assert.equal(regs.length, 2);
+  const disk = regs.find((g) => Math.hypot(g.seed[0] - 30, g.seed[1] - 30) < 10)!;
+  const annulus = regs.find((g) => g !== disk)!;
+  const r1 = await e.rebuild(updateFeature(d0, "f2", { regions: [{ sig: disk.sig, seed: disk.seed }] } as Partial<Feature>));
+  assert.deepEqual(errors(r1), []);
+  near(vol(r1), Math.PI * 100 * 5, 1e-4);
+  const r2 = await e.rebuild(updateFeature(d0, "f2", { regions: [{ sig: annulus.sig, seed: annulus.seed }] } as Partial<Feature>));
+  assert.deepEqual(errors(r2), []);
+  near(vol(r2), ring * 5, 1e-4);
+});
+
 test("filete/chanfro na costura de um cilindro: erro claro", async () => {
   const s = new SketchBuilder();
   s.circle(0, 0, 10);
