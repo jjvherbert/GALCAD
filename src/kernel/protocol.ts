@@ -20,6 +20,7 @@ export type Request =
   | { type: "assemblyStudyCase"; project: CadProject; assembly: string; study: string }
   | { type: "assemblyContacts"; project: CadProject; assembly: string; study: string }
   | { type: "panels"; doc: PartDoc; parts: PartDoc[]; faces: string[] }
+  | { type: "measure"; doc: PartDoc; parts: PartDoc[]; refs: import("../doc/types-base.ts").TopoRef[] }
   | { type: "export"; format: ExportFormat; name: string }
   | { type: "curvature"; kind: CurvatureKind }
   | { type: "deviation" }
@@ -136,6 +137,7 @@ export interface DeviationResponse {
 
 /** Caso de simulação: descrição neutra, ficheiros (texto) e avisos. */
 export interface PanelsResponse { panels: import("./panels.ts").PanelGeom[] }
+export type MeasureResponse = import("./measure.ts").MeasureResult;
 
 /** Pré-visualização das seeds da malha (nós por aresta, sem Gmsh). */
 export type MeshSeedsResponse = import("./sim-fem.ts").SeedPreview;
@@ -252,6 +254,7 @@ export interface ResponseMap {
   assemblyStudyCase: StudyCaseResponse;
   assemblyContacts: AssemblyContactsResponse;
   panels: PanelsResponse;
+  measure: MeasureResponse;
   export: ExportResponse;
   curvature: CurvatureResponse;
   deviation: DeviationResponse;

@@ -12,6 +12,10 @@ export interface FaceProps {
   /** Origem de um ponto da face plana. */
   planeOrigin?: Vec3;
   type: string; // "plane" | "cylinder" | ...
+  /** Raio (cilindro/esfera). */
+  radius?: number;
+  /** Centro da esfera (o `center` é o centro de massa da face). */
+  sphereCenter?: Vec3;
   /** Eixo (cilindro/cone/toro): origem e direção. */
   axis?: { o: Vec3; d: Vec3 };
 }
@@ -42,11 +46,18 @@ export function faceProps(shape: TopoDS_Shape): FaceProps {
     if (reversed) n = v3.mul(n, -1);
     res.normal = n;
     res.planeOrigin = xyz(pl.Location());
+  } else if (type === "sphere") {
+    try {
+      const sp = ad.Sphere() as Any;
+      res.sphereCenter = xyz(sp.Location());
+      res.radius = sp.Radius();
+    } catch { /* esfera indisponível */ }
   } else if (type === "cylinder") {
     // (o cone não tem ligação nesta compilação WASM: gp_Cone não está exposto)
     try {
       const ax = (ad.Cylinder() as Any).Axis();
       res.axis = { o: xyz(ax.Location()), d: xyz(ax.Direction()) };
+      res.radius = (ad.Cylinder() as Any).Radius();
     } catch { /* eixo indisponível */ }
   }
   ad.delete();
@@ -153,6 +164,21 @@ export function distance(a: TopoDS_Shape, b: TopoDS_Shape): number {
   const v = d.IsDone() ? d.Value() : Infinity;
   d.delete();
   return v;
+}
+
+/** Distância mínima entre duas formas, com os pontos mais próximos em cada uma. */
+export function closestPoints(a: TopoDS_Shape, b: TopoDS_Shape): { d: number; p1: Vec3; p2: Vec3 } | null {
+  const o = oc();
+  const d = new o.BRepExtrema_DistShapeShape(a, b);
+  try {
+    if (!d.IsDone() || d.NbSolution() < 1) return null;
+    const q1 = d.PointOnShape1(1), q2 = d.PointOnShape2(1);
+    const res = { d: d.Value(), p1: xyz(q1), p2: xyz(q2) };
+    q1.delete(); q2.delete();
+    return res;
+  } finally {
+    d.delete();
+  }
 }
 
 /** Casca (shell) a partir de faces que partilham arestas. */

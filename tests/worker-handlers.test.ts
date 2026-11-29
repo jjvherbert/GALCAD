@@ -10,7 +10,7 @@ import type { RequestOf, RequestType } from "../src/kernel/protocol.ts";
 const TYPES: RequestType[] = [
   "rebuild", "snapshot", "studyCase", "assemblyStudyCase", "assemblyContacts", "panels", "export", "curvature", "deviation",
   "continuity", "normals", "combs", "assembly", "interference", "drawing", "signatures", "meshSeeds",
-  "meshAdvice",
+  "meshAdvice", "measure",
 ];
 
 const mesh = (): MeshData => ({

@@ -31,6 +31,7 @@ export function makeHandlers(s: HandlerService): Handlers {
     meshSeeds: async (r) => none(await s.meshSeeds(r.doc, r.parts, r.study)),
     meshAdvice: async (r) => none(await s.meshAdvice(r.doc, r.parts, r.study, r.worst)),
     panels: async (r) => none(await s.panels(r.doc, r.parts, r.faces)),
+    measure: async (r) => none(await s.measure(r.doc, r.parts, r.refs)),
     assemblyStudyCase: async (r) => none(await s.assemblyStudyCase(r.project, r.assembly, r.study)),
   assemblyContacts: async (r) => none(await s.assemblyContacts(r.project, r.assembly, r.study)),
     curvature: async (r) => {
