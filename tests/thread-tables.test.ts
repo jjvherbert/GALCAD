@@ -108,3 +108,21 @@ test("furo: tamanhos ISO para o comando (grosso e fino)", () => {
   // os tamanhos antigos continuam a dar a mesma broca
   for (const [name, m] of Object.entries(METRIC)) assert.equal(holeSize(name)!.thread.tapDrill, m.tapDrill, name);
 });
+
+test("furo: roscas UNC/UNF e G servem só ao roscado", () => {
+  const u = holeSize("1/4-20 unc")!;
+  assert.equal(u.thread.name, "1/4-20 UNC");
+  assert.equal(u.thread.label, "1/4-20 UNC");
+  assert.equal(u.thread.tolerance, "2B");
+  assert.equal(u.thread.tapDrill, mm(0.201));
+  assert.equal(u.thread.d, mm(0.25));
+  assert.equal(u.clearance("normal"), undefined);
+  assert.equal(u.counterbore, undefined);
+  const g = holeSize("G1/2")!;
+  assert.equal(g.thread.d, 20.955);
+  assert.equal(g.thread.tapDrill, 19);
+  assert.equal(g.thread.tolerance, undefined);
+  assert.equal(g.clearance("loose"), undefined);
+  assert.equal(HOLE_SIZES.unc.length + HOLE_SIZES.unf.length, UNIFIED.length);
+  assert.equal(HOLE_SIZES.g, ISO_228);
+});

@@ -514,3 +514,32 @@ test("furos: roscado de passo fino sem tabela de cabeça", async () => {
   const cb = await new Engine().rebuild(updateFeature(d, "f4", { kind: "clearance", size: "M30", head: "counterbore" } as Partial<Feature>));
   assert.ok(errors(cb).length > 0);
 });
+
+test("furos: roscado UNC e G (nota com a classe; sem passagem)", async () => {
+  const b = block();
+  const top = new SketchBuilder({ kind: "face", ref: { kind: "face", name: "f2:end:l5" } });
+  top.point(50, 30);
+  const { doc: d } = doc(
+    b.sketch,
+    { type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 20 } },
+    top.build(),
+    { type: "hole", sketch: "f3", kind: "tapped", size: "1/4-20 UNC", end: { type: "throughAll" } },
+  );
+  const r = await new Engine().rebuild(d);
+  assert.deepEqual(errors(r), []);
+  const rd = 0.201 * 25.4 / 2;
+  near(vol(r), 100 * 60 * 20 - Math.PI * rd ** 2 * 20, 1e-4);
+  const rows = Object.fromEntries(r.status.f4.info!.rows);
+  assert.equal(rows["Rosca (cosmética)"], "1/4-20 UNC");
+  assert.match(rows.Nota, /1\/4-20 UNC - 2B/);
+  // G: classe única, a nota não leva tolerância; escareado vai ao ⌀ maior da rosca
+  const g = await new Engine().rebuild(updateFeature(d, "f4", { size: "G1/2", head: "countersink" } as Partial<Feature>));
+  assert.deepEqual(errors(g), []);
+  const gr = Object.fromEntries(g.status.f4.info!.rows);
+  assert.match(gr.Nota, /G1\/2/);
+  assert.doesNotMatch(gr.Nota, /G1\/2 -/);
+  assert.match(gr.Escareado, /⌀20,96 mm/);
+  // passagem com rosca UNC: sem ISO 273, erro claro
+  const cl = await new Engine().rebuild(updateFeature(d, "f4", { kind: "clearance" } as Partial<Feature>));
+  assert.match(cl.status.f4.error!, /Sem furo de passagem ISO 273 para 1\/4-20 UNC/);
+});
