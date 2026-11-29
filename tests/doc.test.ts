@@ -4,7 +4,7 @@ import { evalExpr, ExprError, exprIdentifiers } from "../src/doc/expr.ts";
 import { resolveVariables } from "../src/doc/variables.ts";
 import { History } from "../src/doc/history.ts";
 import { addFeature, newDocument, parseDocument, serialize } from "../src/doc/io.ts";
-import { dependents, moveCheck, moveFeature, orderProblems } from "../src/doc/features.ts";
+import { absorbedSketches, dependents, moveCheck, moveFeature, orderProblems } from "../src/doc/features.ts";
 
 test("expressões: precedência, unidades e funções em graus", () => {
   assert.equal(evalExpr("2 + 3 * 4"), 14);
@@ -82,6 +82,10 @@ test("documento: ids, nomes, ordem e serialização", () => {
   assert.equal(moveCheck(doc, "f3", 2), null);
   assert.match(moveCheck(doc, "f1", 2) ?? "", /"Extrusão1" depende de "Esboço1"/);
   assert.deepEqual(doc.features.map((x) => x.id), ["f1", "f2", "f3"]);
+  // esboço absorvido pela extrusão que o consome, salvo se a barra de rollback os separa
+  assert.deepEqual([...absorbedSketches(doc)], [["f1", "f2"]]);
+  assert.deepEqual([...absorbedSketches({ ...doc, rollback: 1 })], []);
+  assert.deepEqual([...absorbedSketches({ ...doc, rollback: 0 })], [["f1", "f2"]]);
   const back = parseDocument(serialize(doc));
   assert.deepEqual(back, doc);
   assert.throws(() => parseDocument("{}"), /não é um projeto/);
