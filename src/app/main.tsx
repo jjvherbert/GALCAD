@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import gcsWasm from "@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url";
 import { initSolver } from "../sketch/solver.ts";
 import { store, useStoreKeys } from "./store.ts";
+import { MeasurePanel } from "./MeasurePanel.tsx";
 import { Viewport } from "./viewport.ts";
 import { Toolbar } from "./Toolbar.tsx";
 import { FeatureTree } from "./FeatureTree.tsx";
@@ -70,7 +71,7 @@ const DIMMED_HINT = "Camada esbatida — abre «Apoios e cargas» ou liga «Ver 
 function App() {
   // só os campos que o App lê ao renderizar (não `simProgress`, `agent`…, que mudam muito ou são de outros painéis)
   const st = useStoreKeys(
-    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "analysis", "dirty", "settings",
+    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "analysis", "measuring", "dirty", "settings",
     "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
     "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials",
@@ -88,9 +89,11 @@ function App() {
     const v = new Viewport(host.current!, store.state.settings);
     v.onPick = (p, add, at) => {
       store.closeOverlays();
-      store.pick(p, add);
+      // com Medir aberto, cada clique soma/retira da seleção (como no SolidWorks) e não há barra de contexto
+      const m = store.state.measuring && !store.state.pickTarget && store.state.active.kind === "part";
+      store.pick(p, add || m);
       // barra de contexto junto à seleção (fora dos campos de seleção)
-      if (!store.state.pickTarget && !add && store.state.selection.length === 1) store.set({ contextToolbar: { at, pick: p } });
+      if (!m && !store.state.pickTarget && !add && store.state.selection.length === 1) store.set({ contextToolbar: { at, pick: p } });
     };
     v.onEmptyClick = () => { store.closeOverlays(); if (!store.state.pickTarget) store.clearSelection(); };
     v.onHover = setHover;
@@ -303,6 +306,7 @@ function App() {
           {!st.sketch && <HeadsUpToolbar />}
           {kind === "assembly" && st.asmResult && !st.asmResult.instances.length && <div class="pick-banner">Insira componentes: ＋ Inserir componente (na árvore) ou separador Montagem</div>}
           {st.analysis && !st.sketch && <AnalysisPanel />}
+          {st.measuring && !st.sketch && kind === "part" && <MeasurePanel />}
           {st.sketch && <SketchEditor key={st.sketch.id} result={r} />}
           {st.pickTarget && !st.sketch && <div class="pick-banner">Modo de seleção: {st.pickTarget.accept.map((a) => ({ face: "faces", edge: "arestas", plane: "planos", axis: "eixos", region: "regiões" })[a]).join(" / ")} · Esc para terminar</div>}
           {!st.sketch && /^seed\d+$/.test(st.pickTarget?.field ?? "") && <SeedHud />}

@@ -150,6 +150,7 @@ export const COMMANDS: Command[] = [
   ...SURFACE_TYPES.map(featureCommand),
   featureCommand("external"),
   // análises (Avaliar)
+  { id: "evaluate.measure", label: "Medir (distância, ângulo, área, comprimento, raio)", short: "Medir", group: "Avaliar", icon: "📏", run: () => { if (store.state.active.kind === "part") store.set({ measuring: !store.state.measuring }); } },
   { id: "analysis.zebra", label: "Riscas de zebra", short: "Riscas de zebra", group: "Avaliar", icon: "▥", run: () => store.setAnalysis(store.state.analysis?.kind === "zebra" ? null : { kind: "zebra" }) },
   { id: "analysis.curvature", label: "Curvatura", short: "Curvatura", group: "Avaliar", icon: "◍", run: () => void store.setAnalysis(store.state.analysis?.kind === "curvature" ? null : { kind: "curvature", mode: "gauss" }) },
   { id: "analysis.draft", label: "Análise de inclinação", short: "Inclinação", group: "Avaliar", icon: "⏣", run: () => store.setAnalysis(store.state.analysis?.kind === "draft" ? null : { kind: "draft", dir: "Z", angle: 1 }) },
