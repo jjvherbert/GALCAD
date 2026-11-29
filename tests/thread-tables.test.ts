@@ -5,6 +5,7 @@ import { ISO_METRIC, isoThread, threadLabel } from "../src/doc/standards/iso-met
 import { METRIC } from "../src/doc/holes.ts";
 import { UNIFIED, mm, unifiedThread } from "../src/doc/standards/unified.ts";
 import { ISO_228, pipeThread } from "../src/doc/standards/iso-228.ts";
+import { CLEARANCE_TOLERANCE, ISO_273, clearanceHole } from "../src/doc/standards/iso-273.ts";
 
 test("ISO métrica: nenhuma linha sem fonte e designações únicas", () => {
   for (const t of ISO_METRIC) assert.ok(t.src.trim().length > 0, `${t.name} sem fonte`);
@@ -67,4 +68,28 @@ test("G (ISO 228-1): d1 = d − 1,280654·P e broca entre d1 e d1 + 0,7", () => 
   assert.equal(pipeThread("G1/2")?.d, 20.955);
   assert.equal(pipeThread("g 1 1/4")?.tpi, 11);
   assert.equal(pipeThread("G3"), undefined);
+});
+
+test("ISO 273: fina < média < grossa, todas acima de d e crescentes com d", () => {
+  let prev = 0;
+  for (const r of ISO_273) {
+    assert.ok(r.src.trim().length > 0, `M${r.d} sem fonte`);
+    assert.ok(r.d < r.fine && r.fine < r.medium && r.medium < r.coarse, `M${r.d}: ${r.fine}/${r.medium}/${r.coarse}`);
+    assert.ok(r.coarse <= r.d * 1.3 + 0.01, `M${r.d}: grossa ${r.coarse} demasiado larga`);
+    assert.ok(r.d > prev);
+    prev = r.d;
+  }
+  assert.deepEqual(CLEARANCE_TOLERANCE, { fine: "H12", medium: "H13", coarse: "H14" });
+  assert.equal(clearanceHole(8, "medium"), 9);
+  assert.equal(clearanceHole(64, "coarse"), 74);
+  assert.equal(clearanceHole(11, "fine"), undefined);
+});
+
+test("ISO 273: cobre todas as roscas métricas e coincide com a tabela antiga do furo", () => {
+  for (const t of ISO_METRIC) assert.ok(clearanceHole(t.d, "medium") !== undefined, `${t.name} sem furo de passagem`);
+  for (const [name, m] of Object.entries(METRIC)) {
+    const d = Number(name.slice(1));
+    assert.deepEqual([clearanceHole(d, "fine"), clearanceHole(d, "medium"), clearanceHole(d, "coarse")],
+      [m.clearance.close, m.clearance.normal, m.clearance.loose], name);
+  }
 });
