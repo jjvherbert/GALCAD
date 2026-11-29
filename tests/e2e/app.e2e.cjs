@@ -58,7 +58,7 @@ async function main() {
     // a câmara do esboço acabou a animação de entrada (as coordenadas do canvas já são as finais)
     const sketchReady = () => p.waitForSelector(".sk-canvas.entered");
     const volume = async () => num((await p.textContent(".side-info")).match(/Volume\s*([\d\s,.]+)\s*cm³/)[1]);
-    const states = () => p.$$eval(".feat:not(.origin)", (els) => els.map((e) => e.className.replace("feat", "").replace("selected", "").trim()));
+    const states = () => p.$$eval(".feat:not(.origin):not(.solids):not(.solid)", (els) => els.map((e) => e.className.replace("feat", "").replace("selected", "").trim()));
     const step = (name) => console.log(`✓ ${name}`);
 
     await p.goto(URL);
@@ -215,7 +215,7 @@ async function main() {
     const [fc2] = await Promise.all([p.waitForEvent("filechooser"), p.click(".menu button:has-text('Importar STEP')")]);
     await fc2.setFiles(stepFile);
     // o ficheiro é lido de forma assíncrona: só depois disso a feature aparece e a reconstrução é pedida
-    await p.waitForSelector(".feat:not(.origin)");
+    await p.waitForSelector(".feat:not(.origin):not(.solids):not(.solid)");
     await settle();
     assert.ok(Math.abs((await volume()) - v160) < 0.01);
     await p.click(".tabs button:has-text('Módulos')");
