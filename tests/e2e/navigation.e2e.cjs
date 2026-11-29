@@ -146,6 +146,20 @@ async function main() {
     check("árvore grande virtualizada", nDom < 150 && (await p.locator(".tree ul.virtual").count()) === 1, String(nDom));
     await p.$eval(".tree", (t) => { t.scrollTop = t.scrollHeight; }); await p.waitForTimeout(300);
     check("fim da árvore à vista", await p.locator(".tree .feat .name", { hasText: "Esboço500" }).isVisible());
+    // arrastar para reordenar (C6): pôr a extrusão antes do seu esboço é recusado, com a razão
+    await p.evaluate((t) => { localStorage.setItem("cad-prototipo:autosave", t); }, fs.readFileSync(path.join(__dirname, "fixtures/bloco.cadp.json"), "utf8"));
+    await p.reload(); await settle();
+    await p.click("button[aria-label='Expandir Extrusão1']");
+    const rowOf = (n) => p.locator(".tree .feat", { has: p.locator(".name", { hasText: n }) }).first();
+    const order = () => p.$$eval(".tree .feat .name", (e) => e.map((n) => n.textContent).join("|"));
+    const before = await order();
+    const dt = await p.evaluateHandle(() => new DataTransfer());
+    await rowOf("Extrusão1").dispatchEvent("dragstart", { dataTransfer: dt }); await p.waitForTimeout(50);
+    await rowOf("Esboço1").dispatchEvent("dragover", { dataTransfer: dt }); await p.waitForTimeout(100);
+    const bad = rowOf("Esboço1");
+    check("alvo inválido marcado", (await bad.getAttribute("class")).includes("drop-bad") && /Não pode ir para aqui/.test(await bad.getAttribute("title")), await bad.getAttribute("title"));
+    await bad.dispatchEvent("drop", { dataTransfer: dt }); await p.waitForTimeout(100);
+    check("largar no alvo inválido não muda a ordem", (await order()) === before && (await p.locator(".tree .feat.drop-bad").count()) === 0, await order());
     // estilo fio de arame
     await p.click(".heads-up button[title='Estilo de visualização']"); await p.click(".heads-up .menu button:has-text('fio de arame')");
     // regiões: dois círculos sobrepostos → extrudir só a lente
