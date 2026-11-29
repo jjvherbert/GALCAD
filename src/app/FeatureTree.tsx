@@ -1,9 +1,10 @@
 // Árvore de features (equivalente ao FeatureManager): estado, edição, supressão, ordem e rollback.
 import { Fragment } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
+import { createPortal } from "preact/compat";
 import type { Feature } from "../doc/types.ts";
 import { sketchDefinition } from "./sketch-status.ts";
-import { FEATURE_ICONS as ICONS, absorbedSketches, dependents, featureLabel, moveCheck, sketchVisible } from "../doc/features.ts";
+import { FEATURE_ICONS as ICONS, absorbedSketches, dependents, featureLabel, moveCheck, parentsAndChildren, sketchVisible } from "../doc/features.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
 import { type Anchor, FloatingMenu, anchorOf } from "./FloatingMenu.tsx";
@@ -19,6 +20,8 @@ export function FeatureTree() {
   const [drop, setDrop] = useState<{ i: number; bad: string | null } | null>(null);
   // donas cujos esboços absorvidos estão expandidos (por defeito recolhidos, como no SolidWorks)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  // feature cujo diálogo Pai/Filho está aberto
+  const [family, setFamily] = useState<string | null>(null);
   const rb = doc.rollback ?? doc.features.length;
   const absorbed = absorbedSketches(doc);
   const children = new Map<string, number[]>();
@@ -80,6 +83,7 @@ export function FeatureTree() {
             {sketchOf && <button role="menuitem" onClick={() => store.editSketch(sketchOf)}>Editar esboço</button>}
             {f.type === "sketch" && !f.suppressed && <button role="menuitem" onClick={() => store.toggleSketchShown(f.id)}>{sketchVisible(doc, f.id) ? "Esconder esboço" : "Mostrar esboço"}</button>}
             <button role="menuitem" onClick={() => setRenaming(f.id)}>Renomear</button>
+            <button role="menuitem" onClick={() => setFamily(f.id)}>Pai/Filho…</button>
             {inactivePluginFeature(f, settings.plugins) && !f.suppressed
               ? <button role="menuitem" onClick={() => store.set({ showSettings: true })}>Ativar o módulo nas Definições…</button>
               : <button role="menuitem" onClick={() => store.toggleSuppress(f.id)}>{f.suppressed ? "Reativar" : "Suprimir"}</button>}
@@ -120,6 +124,7 @@ export function FeatureTree() {
         {rb >= doc.features.length && doc.features.length > 0 && <RollbackBar end />}
       </ul>
       {!doc.features.length && <p class="muted empty">Comece por um <b>Esboço</b> num plano, ou importe um STEP ou STL.</p>}
+      {family && doc.features.some((f) => f.id === family) && <FamilyDialog id={family} onClose={() => setFamily(null)} />}
     </div>
   );
 }
@@ -132,5 +137,48 @@ function RollbackBar({ end }: { end?: boolean }) {
       <span>Barra de rollback</span>
       {!end && <button class="small" onClick={() => store.setRollback(undefined)}>Avançar até ao fim</button>}
     </li>
+  );
+}
+
+/** Diálogo Pai/Filho (como no SolidWorks): pais e filhos diretos; clicar seleciona a feature. */
+function FamilyDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const { doc } = useStoreKeys("doc");
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { onClose(); e.stopImmediatePropagation(); } };
+    addEventListener("keydown", onKey, true);
+    return () => removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+  const f = doc.features.find((x) => x.id === id)!;
+  const { parents, children } = parentsAndChildren(doc, id);
+  const list = (title: string, ids: string[], none: string) => (
+    <section>
+      <h3>{title} ({ids.length})</h3>
+      {ids.length ? (
+        <ul>
+          {ids.map((d) => {
+            const x = doc.features.find((y) => y.id === d)!;
+            return (
+              <li key={d}>
+                <button class="link" onClick={() => { store.set({ selectedFeature: d }); onClose(); }}>
+                  <span class="ic" aria-hidden="true">{ICONS[x.type]}</span>{x.name}<span class="kind"> · {featureLabel(x)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p class="muted">{none}</p>}
+    </section>
+  );
+  // em portal: dentro da árvore ficava por baixo da vista 3D (contexto de empilhamento do painel)
+  return createPortal(
+    <div class="modal-back" onClick={(e) => { e.stopPropagation(); onClose(); }}>
+      <div class="modal family" role="dialog" aria-modal="true" aria-label={`Pai/Filho de ${f.name}`} onClick={(e) => e.stopPropagation()}>
+        <h2>Pai/Filho — {f.name}</h2>
+        {list("Pais", parents, "Sem pais: só depende da origem.")}
+        {list("Filhos", children, "Nenhuma feature depende desta.")}
+        <div class="actions"><button onClick={onClose}>Fechar</button></div>
+      </div>
+    </div>,
+    document.body,
   );
 }

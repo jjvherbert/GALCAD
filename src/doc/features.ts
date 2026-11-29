@@ -227,6 +227,20 @@ export function absorbedSketches(doc: CadDocument): Map<string, string> {
   return out;
 }
 
+/**
+ * Pais e filhos diretos de `id` (diálogo Pai/Filho do SolidWorks): pais são as features de que depende
+ * (efetivamente, incluindo os aparares do corpo que consome), filhos as que dependem diretamente dela.
+ * Pela ordem do documento.
+ */
+export function parentsAndChildren(doc: CadDocument, id: string): { parents: string[]; children: string[] } {
+  const deps = effectiveDependencies(doc.features);
+  const mine = deps.get(id) ?? new Set<string>();
+  return {
+    parents: doc.features.filter((f) => mine.has(f.id)).map((f) => f.id),
+    children: doc.features.filter((f) => f.id !== id && deps.get(f.id)!.has(id)).map((f) => f.id),
+  };
+}
+
 /** Features que dependem (direta ou indiretamente) de `id`. */
 export function dependents(doc: CadDocument, id: string): string[] {
   const deps = effectiveDependencies(doc.features);

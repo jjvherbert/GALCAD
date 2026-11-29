@@ -71,6 +71,11 @@ async function main() {
     const refs = await p.$$eval(".reflist li", (e) => e.length); check("S → Filete com a seleção", refs === 12, String(refs));
     await p.keyboard.press("Enter"); await settle(); // o esboço absorvido fica recolhido sob a extrusão: confirma pela linha do filete, não pela contagem
     const rows = await p.$$eval(".feat .name", (e) => e.map((n) => n.textContent)); check("Enter confirma", rows.some((t) => t.startsWith("Filete")), rows.join(" | "));
+    // Pai/Filho (C6): a extrusão tem o esboço como pai e o filete como filho; clicar seleciona
+    await p.click("button[aria-label='Ações de Extrusão1']"); await p.click(".tree-menu button:has-text('Pai/Filho')");
+    const fam = await p.textContent(".modal.family"); check("Pai/Filho lista pai e filho", /Pais \(1\)[\s\S]*Esboço1[\s\S]*Filhos \(1\)[\s\S]*Filete/.test(fam), fam);
+    await p.click(".modal.family button.link:has-text('Esboço1')");
+    check("Pai/Filho → seleciona", (await p.locator(".modal.family").count()) === 0 && (await p.locator(".feat.selected .name").textContent()).includes("Esboço1"));
     // Enter repete o último comando
     await p.keyboard.press("Enter"); await p.waitForTimeout(200); check("Enter repete Filete", (await p.textContent(".property-panel h2").catch(() => "")).includes("filete"));
     await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
