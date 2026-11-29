@@ -91,6 +91,11 @@ async function main() {
     // Espaço → orientação
     await p.keyboard.press("Space"); check("Espaço → orientação", await p.locator(".popup[aria-label='Orientação da vista']").count() === 1);
     await p.keyboard.press("Escape");
+    // pastas (C6): criar e dissolver
+    await p.click("button[aria-label='Ações de Extrusão1']"); await p.click(".tree-menu button:has-text('Adicionar a nova pasta')");
+    check("pasta criada", (await p.locator(".feat.folder:has-text('Pasta1')").count()) === 1);
+    await p.click("button[aria-label='Ações de Pasta1']"); await p.click(".tree-menu button:has-text('Dissolver pasta')");
+    check("pasta dissolvida", (await p.locator(".feat.folder").count()) === 0);
     // estilo fio de arame
     await p.click(".heads-up button[title='Estilo de visualização']"); await p.click(".heads-up .menu button:has-text('fio de arame')");
     // regiões: dois círculos sobrepostos → extrudir só a lente

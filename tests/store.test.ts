@@ -284,3 +284,36 @@ test("barra do esboço: escolher uma região na extrusão fica gravado e um só 
   store.undo();
   assert.deepEqual(store.state.doc.features.map((x) => x.id), ids0);
 });
+
+test("pastas (C6): criar, juntar, tirar, renomear, dissolver — cada passo desfaz-se", () => {
+  fresh();
+  const folders = () => store.state.doc.folders; // função: o TS não estreita entre passos
+  let doc = store.state.doc;
+  for (let k = 0; k < 3; k++) {
+    const id = `f${90 + k}`;
+    doc = { ...doc, features: [...doc.features, { id, name: `Plano${90 + k}`, type: "plane", base: { kind: "std", name: "XY" }, offset: k } as unknown as (typeof doc.features)[number]] };
+  }
+  store.commit(doc, "planos");
+  const fid = store.addToNewFolder("f90")!;
+  assert.deepEqual(folders(), [{ id: fid, name: "Pasta1", features: ["f90"] }]);
+  store.joinFolder("f91");
+  assert.deepEqual(folders()![0].features, ["f90", "f91"]);
+  store.joinFolder("f92");
+  store.leaveFolder("f91"); // do meio: não sai
+  assert.deepEqual(folders()![0].features, ["f90", "f91", "f92"]);
+  store.leaveFolder("f92");
+  assert.deepEqual(folders()![0].features, ["f90", "f91"]);
+  store.renameFolder(fid, "  ");
+  assert.equal(folders()![0].name, "Pasta1");
+  store.renameFolder(fid, " Planos ");
+  assert.equal(folders()![0].name, "Planos");
+  store.undo();
+  assert.equal(folders()![0].name, "Pasta1");
+  // mover um membro para fora da pasta tira-o dela
+  store.move("f90", store.state.doc.features.length - 1);
+  assert.deepEqual(folders()![0].features, ["f91"]);
+  store.dissolveFolder(fid);
+  assert.ok(!folders());
+  store.undo();
+  assert.deepEqual(folders()![0].features, ["f91"]);
+});

@@ -1,5 +1,6 @@
 // Projeto e documentos: gravar/ativar/criar/apagar documentos, análises, desfazer e ficheiros. Funções que recebem o Store.
 import type { CadDocument } from "../doc/types.ts";
+import { normalizeFolders } from "../doc/features.ts";
 import {
   type AssemblyDoc, type CadProject, type DocKind, type DocRef, type DrawingDoc, type PartDoc, type PartProperties,
   newAssembly, newDrawing, newPart, newProject, parseProject, serializeProject, usages,
@@ -147,7 +148,8 @@ export function autosave(s: Store) {
 
 /** Grava a peça ativa. */
 export function commit(s: Store, doc: CadDocument, label: string, merge = false) {
-  commitDoc(s, "part", { ...doc, id: s.state.doc.id, properties: s.state.doc.properties } as PartDoc, label, merge);
+  // as pastas seguem as features (apagar, inserir, absorver um esboço): normaliza sempre
+  commitDoc(s, "part", { ...normalizeFolders(doc), id: s.state.doc.id, properties: s.state.doc.properties } as PartDoc, label, merge);
 }
 
 function restore(s: Store, d: unknown, message: string) {

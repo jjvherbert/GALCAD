@@ -4,7 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import { createPortal } from "preact/compat";
 import type { Feature } from "../doc/types.ts";
 import { sketchDefinition } from "./sketch-status.ts";
-import { FEATURE_ICONS as ICONS, absorbedSketches, dependents, featureLabel, moveCheck, parentsAndChildren, sketchVisible } from "../doc/features.ts";
+import { FEATURE_ICONS as ICONS, absorbedSketches, dependents, featureLabel, folderOf, moveCheck, parentsAndChildren, sketchVisible, topLevelIds } from "../doc/features.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
 import { type Anchor, FloatingMenu, anchorOf } from "./FloatingMenu.tsx";
@@ -22,15 +22,20 @@ export function FeatureTree() {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   // feature cujo diálogo Pai/Filho está aberto
   const [family, setFamily] = useState<string | null>(null);
+  // pastas expandidas (por defeito recolhidas, como no FeatureManager) e pasta em renomeação
+  const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
+  const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   const rb = doc.rollback ?? doc.features.length;
   const absorbed = absorbedSketches(doc);
   const children = new Map<string, number[]>();
   doc.features.forEach((f, i) => { const o = absorbed.get(f.id); if (o) children.set(o, [...(children.get(o) ?? []), i]); });
 
+  const top = topLevelIds(doc);
+  const indexOf = new Map(doc.features.map((f, i) => [f.id, i]));
   const stateOf = (f: Feature, i: number) =>
     f.suppressed || inactivePluginFeature(f, settings.plugins) ? "suppressed" : i >= rb ? "rolledBack" : result?.status[f.id]?.state ?? "pending";
 
-  const row = (f: Feature, i: number, nest?: { child?: boolean; kids?: number[]; expanded?: boolean }) => {
+  const row = (f: Feature, i: number, nest?: { child?: boolean; kids?: number[]; expanded?: boolean; inFolder?: boolean }) => {
     const s = result?.status[f.id];
     const state = stateOf(f, i);
     // recolhida, a dona mostra o pior estado dos esboços absorvidos (o erro não fica escondido)
@@ -41,7 +46,7 @@ export function FeatureTree() {
     const sketchOf = "sketch" in f && typeof f.sketch === "string" ? f.sketch : f.type === "sweep" ? f.profile : undefined;
     return (
       <li key={f.id}
-        class={`feat ${state} ${nest?.child ? "child" : ""} ${selectedFeature === f.id ? "selected" : ""} ${dragId === f.id ? "dragging" : ""} ${dropHere ? (dropHere.bad ? "drop-bad" : "drop-ok") : ""}`}
+        class={`feat ${state} ${nest?.child ? "child" : ""} ${nest?.inFolder ? "in-folder" : ""} ${selectedFeature === f.id ? "selected" : ""} ${dragId === f.id ? "dragging" : ""} ${dropHere ? (dropHere.bad ? "drop-bad" : "drop-ok") : ""}`}
         draggable
         onDragStart={() => setDragId(f.id)}
         onDragEnd={() => { setDragId(null); setDrop(null); }}
@@ -84,6 +89,7 @@ export function FeatureTree() {
             {f.type === "sketch" && !f.suppressed && <button role="menuitem" onClick={() => store.toggleSketchShown(f.id)}>{sketchVisible(doc, f.id) ? "Esconder esboço" : "Mostrar esboço"}</button>}
             <button role="menuitem" onClick={() => setRenaming(f.id)}>Renomear</button>
             <button role="menuitem" onClick={() => setFamily(f.id)}>Pai/Filho…</button>
+            {!nest?.child && folderMenu(f.id)}
             {inactivePluginFeature(f, settings.plugins) && !f.suppressed
               ? <button role="menuitem" onClick={() => store.set({ showSettings: true })}>Ativar o módulo nas Definições…</button>
               : <button role="menuitem" onClick={() => store.toggleSuppress(f.id)}>{f.suppressed ? "Reativar" : "Suprimir"}</button>}
@@ -101,6 +107,62 @@ export function FeatureTree() {
     );
   };
 
+  // entradas de pasta no menu de uma feature de topo
+  const folderMenu = (id: string) => {
+    const p = folderOf(doc, id), k = top.indexOf(id);
+    if (!p) {
+      const above = k > 0 ? folderOf(doc, top[k - 1]) : undefined;
+      return (
+        <>
+          <button role="menuitem" onClick={() => { const fid = store.addToNewFolder(id); if (fid) setOpenFolders(new Set([...openFolders, fid])); }}>Adicionar a nova pasta</button>
+          {above && <button role="menuitem" onClick={() => store.joinFolder(id)}>Juntar à pasta {above.name}</button>}
+        </>
+      );
+    }
+    const members = top.filter((x) => p.features.includes(x));
+    const edge = members[0] === id || members[members.length - 1] === id;
+    return <button role="menuitem" disabled={!edge} title={edge ? undefined : "Só a primeira ou a última feature saem da pasta"} onClick={() => store.leaveFolder(id)}>Tirar da pasta</button>;
+  };
+
+  const folderRow = (p: NonNullable<typeof doc.folders>[number], expanded: boolean, states: string[]) => {
+    const worst = expanded ? null : states.includes("error") ? "error" : states.includes("warning") ? "warning" : null;
+    const mid = `pasta:${p.id}`;
+    return (
+      <li key={mid} class="feat folder">
+        <button class="icon twisty" aria-expanded={expanded} aria-label={`${expanded ? "Recolher" : "Expandir"} ${p.name}`}
+          onClick={(e) => { e.stopPropagation(); const n = new Set(openFolders); if (expanded) n.delete(p.id); else n.add(p.id); setOpenFolders(n); }}>{expanded ? "▾" : "▸"}</button>
+        <span class="ic" aria-hidden="true">📁</span>
+        {renamingFolder === p.id ? (
+          <input class="rename" ref={focusSelect} value={p.name}
+            onKeyDown={(e) => { if (e.key === "Enter") { store.renameFolder(p.id, (e.target as HTMLInputElement).value); setRenamingFolder(null); } if (e.key === "Escape") setRenamingFolder(null); }}
+            onBlur={(e) => { store.renameFolder(p.id, (e.target as HTMLInputElement).value); setRenamingFolder(null); }} />
+        ) : (
+          <span class="name" onDblClick={() => setRenamingFolder(p.id)}>{p.name}<span class="kind"> · Pasta ({p.features.length})</span></span>
+        )}
+        {worst === "error" && <span class="badge err" aria-label="Erro na pasta">✕</span>}
+        {worst === "warning" && <span class="badge warn" aria-label="Aviso na pasta">⚠</span>}
+        <button class="icon menu-btn" data-menu-anchor aria-label={`Ações de ${p.name}`} aria-haspopup="menu" aria-expanded={menu?.id === mid}
+          onClick={(e) => { e.stopPropagation(); setMenu(menu?.id === mid ? null : { id: mid, anchor: anchorOf(e.currentTarget) }); }}>⋯</button>
+        {menu?.id === mid && (
+          <FloatingMenu anchor={menu.anchor} class="tree-menu" label={`Ações de ${p.name}`} onClose={() => setMenu(null)}>
+            <button role="menuitem" onClick={() => setRenamingFolder(p.id)}>Renomear</button>
+            <button role="menuitem" onClick={() => store.dissolveFolder(p.id)}>Dissolver pasta</button>
+          </FloatingMenu>
+        )}
+      </li>
+    );
+  };
+
+  // estado de cada pasta: expandida (à mão, ou porque contém a seleção ou a barra de rollback) e estados dos membros
+  const folderInfo = new Map<string, { expanded: boolean; states: string[] }>();
+  for (const p of doc.folders ?? []) {
+    const idx = p.features.flatMap((id) => [indexOf.get(id)!, ...(children.get(id) ?? [])]);
+    const first = Math.min(...p.features.map((id) => indexOf.get(id)!));
+    const hasSel = idx.some((j) => doc.features[j].id === selectedFeature);
+    const barIn = rb > first && idx.some((j) => j >= rb && !absorbed.has(doc.features[j].id));
+    folderInfo.set(p.id, { expanded: openFolders.has(p.id) || hasSel || barIn, states: idx.map((j) => stateOf(doc.features[j], j)) });
+  }
+
   let barDone = false;
   return (
     <div class="tree" onClick={() => setMenu(null)}>
@@ -113,11 +175,15 @@ export function FeatureTree() {
           const expanded = open.has(f.id) || kids.some((j) => doc.features[j].id === selectedFeature);
           const bar = i >= rb && !barDone;
           if (bar) barDone = true;
+          const p = folderOf(doc, f.id), info = p && folderInfo.get(p.id);
+          const head = p && p.features.every((x) => (indexOf.get(x) ?? Infinity) >= i);
+          const inFolder = !!p;
           return (
             <Fragment key={f.id}>
               {bar && <RollbackBar />}
-              {row(f, i, { kids, expanded })}
-              {expanded && kids.map((j) => <Fragment key={doc.features[j].id}>{row(doc.features[j], j, { child: true })}</Fragment>)}
+              {head && info && folderRow(p, info.expanded, info.states)}
+              {(!info || info.expanded) && row(f, i, { kids, expanded, inFolder })}
+              {(!info || info.expanded) && expanded && kids.map((j) => <Fragment key={doc.features[j].id}>{row(doc.features[j], j, { child: true, inFolder })}</Fragment>)}
             </Fragment>
           );
         })}

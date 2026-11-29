@@ -334,6 +334,11 @@ export class Store {
   toggleSketchShown(id: string) { treeOps.toggleSketchShown(this, id); }
   rename(id: string, name: string) { treeOps.rename(this, id, name); }
   move(id: string, toIndex: number) { treeOps.move(this, id, toIndex); }
+  addToNewFolder(id: string) { return treeOps.addToNewFolder(this, id); }
+  joinFolder(id: string) { treeOps.joinFolder(this, id); }
+  leaveFolder(id: string) { treeOps.leaveFolder(this, id); }
+  renameFolder(folderId: string, name: string) { treeOps.renameFolder(this, folderId, name); }
+  dissolveFolder(folderId: string) { treeOps.dissolveFolder(this, folderId); }
   setRollback(index: number | undefined) { treeOps.setRollback(this, index); }
   setVariables(variables: Variable[]) { treeOps.setVariables(this, variables); }
   addImport(fileName: string, data: string, format: "step" | "stl" = "step") { treeOps.addImport(this, fileName, data, format); }

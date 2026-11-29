@@ -157,6 +157,8 @@ export interface CadDocument {
   galkeel?: { vessel: import("../galkeel/scantling.ts").VesselRecord; laminate: import("../galkeel/scantling.ts").Laminate; panels: import("../galkeel/scantling.ts").PanelInput[]; caseRef?: string; femStudy?: string };
   /** Scripts de automação guardados com a peça (API cad.*). */
   scripts?: { name: string; code: string }[];
+  /** Pastas da árvore (como no FeatureManager): ids de features de topo, contíguas. */
+  folders?: { id: string; name: string; features: string[] }[];
   /** Índice da barra de rollback: só as features antes deste índice são reconstruídas. Omitido = todas. */
   rollback?: number;
 }
