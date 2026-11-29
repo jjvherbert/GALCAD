@@ -94,6 +94,10 @@ async function main() {
     // pastas (C6): criar e dissolver
     await p.click("button[aria-label='Ações de Extrusão1']"); await p.click(".tree-menu button:has-text('Adicionar a nova pasta')");
     check("pasta criada", (await p.locator(".feat.folder:has-text('Pasta1')").count()) === 1);
+    await p.hover(".feat.folder:has-text('Pasta1') .name"); await p.waitForTimeout(100);
+    const hl = Number(await p.$eval(".viewport", (e) => e.dataset.highlightFaces)); check("cursor na pasta realça os membros", hl > 0, String(hl));
+    await p.mouse.move(cx, vb.y + vb.height - 5); await p.waitForTimeout(100);
+    check("sair da pasta tira o realce", (await p.$eval(".viewport", (e) => e.dataset.highlightFaces)) === "0");
     await p.click("button[aria-label='Ações de Pasta1']"); await p.click(".tree-menu button:has-text('Dissolver pasta')");
     check("pasta dissolvida", (await p.locator(".feat.folder").count()) === 0);
     // estilo fio de arame
