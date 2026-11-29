@@ -1,7 +1,7 @@
 // Esboços (criar/editar/sair), operações da árvore (apagar, suprimir, renomear, reordenar, rollback, variáveis, importar) e seleção. Funções que recebem o Store.
 import type { Feature, PlaneRef, SketchFeature, Variable } from "../doc/types.ts";
 import { addFeature, defaultFeatureName, nextFeatureId, updateFeature } from "../doc/io.ts";
-import { dependents, moveFeature } from "../doc/features.ts";
+import { dependents, moveFeature, sketchVisible } from "../doc/features.ts";
 import { defaultFeature } from "./defaults.ts";
 import { type Pick, pickHandlers } from "./store-state.ts";
 import type { Store } from "./store.ts";
@@ -67,6 +67,14 @@ export function toggleSuppress(s: Store, id: string) {
   const f = s.state.doc.features.find((x) => x.id === id);
   if (!f) return;
   s.commit(updateFeature(s.state.doc, id, { suppressed: !f.suppressed }), `${f.suppressed ? "Reativar" : "Suprimir"} ${f.name}`);
+}
+
+/** Mostrar/esconder um esboço no 3D (fica forçado em `shown`; um passo de desfazer). */
+export function toggleSketchShown(s: Store, id: string) {
+  const f = s.state.doc.features.find((x) => x.id === id);
+  if (f?.type !== "sketch") return;
+  const show = !sketchVisible(s.state.doc, id);
+  s.commit(updateFeature(s.state.doc, id, { shown: show }), `${show ? "Mostrar" : "Esconder"} ${f.name}`);
 }
 
 export function rename(s: Store, id: string, name: string) {

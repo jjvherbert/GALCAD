@@ -143,6 +143,7 @@ export const FEATURE_SCHEMAS = exact({
     plane: planeRef,
     entities: z.record(z.string(), sketchEntity),
     constraints: z.array(sketchConstraint),
+    shown: z.boolean().optional(),
   }),
   extrude: z.object({
     type: z.literal("extrude"),

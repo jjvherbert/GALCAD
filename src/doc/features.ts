@@ -193,6 +193,19 @@ export function effectiveDependencies(features: Feature[]): Map<string, Set<stri
   return out;
 }
 
+/**
+ * O esboço `id` aparece no 3D? Como no SolidWorks: suprimido nunca; com `shown` definido, esse valor;
+ * por omissão, escondido quando consumido por uma só feature (não esboço, não suprimida) e visível
+ * quando livre ou partilhado por várias.
+ */
+export function sketchVisible(doc: CadDocument, id: string): boolean {
+  const f = doc.features.find((x) => x.id === id);
+  if (!f || f.type !== "sketch" || f.suppressed) return false;
+  if (f.shown !== undefined) return f.shown;
+  const users = doc.features.filter((x) => x.id !== id && x.type !== "sketch" && !x.suppressed && dependencies(x).has(id)).length;
+  return users !== 1;
+}
+
 /** Features que dependem (direta ou indiretamente) de `id`. */
 export function dependents(doc: CadDocument, id: string): string[] {
   const deps = effectiveDependencies(doc.features);
