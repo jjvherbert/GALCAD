@@ -251,6 +251,25 @@ test("barra do esboço: editar um esboço existente e extrudir atualiza-o em vez
   assert.equal(store.state.doc.features.find((f) => f.id === id)?.name, "EsboçoC5");
 });
 
+test("Mostrar/Esconder esboço: força a visibilidade e um só desfazer volta atrás", async () => {
+  const { sketchVisible } = await import("../src/doc/features.ts");
+  sketchWithLine();
+  store.featureFromSketch("extrude");
+  store.confirmEdit();
+  const sid = store.state.doc.features.at(-2)!.id;
+  assert.equal(sketchVisible(store.state.doc, sid), false);
+  store.toggleSketchShown(sid);
+  assert.equal(sketchVisible(store.state.doc, sid), true);
+  assert.equal(store.state.doc.features.find((f) => f.id === sid)?.type === "sketch" && (store.state.doc.features.find((f) => f.id === sid) as { shown?: boolean }).shown, true);
+  store.toggleSketchShown(sid);
+  assert.equal(sketchVisible(store.state.doc, sid), false);
+  store.undo();
+  assert.equal(sketchVisible(store.state.doc, sid), true);
+  store.undo();
+  assert.equal(sketchVisible(store.state.doc, sid), false);
+  assert.equal((store.state.doc.features.find((f) => f.id === sid) as { shown?: boolean }).shown, undefined);
+});
+
 test("barra do esboço: escolher uma região na extrusão fica gravado e um só desfazer repõe tudo", () => {
   const sk = sketchWithLine();
   const ids0 = store.state.doc.features.map((f) => f.id);

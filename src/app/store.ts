@@ -331,6 +331,7 @@ export class Store {
   exitSketch(save: boolean) { treeOps.exitSketch(this, save); }
   deleteFeature(id: string) { treeOps.deleteFeature(this, id); }
   toggleSuppress(id: string) { treeOps.toggleSuppress(this, id); }
+  toggleSketchShown(id: string) { treeOps.toggleSketchShown(this, id); }
   rename(id: string, name: string) { treeOps.rename(this, id, name); }
   move(id: string, toIndex: number) { treeOps.move(this, id, toIndex); }
   setRollback(index: number | undefined) { treeOps.setRollback(this, index); }

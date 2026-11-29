@@ -6,6 +6,7 @@ import type { Frame } from "../kernel/frame.ts";
 import type { CadDocument, PlaneRef, StdPlane } from "../doc/types.ts";
 import { sampleEntity, allEntities } from "../sketch/geometry.ts";
 import { STD } from "./viewport-views.ts";
+import { sketchVisible } from "../doc/features.ts";
 
 /** Plano escolhível no 3D (malha, referência e nome a mostrar). */
 export interface PlaneMesh { mesh: THREE.Mesh; ref: PlaneRef; label: string }
@@ -58,16 +59,12 @@ export function buildReferences(group: THREE.Group, result: RebuildResponse | nu
   return planeMeshes;
 }
 
-/** Esboços visíveis (não suprimidos nem consumidos por features) como linhas no grupo (já vazio). */
+/** Esboços visíveis (`sketchVisible`: não suprimidos, livres, partilhados ou mostrados) como linhas no grupo (já vazio). */
 export function buildSketches(group: THREE.Group, result: RebuildResponse | null, doc: CadDocument, color: number, hide?: string) {
   if (!result) return;
   for (const [id, sv] of Object.entries(result.sketches)) {
     if (id === hide) continue;
-    const f = doc.features.find((x) => x.id === id);
-    if (!f || f.suppressed) continue;
-    // esconder esboços já consumidos por features (como no SolidWorks)
-    const used = doc.features.some((x) => JSON.stringify(x).includes(`"${id}"`) && x.id !== id);
-    if (used) continue;
+    if (!sketchVisible(doc, id)) continue;
     const ents = allEntities({ entities: sv.entities });
     const pts: THREE.Vector3[] = [];
     for (const [eid, e] of Object.entries(sv.entities)) {
