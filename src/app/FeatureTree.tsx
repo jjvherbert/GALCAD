@@ -2,7 +2,7 @@
 import { Fragment } from "preact";
 import { useState } from "preact/hooks";
 import type { Feature } from "../doc/types.ts";
-import { FEATURE_ICONS as ICONS, dependents, featureLabel } from "../doc/features.ts";
+import { FEATURE_ICONS as ICONS, dependents, featureLabel, sketchVisible } from "../doc/features.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
 import { type Anchor, FloatingMenu, anchorOf } from "./FloatingMenu.tsx";
@@ -50,6 +50,7 @@ export function FeatureTree() {
           <FloatingMenu anchor={menu.anchor} class="tree-menu" label={`Ações de ${f.name}`} onClose={() => setMenu(null)}>
             <button role="menuitem" onClick={() => store.editFeature(f.id)}>Editar</button>
             {sketchOf && <button role="menuitem" onClick={() => store.editSketch(sketchOf)}>Editar esboço</button>}
+            {f.type === "sketch" && !f.suppressed && <button role="menuitem" onClick={() => store.toggleSketchShown(f.id)}>{sketchVisible(doc, f.id) ? "Esconder esboço" : "Mostrar esboço"}</button>}
             <button role="menuitem" onClick={() => setRenaming(f.id)}>Renomear</button>
             {inactivePluginFeature(f, settings.plugins) && !f.suppressed
               ? <button role="menuitem" onClick={() => store.set({ showSettings: true })}>Ativar o módulo nas Definições…</button>

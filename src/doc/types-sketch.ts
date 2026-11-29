@@ -79,4 +79,6 @@ export interface SketchFeature {
   plane: PlaneRef;
   entities: Record<string, SketchEntity>;
   constraints: SketchConstraint[];
+  /** visibilidade forçada no 3D (omissão: escondido se consumido por uma só feature, visível se partilhado) */
+  shown?: boolean;
 }
