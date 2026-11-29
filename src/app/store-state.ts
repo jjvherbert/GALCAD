@@ -107,6 +107,8 @@ export interface State {
   /** Último comando executado (Enter repete). */
   lastCommand: string | null;
   analysis: Analysis | null;
+  /** Ferramenta Medir (C3b) aberta: mede as faces/arestas selecionadas. */
+  measuring: boolean;
   /** Mate em edição (montagem ativa). */
   mateEdit: { draft: Mate; isNew: boolean } | null;
   /** Componente cujas propriedades (posição, fixo) se editam. */
@@ -183,7 +185,7 @@ export const SESSION_KEYS = [
 export const UI_KEYS = [
   "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials",
   "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "settings", "userMaterials", "pmiView", "simView", "simHidden", "simShowAll", "liveMesh",
-  "liveMeshError", "partitionCheck", "agent", "simBusy", "simProgress",
+  "liveMeshError", "partitionCheck", "agent", "simBusy", "simProgress", "measuring",
 ] as const satisfies readonly (keyof State)[];
 export type DocKey = (typeof DOC_KEYS)[number];
 export type SessionKey = (typeof SESSION_KEYS)[number];
