@@ -40,6 +40,9 @@ function relativeMatrix(B: ArrayLike<number>, A: ArrayLike<number>): number[] {
 export function startFeature(s: Store, type: FeatureType, opts: Parameters<typeof defaultFeature>[2] = {}) {
   if (s.state.sketch) return;
   if (type === "sketch") { s.startSketch(opts.plane); return; }
+  // Hole Wizard: com uma face plana escolhida, abre um esboço nela para pôr os centros (o Furo sai do esboço)
+  const sel = s.state.selection;
+  if (type === "hole" && sel.length === 1 && sel[0].kind === "face" && sel[0].type === "plane") { s.startSketch(undefined, "hole"); return; }
   const doc = s.state.doc;
   const data = prefill(s, defaultFeature(doc, type, { flags: s.state.settings.plugins, ...opts }));
   let name = defaultFeatureName(doc, type);

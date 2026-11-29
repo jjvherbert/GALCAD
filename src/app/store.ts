@@ -325,7 +325,7 @@ export class Store {
 
   // --- esboços, árvore e seleção (store-tree.ts) ---------------------------------
 
-  startSketch(plane?: PlaneRef) { treeOps.startSketch(this, plane); }
+  startSketch(plane?: PlaneRef, intent?: "hole") { treeOps.startSketch(this, plane, intent); }
   editSketch(id: string) { treeOps.editSketch(this, id); }
   updateSketch(draft: Feature & SketchFeature) { treeOps.updateSketch(this, draft); }
   exitSketch(save: boolean) { treeOps.exitSketch(this, save); }

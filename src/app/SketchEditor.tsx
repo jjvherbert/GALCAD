@@ -34,7 +34,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<[number, number]>([0, 0]); // 0 até medir: ajustar à vista com 800×600 fixos deixava a origem fora do ecrã estreito
   const [view, setView] = useState<{ k: number; tx: number; ty: number } | null>(null);
-  const [tool, setTool] = useState<Tool>("select");
+  const [tool, setTool] = useState<Tool>(edit.intent === "hole" ? "point" : "select");
   const [dimMode, setDimMode] = useState<DimMode>("auto");
   const [mirrorKeep, setMirrorKeep] = useState(true);
   const [chamferMode, setChamferMode] = useState<ChamferMode>("equal");
@@ -55,7 +55,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   const lastValue = useRef<LastValues>({ ...LAST_DEFAULTS });
   const [info, setInfo] = useState<SolveResult | null>(null);
   const [free, setFree] = useState<Set<string>>(new Set());
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(edit.intent === "hole" ? "Coloque os centros dos furos (pontos) e carregue em Furo" : null);
   const hist = useRef(new History<SketchData>({ state: { entities: draft.entities, constraints: draft.constraints }, label: "início" }));
   const drag = useRef<{ mode: "points" | "radius" | "pan" | "label" | "gesture"; ids: string[]; start: P2; base: SketchData; screen: [number, number]; moved: boolean; t0: [number, number] } | null>(null);
   const lastMiddle = useRef(0);
@@ -473,7 +473,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
           <button onClick={() => store.featureFromSketch("extrude")} title="Sair do esboço e extrudir os seus contornos">Extrusão</button>
           <button onClick={() => store.featureFromSketch("cut")} title="Sair do esboço e cortar o sólido com os seus contornos">Corte</button>
           <button onClick={() => store.featureFromSketch("revolve")} title="Sair do esboço e revolver os seus contornos">Revolução</button>
-          <button onClick={() => store.featureFromSketch("hole")} title="Sair do esboço e abrir furos nos seus pontos">Furo</button>
+          <button class={edit.intent === "hole" ? "primary" : undefined} onClick={() => store.featureFromSketch("hole")} title="Sair do esboço e abrir furos nos seus pontos">Furo</button>
         </div>
         {entitySel.length > 0 && (
           <div class="sk-relations" aria-label="Relações">

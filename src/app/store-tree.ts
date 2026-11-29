@@ -9,13 +9,13 @@ import { pl } from "../doc/plural.ts";
 
 // --- esboços ---
 
-export function startSketch(s: Store, plane?: PlaneRef) {
+export function startSketch(s: Store, plane?: PlaneRef, intent?: "hole") {
   const sel = s.state.selection;
   const picked = plane ?? (sel[0]?.kind === "plane" ? sel[0].ref : sel[0]?.kind === "face" && sel[0].type === "plane" ? { kind: "face" as const, ref: { kind: "face" as const, name: sel[0].name, hint: sel[0].hint } } : undefined);
   if (!picked) { s.set({ choosingPlane: true, edit: null }); return; }
   const doc = s.state.doc;
   const draft = { ...defaultFeature(doc, "sketch", { plane: picked }), id: nextFeatureId(doc), name: defaultFeatureName(doc, "sketch") } as Feature & SketchFeature;
-  s.set({ sketch: { id: draft.id, isNew: true, draft, index: s.insertIndex() }, choosingPlane: false, selection: [], pickTarget: null });
+  s.set({ sketch: { id: draft.id, isNew: true, draft, index: s.insertIndex(), ...(intent ? { intent } : {}) }, choosingPlane: false, selection: [], pickTarget: null });
   s.rebuild(0);
 }
 

@@ -57,6 +57,8 @@ export interface SketchEdit {
   isNew: boolean;
   draft: Feature & SketchFeature;
   index: number;
+  /** Esboço aberto para uma feature (Furo numa face): o editor começa na ferramenta certa e realça o botão. */
+  intent?: "hole";
 }
 
 export interface State {
