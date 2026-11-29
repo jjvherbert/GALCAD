@@ -5,7 +5,8 @@
 import type { FunctionComponent } from "preact";
 import type { Feature, FeatureOf, FeatureType, HoleKind } from "../doc/types.ts";
 import { SHEET_SOURCES, TOOL_FEATURES } from "../doc/features.ts";
-import { METRIC_SIZES, METRIC } from "../doc/holes.ts";
+import { HOLE_SIZES, holeSize } from "../doc/holes.ts";
+import { threadLabel } from "../doc/standards/iso-metric.ts";
 import { knownPlugin } from "../plugins/index.ts";
 import { AxisSelect, Check, EndEditor, ExprInput, FeatureChecklist, Field, OPS, PathSelect, PlaneSelect, RefList, RegionList, Select, SketchSelect, SweepOptionsEditor } from "./forms.tsx";
 import { SURFACE_UI } from "./feature-ui-surfaces.tsx";
@@ -64,14 +65,16 @@ const SOLID_UI: { readonly [K in SolidUiType]: FeatureUi<K> } = {
     </>
   ),
   hole: ({ f, up, before }) => {
-    const size = f.size ? METRIC[f.size] : undefined;
+    const size = f.size ? holeSize(f.size) : undefined;
+    const fitLabel = (fit: "close" | "normal" | "loose", name: string) => { const v = size?.clearance(fit); return v === undefined ? `${name} (sem valor ISO 273)` : `${name} (⌀${fmt(v)})`; };
+    const noHeadTable = f.kind !== "simple" && size && !(f.head === "counterbore" ? size.counterbore : size.countersink);
     return (
       <>
         <SketchSelect label="Esboço com os pontos de centro" value={f.sketch} before={before} onChange={(sketch) => up({ sketch })} />
         <Select<HoleKind> label="Tipo" value={f.kind} options={[["clearance", "Passagem (folga para parafuso)"], ["tapped", "Roscado (broca + rosca cosmética)"], ["simple", "Simples (diâmetro livre)"]]} onChange={(kind) => up({ kind })} />
-        {f.kind !== "simple" && <Select label="Rosca ISO métrica" value={f.size ?? "M6"} options={METRIC_SIZES.map((s) => [s, `${s} × ${METRIC[s].pitch}`])} onChange={(s) => up({ size: s })} />}
-        {f.kind === "clearance" && <Select label="Ajuste (ISO 273)" value={f.fit ?? "normal"} options={[["close", `Fino (⌀${fmt(size?.clearance.close ?? 0)})`], ["normal", `Médio (⌀${fmt(size?.clearance.normal ?? 0)})`], ["loose", `Largo (⌀${fmt(size?.clearance.loose ?? 0)})`]]} onChange={(fit) => up({ fit })} />}
-        {f.kind === "tapped" && size && <p class="field-hint">Broca ⌀{fmt(size.tapDrill)} mm (D − P)</p>}
+        {f.kind !== "simple" && <Select label="Rosca ISO métrica" value={f.size ?? "M6"} options={[...HOLE_SIZES.coarse.map((t): [string, string] => [t.name, threadLabel(t)]), ...HOLE_SIZES.fine.map((t): [string, string] => [t.name, `${threadLabel(t)} (fino)`])]} onChange={(s) => up({ size: s })} />}
+        {f.kind === "clearance" && <Select label="Ajuste (ISO 273)" value={f.fit ?? "normal"} options={[["close", fitLabel("close", "Fino")], ["normal", fitLabel("normal", "Médio")], ["loose", fitLabel("loose", "Largo")]]} onChange={(fit) => up({ fit })} />}
+        {f.kind === "tapped" && size && <p class="field-hint">Broca ⌀{fmt(size.thread.tapDrill)} mm (ISO 2306)</p>}
         {f.kind === "simple" && <ExprInput label="Diâmetro" value={f.diameter} onChange={(diameter) => up({ diameter })} />}
         <Select label="Fim" value={f.end.type} options={[["throughAll", "Passante (através de tudo)"], ["blind", "Cego (profundidade)"]]} onChange={(t) => up({ end: t === "blind" ? { type: "blind", depth: 10 } : { type: "throughAll" } })} />
         {f.end.type === "blind" && (
@@ -84,6 +87,7 @@ const SOLID_UI: { readonly [K in SolidUiType]: FeatureUi<K> } = {
         <Select label="Cabeça" value={f.head ?? "none"} options={f.kind === "tapped" ? [["none", "Nenhuma"], ["counterbore", "Rebaixo"], ["countersink", "Escareado (chanfro de entrada)"]] : [["none", "Nenhuma"], ["counterbore", "Rebaixo (parafuso cilíndrico)"], ["countersink", "Escareado (parafuso de cabeça escareada)"]]} onChange={(head) => up({ head })} />
         {f.head && f.head !== "none" && (
           <>
+            {noHeadTable && !(f.kind === "tapped" && f.head === "countersink") && <p class="field-hint">Sem valores típicos de cabeça para {threadLabel(size.thread)}: indica o diâmetro{f.head === "counterbore" ? " e a profundidade" : ""}.</p>}
             <ExprInput label="Diâmetro da cabeça (vazio = tabela)" allowEmpty value={f.headDiameter} onChange={(headDiameter) => up({ headDiameter })} />
             {f.head === "counterbore" ? <ExprInput label="Profundidade do rebaixo (vazio = tabela)" allowEmpty value={f.headDepth} onChange={(headDepth) => up({ headDepth })} />
               : <ExprInput label="Ângulo do escareado (vazio = 90°)" unit="°" allowEmpty value={f.headAngle} onChange={(headAngle) => up({ headAngle })} />}

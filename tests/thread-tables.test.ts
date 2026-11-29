@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ISO_METRIC, isoThread, threadLabel } from "../src/doc/standards/iso-metric.ts";
-import { METRIC } from "../src/doc/holes.ts";
+import { HOLE_SIZES, METRIC, holeSize } from "../src/doc/holes.ts";
 import { UNIFIED, mm, unifiedThread } from "../src/doc/standards/unified.ts";
 import { ISO_228, pipeThread } from "../src/doc/standards/iso-228.ts";
 import { CLEARANCE_TOLERANCE, ISO_273, clearanceHole } from "../src/doc/standards/iso-273.ts";
@@ -92,4 +92,19 @@ test("ISO 273: cobre todas as roscas métricas e coincide com a tabela antiga do
     assert.deepEqual([clearanceHole(d, "fine"), clearanceHole(d, "medium"), clearanceHole(d, "coarse")],
       [m.clearance.close, m.clearance.normal, m.clearance.loose], name);
   }
+});
+
+test("furo: tamanhos ISO para o comando (grosso e fino)", () => {
+  const f = holeSize("M20x1.5")!;
+  assert.equal(f.thread.tapDrill, 18.5);
+  assert.equal(f.clearance("normal"), clearanceHole(20, "medium"));
+  assert.deepEqual(f.counterbore, METRIC.M20.counterbore);
+  assert.deepEqual(holeSize("M20×1,5")!.thread, f.thread);
+  const big = holeSize("M30")!;
+  assert.equal(big.thread.tapDrill, 26.5);
+  assert.equal(big.counterbore, undefined);
+  assert.equal(holeSize("M7"), undefined);
+  assert.equal(HOLE_SIZES.coarse.length + HOLE_SIZES.fine.length, ISO_METRIC.length);
+  // os tamanhos antigos continuam a dar a mesma broca
+  for (const [name, m] of Object.entries(METRIC)) assert.equal(holeSize(name)!.thread.tapDrill, m.tapDrill, name);
 });
