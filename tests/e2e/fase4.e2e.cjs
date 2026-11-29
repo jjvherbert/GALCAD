@@ -32,7 +32,7 @@ async function main() {
     await p.click("[role=tab]:has-text('Superfícies')");
     const tab = await p.textContent(".commands");
     check("separador com GSD e classe A", ["Multi-secção", "Concordância", "Varrimento circular", "Extrapolar", "Curar", "Forma livre", "Continuidade", "Realce", "Pentes"].every((t) => tab.includes(t)), tab.slice(0, 300));
-    check("peça GSD sem erros", !/⚠|erro/i.test(await p.textContent(".tree")), (await p.textContent(".tree")).slice(0, 200));
+    check("peça GSD sem erros", !/⚠|erro/i.test(await p.textContent(".tree > ul")), (await p.textContent(".tree > ul")).slice(0, 200));
 
     // continuidade: as duas costuras da concordância G2 são pelo menos G2
     await p.click(".commands button[title^='Continuidade']");

@@ -107,6 +107,18 @@ async function main() {
     const hs = Number(await p.$eval(".viewport", (e) => e.dataset.highlightFaces)); check("cursor no sólido realça o corpo", hs > 0, String(hs));
     await p.mouse.move(cx, vb.y + vb.height - 5); await p.waitForTimeout(100);
     check("sair do sólido tira o realce", (await p.$eval(".viewport", (e) => e.dataset.highlightFaces)) === "0");
+    // pesquisa e filtros da árvore (C6)
+    const total = await p.locator("ul[aria-label='Árvore de features'] > .feat:not(.origin):not(.solids):not(.solid)").count();
+    await p.fill("input[aria-label='Pesquisar na árvore']", "extrusao");
+    const hit = await p.locator("ul[aria-label='Árvore de features filtrada'] .feat .name").allTextContents();
+    check("pesquisa sem acentos filtra", hit.length === 1 && hit[0].includes("Extrusão1"), hit.join());
+    await p.press("input[aria-label='Pesquisar na árvore']", "Escape");
+    check("Escape repõe a árvore", (await p.locator("ul[aria-label='Árvore de features'] > .feat:not(.origin):not(.solids):not(.solid)").count()) === total);
+    await p.click(".tree-search button:has-text('Esboços')");
+    const sk = await p.locator("ul[aria-label='Árvore de features filtrada'] .feat .name").allTextContents();
+    check("filtro Esboços só mostra esboços", sk.length > 0 && sk.every((n) => /Esboço/.test(n)), sk.join());
+    await p.click(".tree-search button:has-text('Limpar')");
+    check("Limpar tira os filtros", (await p.locator(".tree-search .chip.on").count()) === 0 && (await p.locator("ul[aria-label='Árvore de features filtrada']").count()) === 0);
     // estilo fio de arame
     await p.click(".heads-up button[title='Estilo de visualização']"); await p.click(".heads-up .menu button:has-text('fio de arame')");
     // regiões: dois círculos sobrepostos → extrudir só a lente
