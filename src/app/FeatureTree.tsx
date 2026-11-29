@@ -1,6 +1,6 @@
 // Árvore de features (equivalente ao FeatureManager): estado, edição, supressão, ordem e rollback.
-import { Fragment } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import type { VNode } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { createPortal } from "preact/compat";
 import type { Feature } from "../doc/types.ts";
 import { sketchDefinition } from "./sketch-status.ts";
@@ -11,6 +11,7 @@ import { type Anchor, FloatingMenu, anchorOf } from "./FloatingMenu.tsx";
 import { inactivePluginFeature } from "./plugin-gate.ts";
 import { solidList } from "./solid-list.ts";
 import { NO_FILTER, type TreeFilter, filterActive, matchesFilter } from "./tree-filter.ts";
+import { VIRTUAL_FROM, scrollToRow, treeWindow } from "./tree-window.ts";
 
 
 export function FeatureTree() {
@@ -34,7 +35,46 @@ export function FeatureTree() {
   const filtering = filterActive(flt);
   // «Ir para o primeiro erro»: depois de selecionar, rola a linha para a vista
   const [jump, setJump] = useState(0);
-  useEffect(() => { if (jump) document.querySelector(".tree .feat.selected")?.scrollIntoView({ block: "nearest" }); }, [jump]);
+  // virtualização (acima de VIRTUAL_FROM entradas): zona visível da lista, em px a partir do seu topo
+  const treeEl = useRef<HTMLDivElement>(null), listEl = useRef<HTMLUListElement>(null);
+  const rowH = useRef(26), count = useRef(0), selAt = useRef(-1), atEnd = useRef(false);
+  const [view, setView] = useState({ row: 0, h: 900 });
+  const listTop = () => {
+    const t = treeEl.current!, u = listEl.current!;
+    return u.getBoundingClientRect().top - t.getBoundingClientRect().top + t.scrollTop;
+  };
+  const measure = () => {
+    const t = treeEl.current, u = listEl.current;
+    if (!t || !u || count.current <= VIRTUAL_FROM) return;
+    const r = u.querySelector<HTMLElement>("li.feat:not(.folder)")?.getBoundingClientRect().height;
+    if (r) rowH.current = r;
+    atEnd.current = t.scrollTop + t.clientHeight >= t.scrollHeight - 2;
+    const row = Math.floor(Math.max(0, t.scrollTop - listTop()) / rowH.current), h = t.clientHeight;
+    setView((v) => (v.row === row && v.h === h ? v : { row, h }));
+  };
+  // as alturas são estimadas: quem rolou até ao fim fica no fim quando a estimativa se corrige
+  useEffect(() => {
+    const t = treeEl.current;
+    if (t && atEnd.current && count.current > VIRTUAL_FROM) t.scrollTop = t.scrollHeight;
+    measure();
+  });
+  useEffect(() => {
+    const t = treeEl.current;
+    if (!t) return;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(t);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!jump) return;
+    const t = treeEl.current;
+    // virtualizada, a linha pode não estar desenhada: rola primeiro para a sua posição estimada
+    if (t && count.current > VIRTUAL_FROM && selAt.current >= 0) {
+      t.scrollTop = listTop() + scrollToRow(selAt.current, rowH.current, t.clientHeight);
+      measure();
+    }
+    requestAnimationFrame(() => document.querySelector(".tree .feat.selected")?.scrollIntoView({ block: "nearest" }));
+  }, [jump]);
   // F2 (comando edit.rename): abre o campo de nome da feature selecionada
   useEffect(() => {
     const on = (e: Event) => setRenaming((e as CustomEvent<string>).detail);
@@ -189,9 +229,43 @@ export function FeatureTree() {
   };
 
   const solids = solidList(result?.mesh?.faces ?? [], doc.features);
-  let barDone = false;
+  // entradas da lista, por ordem (lista plana com chaves, para se poder desenhar só uma janela)
+  const entries: VNode[] = [];
+  if (filtering) {
+    doc.features.forEach((f, i) => { if (matchesFilter(f, stateOf(f, i), flt)) entries.push(row(f, i)); });
+  } else {
+    if (solids.length > 0) entries.push(
+      <li key="solidos" class="feat solids">
+        <button class="icon twisty" aria-expanded={openSolids} aria-label={`${openSolids ? "Recolher" : "Expandir"} Sólidos`} onClick={(e) => { e.stopPropagation(); setOpenSolids(!openSolids); }}>{openSolids ? "▾" : "▸"}</button>
+        <span class="ic" aria-hidden="true">▣</span><span class="name">Sólidos ({solids.length})</span>
+      </li>,
+    );
+    if (openSolids) for (const so of solids) entries.push(
+      <li key={`solido:${so.index}`} class="feat solid child" onMouseEnter={() => store.set({ hoverFeature: `solido:${so.index}` })} onMouseLeave={() => store.set({ hoverFeature: null })}>
+        <span class="twisty" aria-hidden="true" /><span class="ic" aria-hidden="true">◼</span><span class="name">{so.name}<span class="kind"> · {so.faces} faces</span></span>
+      </li>,
+    );
+    entries.push(<li key="origem" class="feat origin"><span class="twisty" aria-hidden="true" /><span class="ic">⌖</span><span class="name">Origem · planos XY, XZ, YZ</span></li>);
+    let barDone = false;
+    doc.features.forEach((f, i) => {
+      if (absorbed.has(f.id)) return;
+      const kids = children.get(f.id) ?? [];
+      // expande sozinha quando o esboço absorvido está selecionado (ex.: clique no 3D)
+      const expanded = open.has(f.id) || kids.some((j) => doc.features[j].id === selectedFeature);
+      if (i >= rb && !barDone) { barDone = true; entries.push(<RollbackBar key="rollback" />); }
+      const p = folderOf(doc, f.id), info = p && folderInfo.get(p.id);
+      if (p && info && p.features.every((x) => (indexOf.get(x) ?? Infinity) >= i)) entries.push(folderRow(p, info.expanded, info.states));
+      if (info && !info.expanded) return;
+      entries.push(row(f, i, { kids, expanded, inFolder: !!p }));
+      if (expanded) for (const j of kids) entries.push(row(doc.features[j], j, { child: true, inFolder: !!p }));
+    });
+    if (rb >= doc.features.length && doc.features.length > 0) entries.push(<RollbackBar key="rollback-fim" end />);
+  }
+  count.current = entries.length;
+  selAt.current = entries.findIndex((e) => e.key === selectedFeature);
+  const win = treeWindow(entries.length, rowH.current, view.row * rowH.current, view.h);
   return (
-    <div class="tree" onClick={() => setMenu(null)}>
+    <div class="tree" ref={treeEl} onScroll={measure} onClick={() => setMenu(null)}>
       {doc.features.length > 0 && (
         <div class="tree-search">
           <input type="search" placeholder="Pesquisar por nome ou tipo" aria-label="Pesquisar na árvore" value={flt.q}
@@ -210,50 +284,12 @@ export function FeatureTree() {
           )}
         </div>
       )}
-      {filtering ? (() => {
-        const hits = doc.features.flatMap((f, i) => (matchesFilter(f, stateOf(f, i), flt) ? [i] : []));
-        return (
-          <>
-            <p class="muted tree-count" role="status">{hits.length ? `${hits.length} de ${doc.features.length} features` : "Nenhuma feature corresponde."}</p>
-            <ul aria-label="Árvore de features filtrada">{hits.map((i) => <Fragment key={doc.features[i].id}>{row(doc.features[i], i)}</Fragment>)}</ul>
-          </>
-        );
-      })() : (
-      <ul aria-label="Árvore de features">
-        {solids.length > 0 && (
-          <li class="feat solids">
-            <button class="icon twisty" aria-expanded={openSolids} aria-label={`${openSolids ? "Recolher" : "Expandir"} Sólidos`} onClick={(e) => { e.stopPropagation(); setOpenSolids(!openSolids); }}>{openSolids ? "▾" : "▸"}</button>
-            <span class="ic" aria-hidden="true">▣</span><span class="name">Sólidos ({solids.length})</span>
-          </li>
-        )}
-        {openSolids && solids.map((so) => (
-          <li key={`solido:${so.index}`} class="feat solid child" onMouseEnter={() => store.set({ hoverFeature: `solido:${so.index}` })} onMouseLeave={() => store.set({ hoverFeature: null })}>
-            <span class="twisty" aria-hidden="true" /><span class="ic" aria-hidden="true">◼</span><span class="name">{so.name}<span class="kind"> · {so.faces} faces</span></span>
-          </li>
-        ))}
-        <li class="feat origin"><span class="twisty" aria-hidden="true" /><span class="ic">⌖</span><span class="name">Origem · planos XY, XZ, YZ</span></li>
-        {doc.features.map((f, i) => {
-          if (absorbed.has(f.id)) return null;
-          const kids = children.get(f.id) ?? [];
-          // expande sozinha quando o esboço absorvido está selecionado (ex.: clique no 3D)
-          const expanded = open.has(f.id) || kids.some((j) => doc.features[j].id === selectedFeature);
-          const bar = i >= rb && !barDone;
-          if (bar) barDone = true;
-          const p = folderOf(doc, f.id), info = p && folderInfo.get(p.id);
-          const head = p && p.features.every((x) => (indexOf.get(x) ?? Infinity) >= i);
-          const inFolder = !!p;
-          return (
-            <Fragment key={f.id}>
-              {bar && <RollbackBar />}
-              {head && info && folderRow(p, info.expanded, info.states)}
-              {(!info || info.expanded) && row(f, i, { kids, expanded, inFolder })}
-              {(!info || info.expanded) && expanded && kids.map((j) => <Fragment key={doc.features[j].id}>{row(doc.features[j], j, { child: true, inFolder })}</Fragment>)}
-            </Fragment>
-          );
-        })}
-        {rb >= doc.features.length && doc.features.length > 0 && <RollbackBar end />}
+      {filtering && <p class="muted tree-count" role="status">{entries.length ? `${entries.length} de ${doc.features.length} features` : "Nenhuma feature corresponde."}</p>}
+      <ul ref={listEl} class={win ? "virtual" : undefined} aria-label={filtering ? "Árvore de features filtrada" : "Árvore de features"}>
+        {win && win.start > 0 && <li key="v-cima" class="vspace" aria-hidden="true" style={{ height: `${win.start * rowH.current}px` }} />}
+        {win ? entries.slice(win.start, win.end) : entries}
+        {win && win.end < entries.length && <li key="v-baixo" class="vspace" aria-hidden="true" style={{ height: `${(entries.length - win.end) * rowH.current}px` }} />}
       </ul>
-      )}
       {!doc.features.length && <p class="muted empty">Comece por um <b>Esboço</b> num plano, ou importe um STEP ou STL.</p>}
       {family && doc.features.some((f) => f.id === family) && <FamilyDialog id={family} onClose={() => setFamily(null)} />}
     </div>

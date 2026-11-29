@@ -137,6 +137,15 @@ async function main() {
     check("nome repetido recusado", (await p.textContent(".msg").catch(() => "")).includes("já está a ser usado") && (await p.locator(".feat.selected .name").textContent()).includes("Partida"));
     await p.keyboard.press("F2"); await p.fill("input.rename", "Avariada"); await p.press("input.rename", "Enter");
     check("F2 + Enter renomeia", (await p.locator(".feat.selected .name").textContent()).includes("Avariada"));
+    // árvore virtualizada (C6): 500 features só põem no DOM as linhas à vista, e o fim chega-se num só scroll
+    const big = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/bloco.cadp.json"), "utf8"));
+    for (let i = 3; i <= 500; i++) big.features.push({ type: "sketch", name: "Esboço" + i, plane: { kind: "std", name: "XY" }, entities: { p1: { type: "point", x: i, y: 0 } }, constraints: [], id: "v" + i });
+    await p.evaluate((t) => { localStorage.setItem("cad-prototipo:autosave", t); }, JSON.stringify(big));
+    await p.reload(); await settle();
+    const nDom = await p.locator(".tree .feat").count();
+    check("árvore grande virtualizada", nDom < 150 && (await p.locator(".tree ul.virtual").count()) === 1, String(nDom));
+    await p.$eval(".tree", (t) => { t.scrollTop = t.scrollHeight; }); await p.waitForTimeout(300);
+    check("fim da árvore à vista", await p.locator(".tree .feat .name", { hasText: "Esboço500" }).isVisible());
     // estilo fio de arame
     await p.click(".heads-up button[title='Estilo de visualização']"); await p.click(".heads-up .menu button:has-text('fio de arame')");
     // regiões: dois círculos sobrepostos → extrudir só a lente
