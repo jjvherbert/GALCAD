@@ -2,7 +2,7 @@
 import { Fragment } from "preact";
 import { useState } from "preact/hooks";
 import type { Feature } from "../doc/types.ts";
-import { FEATURE_ICONS as ICONS, dependents, featureLabel, sketchVisible } from "../doc/features.ts";
+import { FEATURE_ICONS as ICONS, dependents, featureLabel, moveCheck, sketchVisible } from "../doc/features.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
 import { type Anchor, FloatingMenu, anchorOf } from "./FloatingMenu.tsx";
@@ -14,25 +14,34 @@ export function FeatureTree() {
   const [menu, setMenu] = useState<{ id: string; anchor: Anchor } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
+  // destino do arrasto e, se a ordem resultante for inválida, o motivo (posição a vermelho)
+  const [drop, setDrop] = useState<{ i: number; bad: string | null } | null>(null);
   const rb = doc.rollback ?? doc.features.length;
 
   const row = (f: Feature, i: number) => {
     const s = result?.status[f.id];
     const state = f.suppressed || inactivePluginFeature(f, settings.plugins) ? "suppressed" : i >= rb ? "rolledBack" : s?.state ?? "pending";
+    const dropHere = dragId && dragId !== f.id && drop?.i === i ? drop : null;
     const sketchOf = "sketch" in f && typeof f.sketch === "string" ? f.sketch : f.type === "sweep" ? f.profile : undefined;
     return (
       <li key={f.id}
-        class={`feat ${state} ${selectedFeature === f.id ? "selected" : ""} ${dragId === f.id ? "dragging" : ""}`}
+        class={`feat ${state} ${selectedFeature === f.id ? "selected" : ""} ${dragId === f.id ? "dragging" : ""} ${dropHere ? (dropHere.bad ? "drop-bad" : "drop-ok") : ""}`}
         draggable
         onDragStart={() => setDragId(f.id)}
-        onDragEnd={() => setDragId(null)}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => { e.preventDefault(); if (dragId && dragId !== f.id) store.move(dragId, i); setDragId(null); }}
+        onDragEnd={() => { setDragId(null); setDrop(null); }}
+        onDragOver={(e) => {
+          if (!dragId || dragId === f.id) return;
+          if (drop?.i !== i) setDrop({ i, bad: moveCheck(doc, dragId, i) });
+          if (drop?.i === i && drop.bad) { if (e.dataTransfer) e.dataTransfer.dropEffect = "none"; return; }
+          e.preventDefault();
+        }}
+        onDragLeave={() => { if (drop?.i === i) setDrop(null); }}
+        onDrop={(e) => { e.preventDefault(); if (dragId && dragId !== f.id) store.move(dragId, i); setDragId(null); setDrop(null); }}
         onClick={() => store.set({ selectedFeature: f.id })}
         onMouseEnter={() => store.set({ hoverFeature: f.id })}
         onMouseLeave={() => store.set({ hoverFeature: null })}
         onDblClick={() => store.editFeature(f.id)}
-        title={s?.error ?? s?.warnings.join("\n") ?? ""}>
+        title={dropHere?.bad ? `Não pode ir para aqui: ${dropHere.bad}` : s?.error ?? s?.warnings.join("\n") ?? ""}>
         <span class="ic" aria-hidden="true">{ICONS[f.type]}</span>
         {renaming === f.id ? (
           <input class="rename" ref={focusSelect} value={f.name}

@@ -4,7 +4,7 @@ import { evalExpr, ExprError, exprIdentifiers } from "../src/doc/expr.ts";
 import { resolveVariables } from "../src/doc/variables.ts";
 import { History } from "../src/doc/history.ts";
 import { addFeature, newDocument, parseDocument, serialize } from "../src/doc/io.ts";
-import { dependents, moveFeature, orderProblems } from "../src/doc/features.ts";
+import { dependents, moveCheck, moveFeature, orderProblems } from "../src/doc/features.ts";
 
 test("expressões: precedência, unidades e funções em graus", () => {
   assert.equal(evalExpr("2 + 3 * 4"), 14);
@@ -77,6 +77,11 @@ test("documento: ids, nomes, ordem e serialização", () => {
   assert.deepEqual(orderProblems(doc.features), []);
   const bad = moveFeature(doc, "f3", 1);
   assert.ok(Array.isArray(bad) && /depende de "Extrusão1"/.test(bad[0]));
+  // pré-verificação do arrasto (C6): motivo se inválido, null se válido; não altera o documento
+  assert.match(moveCheck(doc, "f3", 0) ?? "", /depende de/);
+  assert.equal(moveCheck(doc, "f3", 2), null);
+  assert.match(moveCheck(doc, "f1", 2) ?? "", /"Extrusão1" depende de "Esboço1"/);
+  assert.deepEqual(doc.features.map((x) => x.id), ["f1", "f2", "f3"]);
   const back = parseDocument(serialize(doc));
   assert.deepEqual(back, doc);
   assert.throws(() => parseDocument("{}"), /não é um projeto/);

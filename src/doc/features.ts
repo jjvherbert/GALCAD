@@ -236,6 +236,12 @@ export function orderProblems(features: Feature[], deps = effectiveDependencies(
   return problems;
 }
 
+/** Pré-verificação de arrasto: null se mover `id` para `toIndex` é válido, senão o motivo (para mostrar durante o arrasto). */
+export function moveCheck(doc: CadDocument, id: string, toIndex: number): string | null {
+  const r = moveFeature(doc, id, toIndex);
+  return Array.isArray(r) ? r[0] : null;
+}
+
 /** Move uma feature para outro índice, se a ordem resultante for válida (com as dependências da ordem atual). */
 export function moveFeature(doc: CadDocument, id: string, toIndex: number): CadDocument | string[] {
   const features = doc.features.slice();

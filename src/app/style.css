@@ -84,6 +84,9 @@ code { background: var(--panel2); padding: 0 4px; border-radius: 4px; }
 .feat.rolledBack { opacity: 0.55; }
 .feat.error .name { color: var(--bad); }
 .feat.dragging { opacity: 0.4; }
+/* destino do arrasto: linha azul se a ordem é válida, vermelha (e cursor proibido) se viola dependências */
+.feat.drop-ok { box-shadow: inset 0 2px 0 var(--accent); }
+.feat.drop-bad { box-shadow: inset 0 2px 0 var(--bad); color: var(--bad); cursor: not-allowed; }
 .feat .badge { font-size: 11px; }
 .feat .badge.err { color: var(--bad); }
 .feat .badge.warn { color: var(--warn); }
