@@ -2,6 +2,7 @@
 import { Fragment } from "preact";
 import { useState } from "preact/hooks";
 import type { Feature } from "../doc/types.ts";
+import { sketchDefinition } from "./sketch-status.ts";
 import { FEATURE_ICONS as ICONS, dependents, featureLabel } from "../doc/features.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
@@ -19,6 +20,7 @@ export function FeatureTree() {
   const row = (f: Feature, i: number) => {
     const s = result?.status[f.id];
     const state = f.suppressed || inactivePluginFeature(f, settings.plugins) ? "suppressed" : i >= rb ? "rolledBack" : s?.state ?? "pending";
+    const def = f.type === "sketch" ? sketchDefinition(result?.sketches[f.id]) : { prefix: "", hint: "" };
     const sketchOf = "sketch" in f && typeof f.sketch === "string" ? f.sketch : f.type === "sweep" ? f.profile : undefined;
     return (
       <li key={f.id}
@@ -32,14 +34,14 @@ export function FeatureTree() {
         onMouseEnter={() => store.set({ hoverFeature: f.id })}
         onMouseLeave={() => store.set({ hoverFeature: null })}
         onDblClick={() => store.editFeature(f.id)}
-        title={s?.error ?? s?.warnings.join("\n") ?? ""}>
+        title={s?.error ?? [...(s?.warnings ?? []), def.hint].filter(Boolean).join("\n")}>
         <span class="ic" aria-hidden="true">{ICONS[f.type]}</span>
         {renaming === f.id ? (
           <input class="rename" ref={focusSelect} value={f.name}
             onKeyDown={(e) => { if (e.key === "Enter") { store.rename(f.id, (e.target as HTMLInputElement).value); setRenaming(null); } if (e.key === "Escape") setRenaming(null); }}
             onBlur={(e) => { store.rename(f.id, (e.target as HTMLInputElement).value); setRenaming(null); }} />
         ) : (
-          <span class="name">{f.name}<span class="kind"> · {inactivePluginFeature(f, settings.plugins) ? "Plugin não carregado" : featureLabel(f)}</span></span>
+          <span class="name">{def.prefix}{f.name}<span class="kind"> · {inactivePluginFeature(f, settings.plugins) ? "Plugin não carregado" : featureLabel(f)}</span></span>
         )}
         {state === "error" && <span class="badge err" aria-label="Erro">✕</span>}
         {state === "warning" && <span class="badge warn" aria-label="Aviso">⚠</span>}
