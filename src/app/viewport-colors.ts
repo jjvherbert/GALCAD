@@ -57,8 +57,10 @@ export function recolor(s: ColorState, data: DOMStringMap) {
   // "@c2" realça o componente c2 da montagem (nomes "c2|…" e "c2/…|…")
   const fhOne = typeof s.featureHighlight === "string" ? s.featureHighlight : null;
   const fhComp = fhOne?.startsWith("@") ? fhOne.slice(1) : null;
-  const fh = (Array.isArray(s.featureHighlight) ? s.featureHighlight : fhOne && !fhComp ? [fhOne] : []).map((id) => `${id}:`);
-  const inFh = (name: string) => fh.some((x) => name.startsWith(x));
+  // "solido:N" realça o sólido N inteiro (lista «Sólidos» da árvore)
+  const fhSolid = fhOne?.startsWith("solido:") ? Number(fhOne.slice(7)) : null;
+  const fh = (Array.isArray(s.featureHighlight) ? s.featureHighlight : fhOne && !fhComp && fhSolid === null ? [fhOne] : []).map((id) => `${id}:`);
+  const inFh = (name: string, solid?: number) => (fhSolid !== null && solid === fhSolid) || fh.some((x) => name.startsWith(x));
   let fhFaces = 0;
   const pv = s.previewFeature ? `${s.previewFeature}:` : null;
   const a = s.analysis;
@@ -71,9 +73,9 @@ export function recolor(s: ColorState, data: DOMStringMap) {
   s.mesh.faces.forEach((f, i) => {
     const k = `face:${f.name}`;
     const [lo, hi] = s.faceVerts[i];
-    if (inFh(f.name)) fhFaces++;
+    if (inFh(f.name, f.solid)) fhFaces++;
     const inComp = fhComp && (f.name.startsWith(`${fhComp}|`) || f.name.startsWith(`${fhComp}/`));
-    const flat = s.selected.has(k) ? s.theme.sel : k === hoverKey ? s.theme.hover : inFh(f.name) || inComp ? s.theme.feat : pv && f.name.startsWith(pv) ? s.theme.preview : s.conditionFaces?.get(f.name) ?? null;
+    const flat = s.selected.has(k) ? s.theme.sel : k === hoverKey ? s.theme.hover : inFh(f.name, f.solid) || inComp ? s.theme.feat : pv && f.name.startsWith(pv) ? s.theme.preview : s.conditionFaces?.get(f.name) ?? null;
     if (flat === null && (dir || curv)) {
       for (let v = lo; v <= hi; v++) {
         if (dir) {

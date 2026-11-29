@@ -91,3 +91,14 @@ test("regressão: furo cego (face cónica) não impede a malha", async () => {
   assert.ok(r.mesh!.faces.some((f) => f.type === "cone"));
   assert.ok(r.mass!.volume < 120000);
 });
+
+test("C6: cada face traz o índice do sólido (dois blocos disjuntos → sólidos 0 e 1)", async () => {
+  const s = new SketchBuilder();
+  s.rect(0, 0, 40, 30, 40, 30);
+  s.rect(100, 0, 40, 30, 40, 30);
+  const r = await new KernelService().rebuild(doc(s.build(), { type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 10 } }));
+  assert.deepEqual(errs(r.status), []);
+  const bySolid = new Map<number, number>();
+  for (const f of r.mesh!.faces) bySolid.set(f.solid!, (bySolid.get(f.solid!) ?? 0) + 1);
+  assert.deepEqual([...bySolid].sort(), [[0, 6], [1, 6]]);
+});

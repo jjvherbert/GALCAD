@@ -104,6 +104,8 @@ code { background: var(--panel2); padding: 0 4px; border-radius: 4px; }
 .feat.folder .ic { color: var(--warn); }
 .feat.in-folder { padding-left: 30px; }
 .feat.child.in-folder { padding-left: 50px; }
+/* lista «Sólidos»: cursor num sólido realça o corpo inteiro no 3D */
+.feat.solids .ic, .feat.solid .ic { color: var(--accent); }
 @media (hover: none) { .feat .twisty { width: 24px; min-height: 28px; } }
 .rollback { display: flex; align-items: center; gap: 6px; margin: 2px 8px; padding: 2px 6px; border-top: 3px solid var(--warn); font-size: 11px; color: var(--warn); }
 .rollback.end { border-top-color: var(--line); color: var(--muted); }

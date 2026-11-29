@@ -2,7 +2,7 @@
 import { cast } from "replicad";
 import type { Vec3 } from "../doc/types.ts";
 import { type NamedBody, type NamedEdge, namedEdges } from "./naming.ts";
-import { edgeProps, faceProps, hash, v3 } from "./occ.ts";
+import { edgeProps, explore, faceProps, hash, v3 } from "./occ.ts";
 
 export interface FaceGroup {
   start: number; // índice no array de triângulos (em índices, não triângulos)
@@ -13,6 +13,8 @@ export interface FaceGroup {
   normal?: Vec3;
   /** Corpo a que pertence: "" = corpo sólido; senão o id do corpo de superfície. */
   body: string;
+  /** Índice do sólido (pela ordem do explorador) a que a face pertence; ausente nas superfícies. */
+  solid?: number;
 }
 
 export interface EdgeGroup {
@@ -51,11 +53,13 @@ export function meshBody(body: NamedBody, tolerance?: number, owner: (name: stri
 
   const faceByHash = new Map<number, (typeof body.faces)[number][]>();
   for (const f of body.faces) faceByHash.set(hash(f.face), [...(faceByHash.get(hash(f.face)) ?? []), f]);
+  const solidOf = new Map<number, number>();
+  explore(body.shape, "solid").forEach((so, i) => { for (const f of explore(so, "face")) solidOf.set(hash(f), i); });
   const faces: FaceGroup[] = m.faceGroups.map((g) => {
     const nf = faceByHash.get(g.faceId)?.[0];
     const p = nf ? faceProps(nf.face) : undefined;
     const name = nf?.name ?? "?";
-    return { start: g.start, count: g.count, name, type: p?.type ?? "?", center: r4(p?.center ?? [0, 0, 0]), normal: p?.normal && r4(p.normal), body: owner(name) };
+    return { start: g.start, count: g.count, name, type: p?.type ?? "?", center: r4(p?.center ?? [0, 0, 0]), normal: p?.normal && r4(p.normal), body: owner(name), solid: solidOf.get(g.faceId) };
   });
 
   const edgeByHash = new Map<number, ReturnType<typeof namedEdges>[number]>();
