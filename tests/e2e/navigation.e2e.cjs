@@ -69,7 +69,8 @@ async function main() {
     await p.keyboard.type("filet"); await p.waitForTimeout(100); await p.keyboard.press("Enter");
     await p.waitForSelector(".property-panel"); await settle();
     const refs = await p.$$eval(".reflist li", (e) => e.length); check("S → Filete com a seleção", refs === 12, String(refs));
-    await p.keyboard.press("Enter"); await settle(); check("Enter confirma", (await p.$$eval(".feat", (e) => e.length)) === 4);
+    await p.keyboard.press("Enter"); await settle(); // o esboço absorvido fica recolhido sob a extrusão: confirma pela linha do filete, não pela contagem
+    const rows = await p.$$eval(".feat .name", (e) => e.map((n) => n.textContent)); check("Enter confirma", rows.some((t) => t.startsWith("Filete")), rows.join(" | "));
     // Enter repete o último comando
     await p.keyboard.press("Enter"); await p.waitForTimeout(200); check("Enter repete Filete", (await p.textContent(".property-panel h2").catch(() => "")).includes("filete"));
     await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
