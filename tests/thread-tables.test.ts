@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ISO_METRIC, isoThread, threadLabel } from "../src/doc/standards/iso-metric.ts";
 import { METRIC } from "../src/doc/holes.ts";
+import { UNIFIED, mm, unifiedThread } from "../src/doc/standards/unified.ts";
+import { ISO_228, pipeThread } from "../src/doc/standards/iso-228.ts";
 
 test("ISO métrica: nenhuma linha sem fonte e designações únicas", () => {
   for (const t of ISO_METRIC) assert.ok(t.src.trim().length > 0, `${t.name} sem fonte`);
@@ -39,3 +41,30 @@ function pick(n: string) {
   const t = isoThread(n);
   return t && { d: t.d, pitch: t.pitch, tapDrill: t.tapDrill };
 }
+
+test("UNC/UNF (ASME B1.1): fonte, nomes únicos e broca ≈ D − 1/fios", () => {
+  for (const t of UNIFIED) {
+    assert.ok(t.src.trim().length > 0, `${t.name} sem fonte`);
+    assert.ok(Math.abs(t.drillIn - (t.dIn - 1 / t.tpi)) <= 0.01, `${t.name}: broca ${t.drillIn}`);
+  }
+  assert.equal(new Set(UNIFIED.map((t) => t.name)).size, UNIFIED.length);
+  const q = unifiedThread("1/4-20 unc");
+  assert.equal(q?.drill, "#7");
+  assert.ok(Math.abs(mm(q!.drillIn) - 5.105) < 0.001);
+  assert.equal(unifiedThread("#10-32 UNF")?.drill, "#21");
+  assert.equal(mm(0.5), 12.7);
+  assert.equal(unifiedThread("1/4-28 UNC"), undefined);
+});
+
+test("G (ISO 228-1): d1 = d − 1,280654·P e broca entre d1 e d1 + 0,7", () => {
+  for (const t of ISO_228) {
+    assert.ok(t.src.trim().length > 0, `${t.name} sem fonte`);
+    assert.ok(Math.abs(t.pitch - 25.4 / t.tpi) < 0.001, `${t.name}: passo`);
+    assert.ok(Math.abs(t.d1 - (t.d - 1.280654 * t.pitch)) < 0.003, `${t.name}: d1 ${t.d1}`);
+    assert.ok(t.tapDrill > t.d1 && t.tapDrill < t.d1 + 0.7, `${t.name}: broca ${t.tapDrill}`);
+  }
+  assert.equal(new Set(ISO_228.map((t) => t.name)).size, ISO_228.length);
+  assert.equal(pipeThread("G1/2")?.d, 20.955);
+  assert.equal(pipeThread("g 1 1/4")?.tpi, 11);
+  assert.equal(pipeThread("G3"), undefined);
+});
