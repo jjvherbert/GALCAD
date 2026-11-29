@@ -81,10 +81,8 @@ const SOLID_UI: { readonly [K in SolidUiType]: FeatureUi<K> } = {
             {f.kind === "tapped" && <ExprInput label="Comprimento roscado" allowEmpty value={f.threadDepth} onChange={(threadDepth) => up({ threadDepth })} />}
           </>
         )}
-        {f.kind !== "tapped" && (
-          <Select label="Cabeça" value={f.head ?? "none"} options={[["none", "Nenhuma"], ["counterbore", "Rebaixo (parafuso cilíndrico)"], ["countersink", "Escareado (parafuso de cabeça escareada)"]]} onChange={(head) => up({ head })} />
-        )}
-        {f.kind !== "tapped" && f.head && f.head !== "none" && (
+        <Select label="Cabeça" value={f.head ?? "none"} options={f.kind === "tapped" ? [["none", "Nenhuma"], ["counterbore", "Rebaixo"], ["countersink", "Escareado (chanfro de entrada)"]] : [["none", "Nenhuma"], ["counterbore", "Rebaixo (parafuso cilíndrico)"], ["countersink", "Escareado (parafuso de cabeça escareada)"]]} onChange={(head) => up({ head })} />
+        {f.head && f.head !== "none" && (
           <>
             <ExprInput label="Diâmetro da cabeça (vazio = tabela)" allowEmpty value={f.headDiameter} onChange={(headDiameter) => up({ headDiameter })} />
             {f.head === "counterbore" ? <ExprInput label="Profundidade do rebaixo (vazio = tabela)" allowEmpty value={f.headDepth} onChange={(headDepth) => up({ headDepth })} />

@@ -74,7 +74,8 @@ export function hole(ctx: Ctx, f: HoleFeature & Feature, report: StepReport): Ct
   const tipAngle = through ? 0 : P(f.tipAngle, "Ângulo da ponta", 118);
   const g: HoleGeom = { r: diameter / 2, depth, tip: tipAngle > 0 ? diameter / 2 / Math.tan((tipAngle * Math.PI) / 360) : 0 };
 
-  const head = f.kind === "tapped" ? "none" : f.head ?? "none";
+  // roscado também aceita cabeça (rebaixo ou escareado na entrada); a rosca começa por baixo dela
+  const head = f.head ?? "none";
   if (head === "counterbore") {
     const hd = P(f.headDiameter, "Diâmetro do rebaixo", size?.counterbore.d);
     const hh = P(f.headDepth, "Profundidade do rebaixo", size?.counterbore.depth);
@@ -82,10 +83,13 @@ export function hole(ctx: Ctx, f: HoleFeature & Feature, report: StepReport): Ct
     if (hh >= depth) throw new Error("O rebaixo é mais profundo que o furo");
     g.cb = { r: hd / 2, depth: hh };
   } else if (head === "countersink") {
-    const hd = P(f.headDiameter, "Diâmetro do escareado", size?.countersink?.d);
+    // roscado: chanfro de entrada até ao ⌀ de passagem normal; restantes: cabeça do parafuso (tabela)
+    const hd = P(f.headDiameter, "Diâmetro do escareado", f.kind === "tapped" ? size!.clearance.normal : size?.countersink?.d);
     const ha = P(f.headAngle, "Ângulo do escareado", size?.countersink?.angle ?? 90);
     if (hd <= diameter) throw new Error("O escareado tem de ser maior que o furo");
+    if (ha <= 0 || ha >= 180) throw new Error("Ângulo do escareado: tem de estar entre 0° e 180°");
     g.cs = { r: hd / 2, depth: (hd / 2 - diameter / 2) / Math.tan((ha * Math.PI) / 360) };
+    if (g.cs.depth >= depth) throw new Error("O escareado é mais profundo que o furo");
   }
 
   const d = f.flip ? s.frame.z : v3.mul(s.frame.z, -1);
@@ -98,6 +102,8 @@ export function hole(ctx: Ctx, f: HoleFeature & Feature, report: StepReport): Ct
   if (f.kind === "clearance") rows.push(["Passagem", `${f.size} (${{ close: "fino", normal: "médio", loose: "largo" }[f.fit ?? "normal"]}) — ⌀${fmt(diameter)} mm`]);
   if (f.kind === "tapped") {
     const tl = through ? depth : P(f.threadDepth, "Comprimento roscado", depth);
+    const headDepth = g.cb?.depth ?? g.cs?.depth ?? 0;
+    if (!through && tl <= headDepth) report.warnings.push("O comprimento roscado não passa da cabeça: a rosca fica sem filetes úteis");
     rows.push(["Rosca (cosmética)", `${f.size} × ${fmt(size!.pitch)}`], ["Broca", `⌀${fmt(diameter)} mm`], ["Comprimento roscado", through ? "passante" : `${fmt(Math.min(tl, depth))} mm`]);
   }
   if (f.kind === "simple") rows.push(["Diâmetro", `⌀${fmt(diameter)} mm`]);

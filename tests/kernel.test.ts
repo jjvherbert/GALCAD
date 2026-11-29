@@ -123,6 +123,40 @@ test("furos: roscado cego e de passagem com rebaixo", async () => {
   assert.ok(r.ctx.body!.faces.some((f) => f.name === "f6:p1:cbfloor"));
 });
 
+test("furos: roscado com escareado e com rebaixo na entrada", async () => {
+  const b = block();
+  const top = new SketchBuilder({ kind: "face", ref: { kind: "face", name: "f2:end:l5" } });
+  top.point(20, 20);
+  const top2 = new SketchBuilder({ kind: "face", ref: { kind: "face", name: "f2:end:l5" } });
+  top2.point(70, 30);
+  const { doc: d } = doc(
+    b.sketch,
+    { type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 20 } },
+    top.build(),
+    { type: "hole", sketch: "f3", kind: "tapped", size: "M6", head: "countersink", end: { type: "throughAll" } },
+    top2.build(),
+    { type: "hole", sketch: "f5", kind: "tapped", size: "M8", head: "counterbore", headDiameter: 12, headDepth: 3, end: { type: "throughAll" } },
+  );
+  const r = await new Engine().rebuild(d);
+  assert.deepEqual(errors(r), []);
+  // M6: broca ⌀5, escareado 90° até ⌀6,6 (passagem normal) → cone de altura 0,8
+  const h = (6.6 / 2 - 2.5) / Math.tan(Math.PI / 4);
+  const cs = Math.PI * 2.5 ** 2 * (20 - h) + (Math.PI * h * (3.3 ** 2 + 3.3 * 2.5 + 2.5 ** 2)) / 3;
+  // M8: broca ⌀6,8, rebaixo ⌀12 × 3
+  const cb = Math.PI * 3.4 ** 2 * 17 + Math.PI * 6 ** 2 * 3;
+  near(vol(r), 100 * 60 * 20 - cs - cb, 1e-4);
+  const rows = (id: string) => Object.fromEntries(r.status[id].info!.rows);
+  assert.ok(rows("f4")["Rosca (cosmética)"].startsWith("M6"));
+  assert.ok(rows("f4")["Escareado"]);
+  assert.ok(rows("f6")["Rebaixo"]);
+  const names = r.ctx.body!.faces.map((f) => f.name);
+  assert.ok(names.includes("f4:p1:cs"));
+  assert.ok(names.includes("f6:p1:cbfloor"));
+  // rosca mais curta que a cabeça: aviso
+  const short = await new Engine().rebuild(updateFeature(d, "f6", { end: { type: "blind", depth: 10 }, threadDepth: 2 } as Partial<Feature>));
+  assert.ok(short.status.f6.warnings.some((w) => w.includes("não passa da cabeça")));
+});
+
 test("casca e inclinação", async () => {
   const b = block();
   const { doc: d } = doc(
