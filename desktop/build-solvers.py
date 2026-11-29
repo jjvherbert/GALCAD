@@ -27,7 +27,9 @@ XFOIL = {
         "xfoil_6.99.dfsg+1.orig.tar.gz": "f5ece350981f35f7b5b4cef540c921ffad877b0942591efb88bad76cc08b597a",
         "xfoil_6.99.dfsg+1-3.debian.tar.xz": "b6688dc60a8437fbabb0da80fdceb623bcdd6c4f35ca8afbe130f817c6140837",
     },
-    "base": "http://archive.ubuntu.com/ubuntu/pool/universe/x/xfoil/",
+    # o Debian publica os mesmos ficheiros (mesmos SHA-256); o arquivo do Ubuntu passou a dar 403 aos
+    # runners do GitHub, por isso fica só como alternativa
+    "bases": ["http://deb.debian.org/debian/pool/main/x/xfoil/", "http://archive.ubuntu.com/ubuntu/pool/universe/x/xfoil/"],
 }
 CALCULIX = ["calculix=2.23", "libblas=*=*openblas", "liblapack=*=*openblas"]
 SU2 = {"version": "8.3.0", "url": "https://github.com/su2code/SU2/releases/download/v8.3.0/SU2-v8.3.0-win64.zip",
@@ -177,7 +179,13 @@ def gmsh(out, work):
 
 def xfoil(out, work):
     for name, digest in XFOIL["files"].items():
-        fetch(XFOIL["base"] + name, work / name, digest)
+        for i, base in enumerate(XFOIL["bases"]):
+            try:
+                fetch(base + name, work / name, digest)
+                break
+            except OSError:
+                if i == len(XFOIL["bases"]) - 1:
+                    raise
     src = work / "xfoil-src"
     shutil.rmtree(src, ignore_errors=True)
     src.mkdir()
@@ -213,7 +221,7 @@ def xfoil(out, work):
     run(["x86_64-w64-mingw32-gfortran", "-static", "-s", "-o", str(dst / "xfoil.exe"), *map(str, objs)])
     (dst / "licenses").mkdir(exist_ok=True)
     shutil.copy2(src / "debian/copyright", dst / "licenses/copyright")
-    return {"xfoil": {"exe": "xfoil/xfoil.exe", "version": XFOIL["version"], "source": XFOIL["base"], "files": XFOIL["files"], "notes": "sem gráficos; sem -ffpe-trap"}}
+    return {"xfoil": {"exe": "xfoil/xfoil.exe", "version": XFOIL["version"], "source": XFOIL["bases"][0], "files": XFOIL["files"], "notes": "sem gráficos; sem -ffpe-trap"}}
 
 
 def su2(out, work):
