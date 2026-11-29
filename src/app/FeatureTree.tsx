@@ -32,6 +32,9 @@ export function FeatureTree() {
   // pesquisa e filtros: com algum ativo, a árvore passa a lista plana só com as correspondências
   const [flt, setFlt] = useState<TreeFilter>(NO_FILTER);
   const filtering = filterActive(flt);
+  // «Ir para o primeiro erro»: depois de selecionar, rola a linha para a vista
+  const [jump, setJump] = useState(0);
+  useEffect(() => { if (jump) document.querySelector(".tree .feat.selected")?.scrollIntoView({ block: "nearest" }); }, [jump]);
   const rb = doc.rollback ?? doc.features.length;
   const absorbed = absorbedSketches(doc);
   const children = new Map<string, number[]>();
@@ -170,6 +173,15 @@ export function FeatureTree() {
     folderInfo.set(p.id, { expanded: openFolders.has(p.id) || hasSel || barIn, states: idx.map((j) => stateOf(doc.features[j], j)) });
   }
 
+  const errors = doc.features.flatMap((f, i) => (stateOf(f, i) === "error" ? [f] : []));
+  const goToError = () => {
+    const f = errors[0];
+    // a seleção expande a dona e a pasta sozinha; um filtro que a esconda é limpo
+    if (filtering && !matchesFilter(f, "error", flt)) setFlt(NO_FILTER);
+    store.set({ selectedFeature: f.id });
+    setJump((n) => n + 1);
+  };
+
   const solids = solidList(result?.mesh?.faces ?? [], doc.features);
   let barDone = false;
   return (
@@ -185,6 +197,11 @@ export function FeatureTree() {
             ))}
             {filtering && <button class="chip" onClick={() => setFlt(NO_FILTER)}>Limpar</button>}
           </div>
+          {errors.length > 0 && (
+            <button class="small tree-err" onClick={goToError} title={result?.status[errors[0].id]?.error}>
+              <span class="badge err" aria-hidden="true">✕</span> Ir para o primeiro erro{errors.length > 1 ? ` (${errors.length})` : ""}
+            </button>
+          )}
         </div>
       )}
       {filtering ? (() => {
