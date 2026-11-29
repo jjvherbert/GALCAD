@@ -4,7 +4,7 @@ import { evalExpr, ExprError, exprIdentifiers } from "../src/doc/expr.ts";
 import { resolveVariables } from "../src/doc/variables.ts";
 import { History } from "../src/doc/history.ts";
 import { addFeature, newDocument, parseDocument, serialize } from "../src/doc/io.ts";
-import { absorbedSketches, dependents, moveCheck, moveFeature, orderProblems } from "../src/doc/features.ts";
+import { absorbedSketches, dependents, parentsAndChildren, moveCheck, moveFeature, orderProblems } from "../src/doc/features.ts";
 
 test("expressões: precedência, unidades e funções em graus", () => {
   assert.equal(evalExpr("2 + 3 * 4"), 14);
@@ -74,6 +74,10 @@ test("documento: ids, nomes, ordem e serialização", () => {
   assert.deepEqual(doc.features.map((x) => x.id), ["f1", "f2", "f3"]);
   assert.deepEqual(doc.features.map((x) => x.name), ["Esboço1", "Extrusão1", "Filete1"]);
   assert.deepEqual(dependents(doc, "f1").sort(), ["f2", "f3"]);
+  // Pai/Filho (C6): só os diretos, pela ordem do documento
+  assert.deepEqual(parentsAndChildren(doc, "f2"), { parents: ["f1"], children: ["f3"] });
+  assert.deepEqual(parentsAndChildren(doc, "f1"), { parents: [], children: ["f2"] });
+  assert.deepEqual(parentsAndChildren(doc, "nada"), { parents: [], children: [] });
   assert.deepEqual(orderProblems(doc.features), []);
   const bad = moveFeature(doc, "f3", 1);
   assert.ok(Array.isArray(bad) && /depende de "Extrusão1"/.test(bad[0]));

@@ -327,6 +327,13 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 
 /* Definições */
 .modal.settings { width: min(560px, calc(100vw - 32px)); }
+.modal.family { width: min(420px, calc(100vw - 32px)); }
+.modal.family h3 { margin: 10px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.modal.family ul { list-style: none; margin: 0; padding: 0; }
+.modal.family button.link { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 5px 6px; border-radius: 6px; color: inherit; cursor: pointer; min-height: 32px; }
+.modal.family button.link:hover, .modal.family button.link:focus-visible { background: var(--hover, rgb(127 127 127 / 0.12)); }
+.modal.family .kind { color: var(--muted); }
+.modal.family p { margin: 2px 6px; }
 .modal.settings section { border-top: 1px solid var(--line); padding: 10px 0 4px; margin-top: 8px; }
 .modal.settings h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .modal.settings .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px); gap: 8px; align-items: center; margin: 6px 0; min-height: 30px; }
