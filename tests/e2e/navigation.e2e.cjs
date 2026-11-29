@@ -119,6 +119,17 @@ async function main() {
     check("filtro Esboços só mostra esboços", sk.length > 0 && sk.every((n) => /Esboço/.test(n)), sk.join());
     await p.click(".tree-search button:has-text('Limpar')");
     check("Limpar tira os filtros", (await p.locator(".tree-search .chip.on").count()) === 0 && (await p.locator("ul[aria-label='Árvore de features filtrada']").count()) === 0);
+    // «Ir para o primeiro erro» (C6): sem erros não aparece; com um, seleciona-o e limpa o filtro que o esconda
+    check("sem erros não há atalho", (await p.locator(".tree-err").count()) === 0);
+    const broken = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/bloco.cadp.json"), "utf8"));
+    broken.features.push({ type: "extrude", sketch: "nada", op: "add", end: { type: "blind", depth: 5 }, id: "fx", name: "Partida" });
+    await p.evaluate((t) => { localStorage.setItem("cad-prototipo:autosave", t); }, JSON.stringify(broken));
+    await p.reload(); await p.waitForSelector(".tree-err", { timeout: 90000 });
+    await p.click(".tree-search button:has-text('Esboços')");
+    await p.click(".tree-err");
+    const sel = await p.locator(".feat.selected .name").allTextContents();
+    check("primeiro erro selecionado", sel.length === 1 && sel[0].includes("Partida"), sel.join());
+    check("filtro que o escondia foi limpo", (await p.locator(".tree-search .chip.on").count()) === 0);
     // estilo fio de arame
     await p.click(".heads-up button[title='Estilo de visualização']"); await p.click(".heads-up .menu button:has-text('fio de arame')");
     // regiões: dois círculos sobrepostos → extrudir só a lente
