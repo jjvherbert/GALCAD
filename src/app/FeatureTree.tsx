@@ -3,7 +3,7 @@ import { Fragment } from "preact";
 import { useState } from "preact/hooks";
 import type { Feature } from "../doc/types.ts";
 import { sketchDefinition } from "./sketch-status.ts";
-import { FEATURE_ICONS as ICONS, dependents, featureLabel, moveCheck, sketchVisible } from "../doc/features.ts";
+import { FEATURE_ICONS as ICONS, absorbedSketches, dependents, featureLabel, moveCheck, sketchVisible } from "../doc/features.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
 import { type Anchor, FloatingMenu, anchorOf } from "./FloatingMenu.tsx";
@@ -17,17 +17,28 @@ export function FeatureTree() {
   const [dragId, setDragId] = useState<string | null>(null);
   // destino do arrasto e, se a ordem resultante for inválida, o motivo (posição a vermelho)
   const [drop, setDrop] = useState<{ i: number; bad: string | null } | null>(null);
+  // donas cujos esboços absorvidos estão expandidos (por defeito recolhidos, como no SolidWorks)
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const rb = doc.rollback ?? doc.features.length;
+  const absorbed = absorbedSketches(doc);
+  const children = new Map<string, number[]>();
+  doc.features.forEach((f, i) => { const o = absorbed.get(f.id); if (o) children.set(o, [...(children.get(o) ?? []), i]); });
 
-  const row = (f: Feature, i: number) => {
+  const stateOf = (f: Feature, i: number) =>
+    f.suppressed || inactivePluginFeature(f, settings.plugins) ? "suppressed" : i >= rb ? "rolledBack" : result?.status[f.id]?.state ?? "pending";
+
+  const row = (f: Feature, i: number, nest?: { child?: boolean; kids?: number[]; expanded?: boolean }) => {
     const s = result?.status[f.id];
-    const state = f.suppressed || inactivePluginFeature(f, settings.plugins) ? "suppressed" : i >= rb ? "rolledBack" : s?.state ?? "pending";
+    const state = stateOf(f, i);
+    // recolhida, a dona mostra o pior estado dos esboços absorvidos (o erro não fica escondido)
+    const kidStates = !nest?.expanded ? (nest?.kids ?? []).map((j) => stateOf(doc.features[j], j)) : [];
+    const kidBadge = state === "error" || state === "warning" ? null : kidStates.includes("error") ? "error" : kidStates.includes("warning") ? "warning" : null;
     const dropHere = dragId && dragId !== f.id && drop?.i === i ? drop : null;
     const def = f.type === "sketch" ? sketchDefinition(result?.sketches[f.id]) : { prefix: "", hint: "" };
     const sketchOf = "sketch" in f && typeof f.sketch === "string" ? f.sketch : f.type === "sweep" ? f.profile : undefined;
     return (
       <li key={f.id}
-        class={`feat ${state} ${selectedFeature === f.id ? "selected" : ""} ${dragId === f.id ? "dragging" : ""} ${dropHere ? (dropHere.bad ? "drop-bad" : "drop-ok") : ""}`}
+        class={`feat ${state} ${nest?.child ? "child" : ""} ${selectedFeature === f.id ? "selected" : ""} ${dragId === f.id ? "dragging" : ""} ${dropHere ? (dropHere.bad ? "drop-bad" : "drop-ok") : ""}`}
         draggable
         onDragStart={() => setDragId(f.id)}
         onDragEnd={() => { setDragId(null); setDrop(null); }}
@@ -44,6 +55,10 @@ export function FeatureTree() {
         onMouseLeave={() => store.set({ hoverFeature: null })}
         onDblClick={() => store.editFeature(f.id)}
         title={dropHere?.bad ? `Não pode ir para aqui: ${dropHere.bad}` : s?.error ?? [...(s?.warnings ?? []), def.hint].filter(Boolean).join("\n")}>
+        {nest?.kids?.length ? (
+          <button class="icon twisty" aria-expanded={nest.expanded} aria-label={`${nest.expanded ? "Recolher" : "Expandir"} ${f.name}`}
+            onClick={(e) => { e.stopPropagation(); const n = new Set(open); if (nest.expanded) n.delete(f.id); else n.add(f.id); setOpen(n); }}>{nest.expanded ? "▾" : "▸"}</button>
+        ) : <span class="twisty" aria-hidden="true" />}
         <span class="ic" aria-hidden="true">{ICONS[f.type]}</span>
         {renaming === f.id ? (
           <input class="rename" ref={focusSelect} value={f.name}
@@ -54,6 +69,8 @@ export function FeatureTree() {
         )}
         {state === "error" && <span class="badge err" aria-label="Erro">✕</span>}
         {state === "warning" && <span class="badge warn" aria-label="Aviso">⚠</span>}
+        {kidBadge === "error" && <span class="badge err" aria-label="Erro no esboço">✕</span>}
+        {kidBadge === "warning" && <span class="badge warn" aria-label="Aviso no esboço">⚠</span>}
         {s?.ms !== undefined && s.ms > 200 && <span class="ms">{s.ms} ms</span>}
         <button class="icon menu-btn" data-menu-anchor aria-label={`Ações de ${f.name}`} aria-haspopup="menu" aria-expanded={menu?.id === f.id}
           onClick={(e) => { e.stopPropagation(); setMenu(menu?.id === f.id ? null : { id: f.id, anchor: anchorOf(e.currentTarget) }); }}>⋯</button>
@@ -80,16 +97,26 @@ export function FeatureTree() {
     );
   };
 
+  let barDone = false;
   return (
     <div class="tree" onClick={() => setMenu(null)}>
       <ul aria-label="Árvore de features">
-        <li class="feat origin"><span class="ic">⌖</span><span class="name">Origem · planos XY, XZ, YZ</span></li>
-        {doc.features.map((f, i) => (
-          <Fragment key={f.id}>
-            {i === rb && <RollbackBar />}
-            {row(f, i)}
-          </Fragment>
-        ))}
+        <li class="feat origin"><span class="twisty" aria-hidden="true" /><span class="ic">⌖</span><span class="name">Origem · planos XY, XZ, YZ</span></li>
+        {doc.features.map((f, i) => {
+          if (absorbed.has(f.id)) return null;
+          const kids = children.get(f.id) ?? [];
+          // expande sozinha quando o esboço absorvido está selecionado (ex.: clique no 3D)
+          const expanded = open.has(f.id) || kids.some((j) => doc.features[j].id === selectedFeature);
+          const bar = i >= rb && !barDone;
+          if (bar) barDone = true;
+          return (
+            <Fragment key={f.id}>
+              {bar && <RollbackBar />}
+              {row(f, i, { kids, expanded })}
+              {expanded && kids.map((j) => <Fragment key={doc.features[j].id}>{row(doc.features[j], j, { child: true })}</Fragment>)}
+            </Fragment>
+          );
+        })}
         {rb >= doc.features.length && doc.features.length > 0 && <RollbackBar end />}
       </ul>
       {!doc.features.length && <p class="muted empty">Comece por um <b>Esboço</b> num plano, ou importe um STEP ou STL.</p>}

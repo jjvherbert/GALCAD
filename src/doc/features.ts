@@ -206,6 +206,27 @@ export function sketchVisible(doc: CadDocument, id: string): boolean {
   return users !== 1;
 }
 
+/**
+ * Esboços absorvidos (como no FeatureManager do SolidWorks): cada esboço consumido por uma feature que não
+ * é esboço aparece como filho da primeira que o consome. Não absorve se a barra de rollback os separa.
+ * Devolve esboço → dona.
+ */
+export function absorbedSketches(doc: CadDocument): Map<string, string> {
+  const rb = doc.rollback ?? doc.features.length;
+  const at = new Map(doc.features.map((f, i) => [f.id, i]));
+  const out = new Map<string, string>();
+  doc.features.forEach((f, i) => {
+    if (f.type === "sketch") return;
+    for (const d of dependencies(f)) {
+      const j = at.get(d);
+      if (j === undefined || j >= i || out.has(d) || doc.features[j].type !== "sketch") continue;
+      if (j < rb && i >= rb) continue;
+      out.set(d, f.id);
+    }
+  });
+  return out;
+}
+
 /** Features que dependem (direta ou indiretamente) de `id`. */
 export function dependents(doc: CadDocument, id: string): string[] {
   const deps = effectiveDependencies(doc.features);
