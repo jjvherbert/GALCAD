@@ -495,3 +495,22 @@ test("contorno aberto: o erro da extrusão diz a folga e onde fica", async () =>
   assert.equal(r.status.f2.state, "error");
   assert.match(r.status.f2.error!, /não tem contornos fechados \(contorno aberto: folga de 2 mm entre /);
 });
+
+test("furos: roscado de passo fino sem tabela de cabeça", async () => {
+  const b = block();
+  const top = new SketchBuilder({ kind: "face", ref: { kind: "face", name: "f2:end:l5" } });
+  top.point(50, 30);
+  const { doc: d } = doc(
+    b.sketch,
+    { type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 20 } },
+    top.build(),
+    { type: "hole", sketch: "f3", kind: "tapped", size: "M20x1.5", end: { type: "throughAll" } },
+  );
+  const r = await new Engine().rebuild(d);
+  assert.deepEqual(errors(r), []);
+  near(vol(r), 100 * 60 * 20 - Math.PI * 9.25 ** 2 * 20, 1e-4);
+  assert.equal(Object.fromEntries(r.status.f4.info!.rows)["Rosca (cosmética)"], "M20×1,5");
+  // M30 tem passagem ISO 273 mas não tem rebaixo típico: sem diâmetro dá erro claro
+  const cb = await new Engine().rebuild(updateFeature(d, "f4", { kind: "clearance", size: "M30", head: "counterbore" } as Partial<Feature>));
+  assert.ok(errors(cb).length > 0);
+});

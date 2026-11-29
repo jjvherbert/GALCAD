@@ -1,6 +1,9 @@
-// Dados de furação para roscas métricas ISO de passo grosso.
-// Rosca e furo de passagem: ISO 261 / ISO 273. Furo de broca para roscar: D − P.
-// Rebaixos e escareados: valores típicos para ISO 4762 / ISO 10642 (verificar com o fornecedor).
+// Dados de furação para roscas métricas ISO (passo grosso e fino).
+// Rosca e broca: ISO 261 / ISO 2306 (standards/iso-metric.ts). Passagem: ISO 273 (standards/iso-273.ts).
+// Rebaixos e escareados: valores típicos para ISO 4762 / ISO 10642 (verificar com o fornecedor),
+// por diâmetro nominal (servem também ao passo fino); só existem para M2–M24.
+import { ISO_METRIC, type ThreadRow, isoThread } from "./standards/iso-metric.ts";
+import { type ClearanceClass, clearanceHole } from "./standards/iso-273.ts";
 
 export interface MetricSize {
   pitch: number;
@@ -26,10 +29,34 @@ export const METRIC: Record<string, MetricSize> = {
   M24: { pitch: 3, tapDrill: 21, clearance: { close: 25, normal: 26, loose: 28 }, counterbore: { d: 40, depth: 25.5 } },
 };
 
-export const METRIC_SIZES = Object.keys(METRIC);
+/** Ajuste guardado no documento → série da ISO 273. */
+export const FIT_CLASS: Record<"close" | "normal" | "loose", ClearanceClass> = { close: "fine", normal: "medium", loose: "coarse" };
+
+export interface HoleSize {
+  thread: ThreadRow;
+  /** Passagem ISO 273 por ajuste (undefined se o d não está na norma). */
+  clearance: (fit: "close" | "normal" | "loose") => number | undefined;
+  /** Cabeças típicas (só M2–M24). */
+  counterbore?: { d: number; depth: number };
+  countersink?: { d: number; angle: number };
+}
+
+/** Dados do furo para uma designação ISO ("M8", "M20x1.5"); undefined se desconhecida. */
+export function holeSize(name: string): HoleSize | undefined {
+  const thread = isoThread(name);
+  if (!thread) return undefined;
+  const head = METRIC[`M${thread.d}`];
+  return { thread, clearance: (fit) => clearanceHole(thread.d, FIT_CLASS[fit]), counterbore: head?.counterbore, countersink: head?.countersink };
+}
+
+/** Designações para o seletor, por série (pela ordem da tabela). */
+export const HOLE_SIZES = {
+  coarse: ISO_METRIC.filter((t) => t.series === "coarse"),
+  fine: ISO_METRIC.filter((t) => t.series === "fine"),
+};
 
 export const HOLE_NOTE =
-  "Diâmetros de passagem: ISO 273. Brocas para roscar: D − P (ISO 261, passo grosso). " +
-  "Rebaixos e escareados: valores típicos (ISO 4762 / ISO 10642), a confirmar com o fornecedor dos parafusos. " +
+  "Diâmetros de passagem: ISO 273. Roscas: ISO 261 (passo grosso e fino); brocas para roscar: ISO 2306. " +
+  "Rebaixos e escareados: valores típicos (ISO 4762 / ISO 10642, só M2–M24), a confirmar com o fornecedor dos parafusos. " +
   "Escareado num furo roscado: chanfro de entrada até ao ⌀ de passagem normal, por omissão. " +
   "A rosca é cosmética: não é modelada no sólido.";
