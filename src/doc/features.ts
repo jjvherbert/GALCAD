@@ -288,3 +288,44 @@ export function moveFeature(doc: CadDocument, id: string, toIndex: number): CadD
   const problems = orderProblems(features, deps);
   return problems.length ? problems : { ...doc, features };
 }
+
+/** Features de topo da árvore (as que não estão absorvidas como filhas de outra), pela ordem do documento. */
+export function topLevelIds(doc: CadDocument): string[] {
+  const absorbed = absorbedSketches(doc);
+  return doc.features.filter((f) => !absorbed.has(f.id)).map((f) => f.id);
+}
+
+/** Pasta que contém a feature de topo `id`, se houver. */
+export function folderOf(doc: CadDocument, id: string): NonNullable<CadDocument["folders"]>[number] | undefined {
+  return doc.folders?.find((p) => p.features.includes(id));
+}
+
+/**
+ * Normaliza as pastas da árvore (como no FeatureManager, uma pasta é um bloco contíguo de features de topo):
+ * cada pasta vai do primeiro ao último membro, e as features de topo sem pasta nesse intervalo passam a ser
+ * membros (o que se insere dentro de uma pasta fica nela). Um intervalo pára na feature de uma pasta anterior.
+ * Ids inexistentes ou absorvidos saem; pastas vazias desaparecem.
+ */
+export function normalizeFolders(doc: CadDocument): CadDocument {
+  if (!doc.folders) return doc;
+  const top = topLevelIds(doc);
+  const at = new Map(top.map((id, i) => [id, i]));
+  const firstOf = (p: { features: string[] }) => Math.min(...p.features.map((id) => at.get(id) ?? Infinity));
+  const owned = new Set<string>();
+  const folders: NonNullable<CadDocument["folders"]> = [];
+  for (const p of [...doc.folders].sort((a, b) => firstOf(a) - firstOf(b))) {
+    const idx = p.features
+      .filter((id) => !owned.has(id))
+      .map((id) => at.get(id))
+      .filter((i): i is number => i !== undefined);
+    if (!idx.length) continue;
+    const first = Math.min(...idx), last = Math.max(...idx);
+    const features: string[] = [];
+    for (let k = first; k <= last && !owned.has(top[k]); k++) features.push(top[k]);
+    if (!features.length) continue;
+    features.forEach((id) => owned.add(id));
+    folders.push({ ...p, features });
+  }
+  const { folders: _old, ...rest } = doc;
+  return folders.length ? { ...rest, folders } : rest;
+}

@@ -1,6 +1,6 @@
 // Formato de projeto aberto (.cadp.json): o histórico de features em JSON legível.
 import type { CadDocument, Feature, FeatureData, FeatureType } from "./types.ts";
-import { FEATURE_LABELS } from "./features.ts";
+import { FEATURE_LABELS, normalizeFolders } from "./features.ts";
 import { FEATURE_SCHEMAS, featureError } from "./schema.ts";
 
 export const FILE_EXTENSION = ".cadp.json";
@@ -45,7 +45,14 @@ export function parseDocument(text: string): CadDocument {
   if (Array.isArray(d.attributes)) out.attributes = d.attributes;
   if (d.galkeel && typeof d.galkeel === "object" && Array.isArray(d.galkeel.panels)) out.galkeel = d.galkeel;
   if (Array.isArray(d.scripts)) out.scripts = d.scripts.filter((x: unknown) => x && typeof (x as { code?: unknown }).code === "string");
-  return out;
+  if (Array.isArray(d.folders)) {
+    const folders = d.folders
+      .filter((x: unknown): x is { id: string; name: string; features: unknown[] } => !!x && typeof (x as { id?: unknown }).id === "string" && typeof (x as { name?: unknown }).name === "string" && Array.isArray((x as { features?: unknown }).features))
+      .map((x: { id: string; name: string; features: unknown[] }) => ({ id: x.id, name: x.name, features: x.features.filter((id): id is string => typeof id === "string" && ids.has(id)) }))
+      .filter((x: { features: string[] }) => x.features.length);
+    if (folders.length) out.folders = folders;
+  }
+  return normalizeFolders(out);
 }
 
 /** Próximo id de feature ("f1", "f2", …), nunca reutilizado dentro do documento. */

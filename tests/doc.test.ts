@@ -4,7 +4,7 @@ import { evalExpr, ExprError, exprIdentifiers } from "../src/doc/expr.ts";
 import { resolveVariables } from "../src/doc/variables.ts";
 import { History } from "../src/doc/history.ts";
 import { addFeature, newDocument, parseDocument, serialize } from "../src/doc/io.ts";
-import { absorbedSketches, dependents, parentsAndChildren, moveCheck, moveFeature, orderProblems } from "../src/doc/features.ts";
+import { absorbedSketches, dependents, parentsAndChildren, moveCheck, moveFeature, normalizeFolders, orderProblems, topLevelIds } from "../src/doc/features.ts";
 
 test("expressões: precedência, unidades e funções em graus", () => {
   assert.equal(evalExpr("2 + 3 * 4"), 14);
@@ -98,4 +98,25 @@ test("documento: ids, nomes, ordem e serialização", () => {
   const p = addFeature(doc, { type: "plane", base: { kind: "std", name: "XY" }, offset: 5 });
   assert.equal(p.doc.features[1].id, "f4");
   assert.equal(p.doc.rollback, 2);
+});
+
+test("pastas (C6): contíguas, sem membros repetidos, vazias desaparecem e o esboço absorvido segue o dono", () => {
+  let doc = newDocument();
+  for (let k = 0; k < 4; k++) doc = addFeature(doc, { type: "plane", base: { kind: "std", name: "XY" }, offset: k }).doc;
+  const s = addFeature(doc, { type: "sketch", plane: { kind: "std", name: "XY" }, entities: {}, constraints: [] });
+  const e = addFeature(s.doc, { type: "extrude", sketch: s.id, op: "add", end: { type: "blind", depth: 10 } });
+  doc = e.doc;
+  assert.deepEqual(topLevelIds(doc), ["f1", "f2", "f3", "f4", "f6"]);
+  const n = normalizeFolders({ ...doc, folders: [
+    { id: "p1", name: "A", features: ["f3", "f1"] },
+    { id: "p2", name: "B", features: ["f2", "f4", "f5", "f6"] },
+    { id: "p3", name: "Vazia", features: ["f9"] },
+  ] });
+  assert.deepEqual(n.folders, [
+    { id: "p1", name: "A", features: ["f1", "f2", "f3"] },
+    { id: "p2", name: "B", features: ["f4", "f6"] },
+  ]);
+  assert.equal(normalizeFolders({ ...doc, folders: [] }).folders, undefined);
+  // passa pela gravação e volta igual
+  assert.deepEqual(parseDocument(serialize(n)).folders, n.folders);
 });

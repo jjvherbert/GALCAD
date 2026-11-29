@@ -1,7 +1,7 @@
 // Esboços (criar/editar/sair), operações da árvore (apagar, suprimir, renomear, reordenar, rollback, variáveis, importar) e seleção. Funções que recebem o Store.
 import type { Feature, PlaneRef, SketchFeature, Variable } from "../doc/types.ts";
 import { addFeature, defaultFeatureName, nextFeatureId, updateFeature } from "../doc/io.ts";
-import { dependents, moveFeature, sketchVisible } from "../doc/features.ts";
+import { dependents, folderOf, moveFeature, normalizeFolders, sketchVisible, topLevelIds } from "../doc/features.ts";
 import { defaultFeature } from "./defaults.ts";
 import { type Pick, pickHandlers } from "./store-state.ts";
 import type { Store } from "./store.ts";
@@ -83,9 +83,59 @@ export function rename(s: Store, id: string, name: string) {
 }
 
 export function move(s: Store, id: string, toIndex: number) {
-  const r = moveFeature(s.state.doc, id, toIndex);
-  if (Array.isArray(r)) { s.set({ message: r[0] }); return; }
+  const m = moveFeature(s.state.doc, id, toIndex);
+  if (Array.isArray(m)) { s.set({ message: m[0] }); return; }
+  let r = m;
+  // como no FeatureManager: arrastar para fora do bloco da pasta tira a feature da pasta
+  const p = folderOf(r, id);
+  if (p) {
+    const top = topLevelIds(r), k = top.indexOf(id);
+    if (k >= 0 && !p.features.includes(top[k - 1]) && !p.features.includes(top[k + 1]) && p.features.length > 1)
+      r = { ...r, folders: r.folders!.map((q) => q === p ? { ...q, features: q.features.filter((x) => x !== id) } : q) };
+  }
   s.commit(r, "Reordenar");
+}
+
+// --- pastas da árvore (como no FeatureManager: blocos contíguos de features de topo) ---
+
+export function addToNewFolder(s: Store, id: string) {
+  const doc = s.state.doc;
+  if (folderOf(doc, id)) return;
+  const n = (doc.folders ?? []).reduce((m, p) => Math.max(m, Number(p.id.slice(1)) || 0, Number(/^Pasta(\d+)$/.exec(p.name)?.[1]) || 0), 0) + 1;
+  const folder = { id: `p${n}`, name: `Pasta${n}`, features: [id] };
+  s.commit({ ...doc, folders: [...(doc.folders ?? []), folder] }, `Nova pasta ${folder.name}`);
+  return folder.id;
+}
+
+/** Junta a feature à pasta da feature de topo imediatamente acima. */
+export function joinFolder(s: Store, id: string) {
+  const doc = s.state.doc, top = topLevelIds(doc), k = top.indexOf(id);
+  const p = k > 0 ? folderOf(doc, top[k - 1]) : undefined;
+  if (!p || folderOf(doc, id)) return;
+  s.commit({ ...doc, folders: doc.folders!.map((q) => q === p ? { ...q, features: [...q.features, id] } : q) }, `Juntar à ${p.name}`);
+}
+
+/** Tira da pasta (só a primeira ou a última, para o bloco continuar contíguo). */
+export function leaveFolder(s: Store, id: string) {
+  const doc = s.state.doc, p = folderOf(doc, id);
+  if (!p) return;
+  const order = topLevelIds(doc).filter((x) => p.features.includes(x));
+  if (order[0] !== id && order[order.length - 1] !== id) return;
+  const features = p.features.filter((x) => x !== id);
+  s.commit({ ...doc, folders: doc.folders!.flatMap((q) => q === p ? (features.length ? [{ ...q, features }] : []) : [q]) }, `Tirar de ${p.name}`);
+}
+
+export function renameFolder(s: Store, folderId: string, name: string) {
+  const doc = s.state.doc;
+  if (!name.trim() || !doc.folders?.some((p) => p.id === folderId)) return;
+  s.commit({ ...doc, folders: doc.folders.map((p) => p.id === folderId ? { ...p, name: name.trim() } : p) }, "Renomear pasta");
+}
+
+/** Dissolve a pasta: as features ficam no mesmo sítio, fora de pasta. */
+export function dissolveFolder(s: Store, folderId: string) {
+  const doc = s.state.doc, p = doc.folders?.find((x) => x.id === folderId);
+  if (!p) return;
+  s.commit(normalizeFolders({ ...doc, folders: doc.folders!.filter((x) => x !== p) }), `Dissolver ${p.name}`);
 }
 
 export function setRollback(s: Store, index: number | undefined) {
