@@ -21,8 +21,7 @@ import { adviseMesh } from "./mesh-advisor.ts";
 import type { MeshQuality } from "../sim/quality.ts";
 import { pmiStates } from "./pmi.ts";
 import { panelGeometry } from "./panels.ts";
-import { measure } from "./measure.ts";
-import type { TopoRef } from "../doc/types-base.ts";
+import { measure, type MeasureRef } from "./measure.ts";
 
 import type { Vec3 } from "../doc/types.ts";
 import { type PartBuild, assemblyMass, solveAssembly, toInstances } from "./assembly.ts";
@@ -352,7 +351,7 @@ export class KernelService {
   }
 
   /** Medir (C3b): propriedades e distância/ângulo entre faces/arestas da peça. */
-  async measure(input: PartDoc, parts: PartDoc[], refs: TopoRef[]): Promise<MeasureResponse> {
+  async measure(input: PartDoc, parts: PartDoc[], refs: MeasureRef[]): Promise<MeasureResponse> {
     const doc = configuredDoc(input);
     const r = await this.engineFor(doc.id).rebuild(doc, this.envFor({ parts: [...parts.filter((p) => p.id !== doc.id), doc] }, [doc.id]));
     const arena = new Arena();

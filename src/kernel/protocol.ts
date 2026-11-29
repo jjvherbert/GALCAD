@@ -20,7 +20,7 @@ export type Request =
   | { type: "assemblyStudyCase"; project: CadProject; assembly: string; study: string }
   | { type: "assemblyContacts"; project: CadProject; assembly: string; study: string }
   | { type: "panels"; doc: PartDoc; parts: PartDoc[]; faces: string[] }
-  | { type: "measure"; doc: PartDoc; parts: PartDoc[]; refs: import("../doc/types-base.ts").TopoRef[] }
+  | { type: "measure"; doc: PartDoc; parts: PartDoc[]; refs: import("./measure.ts").MeasureRef[] }
   | { type: "export"; format: ExportFormat; name: string }
   | { type: "curvature"; kind: CurvatureKind }
   | { type: "deviation" }

@@ -4,7 +4,7 @@
 import { gateRequest } from "./plugin-gate.ts";
 import type { PluginFlags } from "../plugins/registry.ts";
 import type { CadDocument } from "../doc/types.ts";
-import type { TopoRef } from "../doc/types-base.ts";
+import type { MeasureRef } from "../kernel/measure.ts";
 import type { CadProject, PartDoc } from "../doc/project.ts";
 import type {
   AssemblyContactsResponse, AssemblyResponse, CurvatureKind, CurvatureResponse, ContinuityResponse, CombsResponse, DeviationResponse, MeasureResponse, NormalsResponse, PanelsResponse, SnapshotResponse, StudyCaseResponse, MeshSeedsResponse, MeshAdviceResponse, DrawingResponse, ExportFormat, ExportResponse,
@@ -199,7 +199,7 @@ export class KernelClient {
   panels(doc: PartDoc, parts: PartDoc[], faces: string[]): Promise<PanelsResponse> {
     return this.call<PanelsResponse>({ type: "panels", doc, parts, faces });
   }
-  measure(doc: PartDoc, parts: PartDoc[], refs: TopoRef[]): Promise<MeasureResponse> {
+  measure(doc: PartDoc, parts: PartDoc[], refs: MeasureRef[]): Promise<MeasureResponse> {
     return this.call<MeasureResponse>({ type: "measure", doc, parts, refs });
   }
 

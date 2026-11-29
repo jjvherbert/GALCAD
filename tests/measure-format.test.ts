@@ -6,12 +6,22 @@ import type { Pick } from "../src/app/store-state.ts";
 
 const face = (name: string, component?: string) => ({ kind: "face", name, hint: {}, type: "plane", component }) as unknown as Pick;
 const edge = (name: string) => ({ kind: "edge", name, hint: {}, type: "line" }) as unknown as Pick;
+const nm = (r: ReturnType<typeof measureRefs>[number]) => (r.kind === "point" ? r.label : r.name);
 
 test("measureRefs: só faces/arestas da peça, as duas últimas", () => {
   const plane = { kind: "plane", ref: { kind: "std", plane: "XY" } } as unknown as Pick;
-  assert.deepEqual(measureRefs([plane, face("f1", "c1"), face("f2")]).map((r) => r.name), ["f2"]);
-  assert.deepEqual(measureRefs([face("a"), edge("b"), face("c")]).map((r) => [r.kind, r.name]), [["edge", "b"], ["face", "c"]]);
+  assert.deepEqual(measureRefs([plane, face("f1", "c1"), face("f2")]).map(nm), ["f2"]);
+  assert.deepEqual(measureRefs([face("a"), edge("b"), face("c")]).map((r) => [r.kind, nm(r)]), [["edge", "b"], ["face", "c"]]);
   assert.deepEqual(measureRefs([]), []);
+});
+
+test("measureRefs: pontos de encaixe entram como ponto com coordenadas", () => {
+  const pt = { kind: "point", p: [1, 2, 3], label: "Vértice" } as Pick;
+  assert.deepEqual(measureRefs([face("a"), pt]), [{ kind: "face", name: "a", hint: {} }, { kind: "point", p: [1, 2, 3], label: "Vértice" }]);
+});
+
+test("itemRows: um ponto mostra só as coordenadas", () => {
+  assert.deepEqual(itemRows({ kind: "point", name: "Vértice", type: "point", center: [1, 2.5, 0] }), [["Coordenadas", "(1; 2,5; 0) mm"]]);
 });
 
 test("typeLabel: nomes em português e «Outra» por omissão", () => {

@@ -22,6 +22,8 @@ export function mouseHostOf(v: Viewport): mouse.MouseHost {
     hitTest: (ev, accept) => v.hitTest(ev, accept),
     toPick: (h) => v.toPick(h),
     setHover: (h) => v.setHover(h),
+    updateSnap: (ev, h) => v.updateSnap(ev, h),
+    snapPick: (ev, h) => v.snapPick(ev, h),
     pushHistory: () => v.pushHistory(),
     rotateBy: (x, y, about) => v.rotateBy(x, y, about),
     panBy: (dx, dy) => v.panBy(dx, dy),

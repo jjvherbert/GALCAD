@@ -1,6 +1,5 @@
 // Textos da ferramenta Medir (C3b): rótulos dos tipos e linhas [rótulo, valor] já formatadas (pt-PT).
-import type { TopoRef } from "../doc/types-base.ts";
-import type { MeasureItem, MeasureResult } from "../kernel/measure.ts";
+import type { MeasureItem, MeasureRef, MeasureResult } from "../kernel/measure.ts";
 import type { Pick } from "./store-state.ts";
 
 const TYPE: Record<string, string> = {
@@ -13,11 +12,12 @@ export const typeLabel = (t: string) => TYPE[t] ?? "Outra";
 const fmt = (v: number, d = 3) => v.toLocaleString("pt-PT", { maximumFractionDigits: d, minimumFractionDigits: 0 });
 const pt = (p: readonly number[]) => p.map((c) => fmt(c, 2)).join("; ");
 
-/** Faces e arestas da seleção que se podem medir (até duas, só da peça ativa — não de componentes). */
-export function measureRefs(sel: Pick[]): TopoRef[] {
-  const out: TopoRef[] = [];
+/** Faces, arestas e pontos de encaixe da seleção que se podem medir (até dois, só da peça ativa — não de componentes). */
+export function measureRefs(sel: Pick[]): MeasureRef[] {
+  const out: MeasureRef[] = [];
   for (const s of sel) {
     if ((s.kind === "face" || s.kind === "edge") && !s.component) out.push({ kind: s.kind, name: s.name, hint: s.hint });
+    else if (s.kind === "point") out.push({ kind: "point", p: s.p, label: s.label });
   }
   return out.slice(-2);
 }
@@ -28,7 +28,7 @@ export function itemRows(it: MeasureItem): [string, string][] {
   if (it.area !== undefined) rows.push(["Área", `${fmt(it.area, 2)} mm²`]);
   if (it.length !== undefined) rows.push(["Comprimento", `${fmt(it.length)} mm`]);
   if (it.radius !== undefined) rows.push(["Raio", `${fmt(it.radius)} mm`], ["Diâmetro", `${fmt(2 * it.radius)} mm`]);
-  rows.push(["Centro", `(${pt(it.center)}) mm`]);
+  rows.push([it.kind === "point" ? "Coordenadas" : "Centro", `(${pt(it.center)}) mm`]);
   return rows;
 }
 
