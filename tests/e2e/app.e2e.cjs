@@ -148,7 +148,7 @@ async function main() {
     await p.click("button.cmd:has-text('Furo')");
     const field = (label) => p.locator(`.property-panel label.field:has(.field-label:text-is("${label}")) select`);
     await field("Tipo").selectOption("tapped");
-    await field("Rosca ISO métrica").selectOption("M8");
+    await field("Rosca").selectOption("M8");
     await field("Fim").selectOption("blind");
     await settle();
     await p.click(".property-panel button:has-text('OK')");
