@@ -100,6 +100,13 @@ async function main() {
     check("sair da pasta tira o realce", (await p.$eval(".viewport", (e) => e.dataset.highlightFaces)) === "0");
     await p.click("button[aria-label='Ações de Pasta1']"); await p.click(".tree-menu button:has-text('Dissolver pasta')");
     check("pasta dissolvida", (await p.locator(".feat.folder").count()) === 0);
+    // lista «Sólidos» (C6): cursor num sólido realça o corpo inteiro
+    await p.click("button[aria-label='Expandir Sólidos']");
+    check("Sólidos lista o corpo", (await p.locator(".feat.solid").count()) === 1, await p.textContent(".feat.solids"));
+    await p.hover(".feat.solid .name"); await p.waitForTimeout(100);
+    const hs = Number(await p.$eval(".viewport", (e) => e.dataset.highlightFaces)); check("cursor no sólido realça o corpo", hs > 0, String(hs));
+    await p.mouse.move(cx, vb.y + vb.height - 5); await p.waitForTimeout(100);
+    check("sair do sólido tira o realce", (await p.$eval(".viewport", (e) => e.dataset.highlightFaces)) === "0");
     // estilo fio de arame
     await p.click(".heads-up button[title='Estilo de visualização']"); await p.click(".heads-up .menu button:has-text('fio de arame')");
     // regiões: dois círculos sobrepostos → extrudir só a lente

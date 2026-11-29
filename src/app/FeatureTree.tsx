@@ -9,6 +9,7 @@ import { store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
 import { type Anchor, FloatingMenu, anchorOf } from "./FloatingMenu.tsx";
 import { inactivePluginFeature } from "./plugin-gate.ts";
+import { solidList } from "./solid-list.ts";
 
 
 export function FeatureTree() {
@@ -25,6 +26,8 @@ export function FeatureTree() {
   // pastas expandidas (por defeito recolhidas, como no FeatureManager) e pasta em renomeação
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
+  // lista «Sólidos» (recolhida por defeito)
+  const [openSolids, setOpenSolids] = useState(false);
   const rb = doc.rollback ?? doc.features.length;
   const absorbed = absorbedSketches(doc);
   const children = new Map<string, number[]>();
@@ -163,10 +166,22 @@ export function FeatureTree() {
     folderInfo.set(p.id, { expanded: openFolders.has(p.id) || hasSel || barIn, states: idx.map((j) => stateOf(doc.features[j], j)) });
   }
 
+  const solids = solidList(result?.mesh?.faces ?? [], doc.features);
   let barDone = false;
   return (
     <div class="tree" onClick={() => setMenu(null)}>
       <ul aria-label="Árvore de features">
+        {solids.length > 0 && (
+          <li class="feat solids">
+            <button class="icon twisty" aria-expanded={openSolids} aria-label={`${openSolids ? "Recolher" : "Expandir"} Sólidos`} onClick={(e) => { e.stopPropagation(); setOpenSolids(!openSolids); }}>{openSolids ? "▾" : "▸"}</button>
+            <span class="ic" aria-hidden="true">▣</span><span class="name">Sólidos ({solids.length})</span>
+          </li>
+        )}
+        {openSolids && solids.map((so) => (
+          <li key={`solido:${so.index}`} class="feat solid child" onMouseEnter={() => store.set({ hoverFeature: `solido:${so.index}` })} onMouseLeave={() => store.set({ hoverFeature: null })}>
+            <span class="twisty" aria-hidden="true" /><span class="ic" aria-hidden="true">◼</span><span class="name">{so.name}<span class="kind"> · {so.faces} faces</span></span>
+          </li>
+        ))}
         <li class="feat origin"><span class="twisty" aria-hidden="true" /><span class="ic">⌖</span><span class="name">Origem · planos XY, XZ, YZ</span></li>
         {doc.features.map((f, i) => {
           if (absorbed.has(f.id)) return null;
