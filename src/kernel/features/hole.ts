@@ -3,6 +3,7 @@
 import type { Feature, HoleFeature } from "../../doc/types.ts";
 import { evalParam } from "../../doc/variables.ts";
 import { HOLE_NOTE, METRIC } from "../../doc/holes.ts";
+import { holeCallout, num } from "../../doc/hole-callout.ts";
 import { isolatedPoints, type Seg } from "../../sketch/profiles.ts";
 import { type Ctx, type StepReport, modelSize } from "../context.ts";
 import { type Frame, to3D } from "../frame.ts";
@@ -76,6 +77,7 @@ export function hole(ctx: Ctx, f: HoleFeature & Feature, report: StepReport): Ct
 
   // roscado também aceita cabeça (rebaixo ou escareado na entrada); a rosca começa por baixo dela
   const head = f.head ?? "none";
+  let csAngle = 0;
   if (head === "counterbore") {
     const hd = P(f.headDiameter, "Diâmetro do rebaixo", size?.counterbore.d);
     const hh = P(f.headDepth, "Profundidade do rebaixo", size?.counterbore.depth);
@@ -88,6 +90,7 @@ export function hole(ctx: Ctx, f: HoleFeature & Feature, report: StepReport): Ct
     const ha = P(f.headAngle, "Ângulo do escareado", size?.countersink?.angle ?? 90);
     if (hd <= diameter) throw new Error("O escareado tem de ser maior que o furo");
     if (ha <= 0 || ha >= 180) throw new Error("Ângulo do escareado: tem de estar entre 0° e 180°");
+    csAngle = ha;
     g.cs = { r: hd / 2, depth: (hd / 2 - diameter / 2) / Math.tan((ha * Math.PI) / 360) };
     if (g.cs.depth >= depth) throw new Error("O escareado é mais profundo que o furo");
   }
@@ -100,8 +103,10 @@ export function hole(ctx: Ctx, f: HoleFeature & Feature, report: StepReport): Ct
 
   const rows: [string, string][] = [["Furos", String(points.length)]];
   if (f.kind === "clearance") rows.push(["Passagem", `${f.size} (${{ close: "fino", normal: "médio", loose: "largo" }[f.fit ?? "normal"]}) — ⌀${fmt(diameter)} mm`]);
+  let threadLength = depth;
   if (f.kind === "tapped") {
     const tl = through ? depth : P(f.threadDepth, "Comprimento roscado", depth);
+    threadLength = Math.min(tl, depth);
     const headDepth = g.cb?.depth ?? g.cs?.depth ?? 0;
     if (!through && tl <= headDepth) report.warnings.push("O comprimento roscado não passa da cabeça: a rosca fica sem filetes úteis");
     rows.push(["Rosca (cosmética)", `${f.size} × ${fmt(size!.pitch)}`], ["Broca", `⌀${fmt(diameter)} mm`], ["Comprimento roscado", through ? "passante" : `${fmt(Math.min(tl, depth))} mm`]);
@@ -110,6 +115,15 @@ export function hole(ctx: Ctx, f: HoleFeature & Feature, report: StepReport): Ct
   rows.push(["Fim", through ? "Passante" : `Cego, ${fmt(depth)} mm${g.tip ? `, ponta ${fmt(tipAngle)}°` : ", fundo plano"}`]);
   if (g.cb) rows.push(["Rebaixo", `⌀${fmt(g.cb.r * 2)} × ${fmt(g.cb.depth)} mm`]);
   if (g.cs) rows.push(["Escareado", `⌀${fmt(g.cs.r * 2)} mm`]);
+  const callout = holeCallout({
+    count: points.length,
+    diameter,
+    depth: through ? undefined : depth,
+    thread: f.kind === "tapped" ? { label: `${f.size!.replace(".", ",")}×${num(size!.pitch)}`, tolerance: "6H", length: threadLength } : undefined,
+    counterbore: g.cb ? { d: g.cb.r * 2, depth: g.cb.depth } : undefined,
+    countersink: g.cs ? { d: g.cs.r * 2, angle: csAngle } : undefined,
+  });
+  rows.push(["Nota", callout.join(" / ")]);
   report.info = { title: "Furo", rows, note: f.kind === "simple" ? undefined : HOLE_NOTE };
   return { ...ctx, body };
 }

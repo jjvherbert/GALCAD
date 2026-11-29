@@ -149,6 +149,8 @@ test("furos: roscado com escareado e com rebaixo na entrada", async () => {
   assert.ok(rows("f4")["Rosca (cosmética)"].startsWith("M6"));
   assert.ok(rows("f4")["Escareado"]);
   assert.ok(rows("f6")["Rebaixo"]);
+  assert.equal(rows("f4")["Nota"], "⌀5 passante / M6×1 - 6H passante / ⌵ ⌀6,6 × 90°");
+  assert.equal(rows("f6")["Nota"], "⌀6,8 passante / M8×1,25 - 6H passante / ⌴ ⌀12 ↧3");
   const names = r.ctx.body!.faces.map((f) => f.name);
   assert.ok(names.includes("f4:p1:cs"));
   assert.ok(names.includes("f6:p1:cbfloor"));
