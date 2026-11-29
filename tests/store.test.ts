@@ -317,3 +317,22 @@ test("pastas (C6): criar, juntar, tirar, renomear, dissolver — cada passo desf
   store.undo();
   assert.deepEqual(folders()![0].features, ["f91"]);
 });
+
+test("renomear (C6): nome único no documento — um repetido é recusado com mensagem", () => {
+  fresh();
+  let doc = store.state.doc;
+  for (let k = 0; k < 2; k++)
+    doc = { ...doc, features: [...doc.features, { id: `f${80 + k}`, name: `Plano${80 + k}`, type: "plane", base: { kind: "std", name: "XY" }, offset: k } as unknown as (typeof doc.features)[number]] };
+  store.commit(doc, "planos");
+  const name = (id: string) => store.state.doc.features.find((x) => x.id === id)!.name;
+  const l0 = store.history.undoLabel;
+  store.rename("f81", " Plano80 ");
+  assert.equal(name("f81"), "Plano81");
+  assert.match(store.state.message ?? "", /«Plano80» já está a ser usado/);
+  store.rename("f81", "Plano81"); // o próprio nome: nada muda, nem desfazer
+  assert.equal(store.history.undoLabel, l0);
+  store.rename("f81", " Base ");
+  assert.equal(name("f81"), "Base");
+  store.undo();
+  assert.equal(name("f81"), "Plano81");
+});
