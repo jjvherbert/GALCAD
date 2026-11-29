@@ -65,7 +65,7 @@ export class Viewport {
   regionMeshes: RegionMesh[] = [];
   hover: Hit | null = null;
   selected = new Set<string>();
-  featureHighlight: string | null = null;
+  featureHighlight: string | string[] | null = null;
   conditionFaces: Map<string, number> | null = null;
   /** Cor de base das faces pelo material (passo do material); null = cor do tema. */
   materialFaces: Map<string, number> | null = null;
@@ -378,7 +378,10 @@ export class Viewport {
   /** Realce vindo de fora do 3D (ex.: botão de um plano no painel); chave como `plane:{...}`. */
   setHoverKey(k: string | null) { if ((k ?? "") !== this.extHover) { this.extHover = k ?? ""; this.recolor(); } }
   /** Realça as faces criadas por uma feature (ao passar o rato na árvore). */
-  setFeatureHighlight(fid: string | null) { if (fid !== this.featureHighlight) { this.featureHighlight = fid; this.recolor(); } }
+  setFeatureHighlight(fid: string | string[] | null) {
+    const same = Array.isArray(fid) && Array.isArray(this.featureHighlight) ? fid.join() === this.featureHighlight.join() : fid === this.featureHighlight;
+    if (!same) { this.featureHighlight = fid; this.recolor(); }
+  }
   /** Cores das faces com condições de simulação (espaços FEM/CFD): o modelo mostra onde estão os apoios e as cargas. */
   setConditionFaces(m: Map<string, number> | null) {
     const same = m && this.conditionFaces && m.size === this.conditionFaces.size && [...m].every(([k, v]) => this.conditionFaces!.get(k) === v);

@@ -147,7 +147,11 @@ function App() {
   }, [st.result, asmView, st.active, st.selection, st.edit, st.mateEdit, st.pickTarget, st.choosingPlane, st.sketch?.id, st.interference, st.settings.showPlanes]);
 
   useEffect(() => { vp.current?.setAccept(st.pickTarget?.accept ?? null); }, [st.pickTarget]);
-  useEffect(() => { vp.current?.setFeatureHighlight(st.hoverFeature); }, [st.hoverFeature]);
+  // "pasta:<id>" (cursor sobre uma pasta da árvore) realça todos os membros
+  useEffect(() => {
+    const h = st.hoverFeature;
+    vp.current?.setFeatureHighlight(h?.startsWith("pasta:") ? st.doc.folders?.find((p) => p.id === h.slice(6))?.features ?? null : h);
+  }, [st.hoverFeature, st.doc.folders]);
   useEffect(() => { vp.current?.setPreviewFeature(st.edit?.id ?? null); }, [st.edit?.id]);
   useEffect(() => { if (st.confirmed) vp.current?.flashFeature(st.confirmed.id); }, [st.confirmed]);
   // espaços FEM/CFD: o modelo mostra as faces com condições (apoios, cargas, entrada/saída)

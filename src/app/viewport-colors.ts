@@ -22,7 +22,8 @@ export interface ColorState {
   selected: Set<string>;
   /** Chave do elemento sob o cursor (ou do realce vindo de fora do 3D); "" se nenhum. */
   hoverKey: string;
-  featureHighlight: string | null;
+  /** Feature (id), lista de features (membros de uma pasta) ou componente ("@c2") a realçar. */
+  featureHighlight: string | string[] | null;
   previewFeature: string | null;
   /** Faces (nome) e arestas (`edge:nome`) com condições → cor da condição. */
   conditionFaces: Map<string, number> | null;
@@ -54,8 +55,11 @@ export function recolor(s: ColorState, data: DOMStringMap) {
   const col = s.faceMesh.geometry.getAttribute("color") as THREE.BufferAttribute;
   const c = new THREE.Color();
   // "@c2" realça o componente c2 da montagem (nomes "c2|…" e "c2/…|…")
-  const fhComp = s.featureHighlight?.startsWith("@") ? s.featureHighlight.slice(1) : null;
-  const fh = s.featureHighlight && !fhComp ? `${s.featureHighlight}:` : null;
+  const fhOne = typeof s.featureHighlight === "string" ? s.featureHighlight : null;
+  const fhComp = fhOne?.startsWith("@") ? fhOne.slice(1) : null;
+  const fh = (Array.isArray(s.featureHighlight) ? s.featureHighlight : fhOne && !fhComp ? [fhOne] : []).map((id) => `${id}:`);
+  const inFh = (name: string) => fh.some((x) => name.startsWith(x));
+  let fhFaces = 0;
   const pv = s.previewFeature ? `${s.previewFeature}:` : null;
   const a = s.analysis;
   const nrm = s.mesh.normals;
@@ -67,8 +71,9 @@ export function recolor(s: ColorState, data: DOMStringMap) {
   s.mesh.faces.forEach((f, i) => {
     const k = `face:${f.name}`;
     const [lo, hi] = s.faceVerts[i];
+    if (inFh(f.name)) fhFaces++;
     const inComp = fhComp && (f.name.startsWith(`${fhComp}|`) || f.name.startsWith(`${fhComp}/`));
-    const flat = s.selected.has(k) ? s.theme.sel : k === hoverKey ? s.theme.hover : (fh && f.name.startsWith(fh)) || inComp ? s.theme.feat : pv && f.name.startsWith(pv) ? s.theme.preview : s.conditionFaces?.get(f.name) ?? null;
+    const flat = s.selected.has(k) ? s.theme.sel : k === hoverKey ? s.theme.hover : inFh(f.name) || inComp ? s.theme.feat : pv && f.name.startsWith(pv) ? s.theme.preview : s.conditionFaces?.get(f.name) ?? null;
     if (flat === null && (dir || curv)) {
       for (let v = lo; v <= hi; v++) {
         if (dir) {
@@ -86,6 +91,7 @@ export function recolor(s: ColorState, data: DOMStringMap) {
     for (let v = lo; v <= hi; v++) col.setXYZ(v, c.r, c.g, c.b);
   });
   col.needsUpdate = true;
+  data.highlightFaces = String(fhFaces);
   data.previewFaces = String(pv ? s.mesh.faces.filter((f) => f.name.startsWith(pv)).length : 0);
   const ecol = s.edgeLines.geometry.getAttribute("color") as THREE.BufferAttribute;
   const dev = a?.kind === "deviation" && a.data ? new Map(a.data.edges.map((x) => [x.name, x.deg])) : null;

@@ -128,7 +128,7 @@ export function FeatureTree() {
     const worst = expanded ? null : states.includes("error") ? "error" : states.includes("warning") ? "warning" : null;
     const mid = `pasta:${p.id}`;
     return (
-      <li key={mid} class="feat folder">
+      <li key={mid} class="feat folder" onMouseEnter={() => store.set({ hoverFeature: mid })} onMouseLeave={() => store.set({ hoverFeature: null })}>
         <button class="icon twisty" aria-expanded={expanded} aria-label={`${expanded ? "Recolher" : "Expandir"} ${p.name}`}
           onClick={(e) => { e.stopPropagation(); const n = new Set(openFolders); if (expanded) n.delete(p.id); else n.add(p.id); setOpenFolders(n); }}>{expanded ? "▾" : "▸"}</button>
         <span class="ic" aria-hidden="true">📁</span>
