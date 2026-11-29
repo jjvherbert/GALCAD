@@ -405,3 +405,13 @@ test("filete/chanfro numa aresta tangente (já arredondada): erro claro", async 
     assert.match(r.status[id].error!, /tangente/);
   }
 });
+
+test("contorno aberto: o erro da extrusão diz a folga e onde fica", async () => {
+  const s = new SketchBuilder();
+  const a = s.point(0, 0), b = s.point(2, 0), c = s.point(2, 2), d = s.point(0, 2);
+  s.line(a, b); s.line(b, c); s.line(c, d);
+  const { doc: dd } = doc(s.build(), { type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 5 } });
+  const r = await new Engine().rebuild(dd);
+  assert.equal(r.status.f2.state, "error");
+  assert.match(r.status.f2.error!, /não tem contornos fechados \(contorno aberto: folga de 2 mm entre /);
+});

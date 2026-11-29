@@ -241,3 +241,44 @@ export function entitySeg(entities: Record<string, SketchEntity>, id: string): S
   return null;
 }
 
+
+/** Extremo livre de uma cadeia aberta: posição e entidade a que pertence. */
+export interface OpenEnd { p: P2; entity: string }
+
+const segStart = (s: Seg): P2 | null =>
+  s.kind === "line" ? s.a : s.kind === "arc" ? s.from : s.kind === "spline" ? s.beziers[0][0] : null;
+const segEnd = (s: Seg): P2 | null =>
+  s.kind === "line" ? s.b : s.kind === "arc" ? s.to : s.kind === "spline" ? s.beziers[s.beziers.length - 1][3] : null;
+
+/**
+ * Folga mais pequena entre extremos livres das cadeias abertas (C5): diz onde falta fechar o
+ * contorno. Junta os dois extremos de uma mesma cadeia (ex.: triângulo por fechar) ou de cadeias
+ * diferentes; `null` se não houver cadeias abertas.
+ */
+export function openGap(p: Profiles): { d: number; a: OpenEnd; b: OpenEnd } | null {
+  const ends: OpenEnd[] = [];
+  for (const ch of p.chains) {
+    if (ch.closed || !ch.segs.length) continue;
+    const first = ch.segs[0], last = ch.segs[ch.segs.length - 1];
+    const a = segStart(first), b = segEnd(last);
+    if (a) ends.push({ p: a, entity: first.entity });
+    if (b) ends.push({ p: b, entity: last.entity });
+  }
+  let best: { d: number; a: OpenEnd; b: OpenEnd } | null = null;
+  for (let i = 0; i < ends.length; i++) {
+    for (let j = i + 1; j < ends.length; j++) {
+      const d = dist(ends[i].p, ends[j].p);
+      if (!best || d < best.d) best = { d, a: ends[i], b: ends[j] };
+    }
+  }
+  return best;
+}
+
+const num = (v: number) => (Math.round(v * 1000) / 1000).toLocaleString("pt-PT", { maximumFractionDigits: 3 });
+const at = (e: OpenEnd) => `${e.entity} (${num(e.p[0])}; ${num(e.p[1])})`;
+
+/** Texto da folga para a mensagem de erro, ex.: «folga de 2 mm entre L1 (10; 0) e L3 (12; 0)». */
+export function openGapText(p: Profiles): string | null {
+  const g = openGap(p);
+  return g ? `contorno aberto: folga de ${num(g.d)} mm entre ${at(g.a)} e ${at(g.b)}` : null;
+}
