@@ -250,3 +250,18 @@ test("barra do esboço: editar um esboço existente e extrudir atualiza-o em vez
   store.undo();
   assert.equal(store.state.doc.features.find((f) => f.id === id)?.name, "EsboçoC5");
 });
+
+test("barra do esboço: escolher uma região na extrusão fica gravado e um só desfazer repõe tudo", () => {
+  const sk = sketchWithLine();
+  const ids0 = store.state.doc.features.map((f) => f.id);
+  store.featureFromSketch("extrude");
+  const fid = store.state.edit!.draft.id;
+  const pick = [{ sig: ["l1", "l2", "l3", "l4"], seed: [5, 5] as [number, number] }];
+  store.updateDraft({ regions: pick } as Partial<NonNullable<typeof store.state.edit>["draft"]>);
+  store.confirmEdit();
+  const f = store.state.doc.features.find((x) => x.id === fid) as { sketch?: string; regions?: unknown };
+  assert.equal(f.sketch, sk.id);
+  assert.deepEqual(f.regions, pick);
+  store.undo();
+  assert.deepEqual(store.state.doc.features.map((x) => x.id), ids0);
+});
