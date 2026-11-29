@@ -31,4 +31,5 @@ export const METRIC_SIZES = Object.keys(METRIC);
 export const HOLE_NOTE =
   "Diâmetros de passagem: ISO 273. Brocas para roscar: D − P (ISO 261, passo grosso). " +
   "Rebaixos e escareados: valores típicos (ISO 4762 / ISO 10642), a confirmar com o fornecedor dos parafusos. " +
+  "Escareado num furo roscado: chanfro de entrada até ao ⌀ de passagem normal, por omissão. " +
   "A rosca é cosmética: não é modelada no sólido.";
