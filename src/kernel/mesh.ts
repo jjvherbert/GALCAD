@@ -26,6 +26,8 @@ export interface EdgeGroup {
   type: string;
   /** Aresta de uma curva 3D (sem faces). */
   curve?: boolean;
+  /** Centro do círculo/arco (encaixe «centro» na ferramenta Medir). */
+  center?: Vec3;
 }
 
 export interface MeshData {
@@ -68,7 +70,7 @@ export function meshBody(body: NamedBody, tolerance?: number, owner: (name: stri
   const edges: EdgeGroup[] = e.edgeGroups.map((g) => {
     const ne = edgeByHash.get(g.edgeId);
     const p = ne ? edgeProps(ne.edge) : undefined;
-    return { start: g.start, count: g.count, name: ne?.name ?? "?", mid: r4(p?.mid ?? [0, 0, 0]), dir: p?.dir && r4(p.dir), type: p?.type ?? "?", curve: ne ? !ne.faces.length || undefined : undefined };
+    return { start: g.start, count: g.count, name: ne?.name ?? "?", mid: r4(p?.mid ?? [0, 0, 0]), dir: p?.dir && r4(p.dir), type: p?.type ?? "?", curve: ne ? !ne.faces.length || undefined : undefined, center: p?.type === "circle" && p.center ? r4(p.center) : undefined };
   });
   shape.delete();
   return {

@@ -47,6 +47,9 @@ export interface MouseHost {
   hitTest(ev: { clientX: number; clientY: number }, accept?: PickKind[] | null): Hit | null;
   toPick(h: Hit): Pick;
   setHover(h: Hit | null): void;
+  /** Encaixe 3D da Medir sob o cursor (C3b). */
+  updateSnap(ev: { clientX: number; clientY: number }, h: Hit | null): void;
+  snapPick(ev: { clientX: number; clientY: number }, h: Hit): Pick | null;
   pushHistory(): void;
   rotateBy(degX: number, degY: number, aboutPoint: THREE.Vector3): void;
   panBy(dx: number, dy: number): void;
@@ -102,7 +105,7 @@ export function onDown(v: MouseHost, s: MouseState, e: PointerEvent) {
 export function onMove(v: MouseHost, s: MouseState, e: PointerEvent) {
   const p = v.local(e);
   const d = s.drag;
-  if (!d) { v.setHover(v.hitTest(e)); return; }
+  if (!d) { const h = v.hitTest(e); v.setHover(h); v.updateSnap(e, h); return; }
   const dx = p[0] - d.last[0], dy = p[1] - d.last[1];
   if (!d.moved && Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) > 4) {
     d.moved = true;
@@ -198,7 +201,7 @@ export function onUp(v: MouseHost, s: MouseState, e: PointerEvent) {
   if (d.moved) return;
   const h = v.hitTest(e);
   if (!h) { v.onEmptyClick(); return; }
-  v.onPick(v.toPick(h), e.ctrlKey || e.shiftKey || e.metaKey, [e.clientX, e.clientY]);
+  v.onPick(v.snapPick(e, h) ?? v.toPick(h), e.ctrlKey || e.shiftKey || e.metaKey, [e.clientX, e.clientY]);
 }
 
 export function onDblClick(v: MouseHost, e: MouseEvent) {

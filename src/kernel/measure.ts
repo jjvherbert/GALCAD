@@ -3,10 +3,13 @@
 // o ângulo entre planos, retas e eixos. Como a ferramenta Medir do SolidWorks: só lê o modelo.
 import type { TopoRef, Vec3 } from "../doc/types-base.ts";
 import { type Ctx, type StepReport, edges as resolveEdges, faces as resolveFaces } from "./context.ts";
-import { closestPoints, edgeProps, faceProps, v3, type TopoDS_Shape } from "./occ.ts";
+import { closestPoints, edgeProps, faceProps, v3, vertexAt, type TopoDS_Shape } from "./occ.ts";
+
+/** Entidade a medir: face/aresta pelo nome, ou um ponto de encaixe (vértice, meio, centro). */
+export type MeasureRef = TopoRef | { kind: "point"; p: Vec3; label: string };
 
 export interface MeasureItem {
-  kind: "face" | "edge";
+  kind: "face" | "edge" | "point";
   name: string;
   /** Tipo de superfície ("plane", "cylinder", ...) ou de curva ("line", "circle", ...). */
   type: string;
@@ -16,7 +19,7 @@ export interface MeasureItem {
   length?: number;
   /** Cilindro, esfera ou círculo. */
   radius?: number;
-  /** Centro do círculo/esfera ou centro de massa da face/aresta. */
+  /** Centro do círculo/esfera, centro de massa da face/aresta, ou o próprio ponto. */
   center: Vec3;
 }
 
@@ -41,7 +44,8 @@ export interface MeasureResult {
 
 interface Resolved { item: MeasureItem; shape: TopoDS_Shape; trueCenter: boolean; dir?: { v: Vec3; plane: boolean } }
 
-function resolve(ctx: Ctx, ref: TopoRef, report: StepReport): Resolved {
+function resolve(ctx: Ctx, ref: MeasureRef, report: StepReport): Resolved {
+  if (ref.kind === "point") return { item: { kind: "point", name: ref.label, type: "point", center: ref.p }, shape: vertexAt(ref.p), trueCenter: true };
   if (ref.kind === "face") {
     const [nf] = resolveFaces(ctx, [{ kind: "face", name: ref.name, hint: ref.hint }], report);
     const p = faceProps(nf.face);
@@ -69,8 +73,8 @@ function angleBetween(a: { v: Vec3; plane: boolean }, b: { v: Vec3; plane: boole
   return a.plane === b.plane ? t : 90 - t;
 }
 
-/** Mede uma ou duas faces/arestas do corpo atual. */
-export function measure(ctx: Ctx, refs: TopoRef[]): MeasureResult {
+/** Mede uma ou duas faces/arestas/pontos do corpo atual. */
+export function measure(ctx: Ctx, refs: MeasureRef[]): MeasureResult {
   if (!ctx.body && !ctx.sheets.size) throw new Error("A peça não tem corpo para medir");
   if (!refs.length) throw new Error("Escolhe uma face ou aresta para medir");
   const report: StepReport = { warnings: [] };

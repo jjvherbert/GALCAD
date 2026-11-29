@@ -23,7 +23,9 @@ export type Pick =
   | { kind: "edge"; name: string; hint: GeoHint; type: string; point?: Vec3; component?: string }
   | { kind: "plane"; ref: PlaneRef; label: string }
   | { kind: "axis"; ref: AxisRef; label: string }
-  | { kind: "region"; sketch: string; sig: string[]; seed: [number, number] };
+  | { kind: "region"; sketch: string; sig: string[]; seed: [number, number] }
+  /** Ponto de encaixe 3D (vértice, meio de aresta, centro) — só na ferramenta Medir. */
+  | { kind: "point"; p: Vec3; label: string };
 
 export type PickKind = Pick["kind"];
 

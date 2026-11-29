@@ -54,7 +54,7 @@ import { pl } from "../doc/plural.ts";
 
 function selectedKeys(): string[] {
   const { selection, edit, mateEdit } = store.state;
-  const keys = selection.map((p) => (p.kind === "face" || p.kind === "edge" ? `${p.kind}:${p.name}` : p.kind === "region" ? `region:${p.sig.join("+")}` : `plane:${JSON.stringify(p.ref)}`));
+  const keys = selection.map((p) => (p.kind === "face" || p.kind === "edge" ? `${p.kind}:${p.name}` : p.kind === "region" ? `region:${p.sig.join("+")}` : p.kind === "point" ? `point:${p.p.join(",")}` : `plane:${JSON.stringify(p.ref)}`));
   const d = edit?.draft as Record<string, unknown> | undefined;
   for (const field of ["refs", "faces"]) {
     const refs = d?.[field];
@@ -212,6 +212,13 @@ function App() {
       id: x.id, text: x.text, anchor: x.anchor, normal: x.normal, kind: doc.pmi?.find((p) => p.id === x.id)?.kind ?? "note", error: x.errors.length > 0, selected: st.pmiSel === x.id,
     })) : null);
   }, [st.result, st.sidePanel, st.pmiView, st.pmiSel, st.active, st.sketch]);
+  // encaixe 3D da Medir (vértices, meios, centros) só com a ferramenta aberta numa peça
+  useEffect(() => {
+    const v = vp.current;
+    if (!v) return;
+    v.measuring = st.measuring && !st.pickTarget && st.active.kind === "part" && !st.sketch;
+    if (!v.measuring) v.clearSnap();
+  }, [st.measuring, st.pickTarget, st.active, st.sketch]);
   // rede de controlo da forma livre em edição
   useEffect(() => {
     const d = st.edit?.draft;
@@ -308,7 +315,7 @@ function App() {
           {st.analysis && !st.sketch && <AnalysisPanel />}
           {st.measuring && !st.sketch && kind === "part" && <MeasurePanel />}
           {st.sketch && <SketchEditor key={st.sketch.id} result={r} />}
-          {st.pickTarget && !st.sketch && <div class="pick-banner">Modo de seleção: {st.pickTarget.accept.map((a) => ({ face: "faces", edge: "arestas", plane: "planos", axis: "eixos", region: "regiões" })[a]).join(" / ")} · Esc para terminar</div>}
+          {st.pickTarget && !st.sketch && <div class="pick-banner">Modo de seleção: {st.pickTarget.accept.map((a) => ({ face: "faces", edge: "arestas", plane: "planos", axis: "eixos", region: "regiões", point: "pontos" })[a]).join(" / ")} · Esc para terminar</div>}
           {!st.sketch && /^seed\d+$/.test(st.pickTarget?.field ?? "") && <SeedHud />}
           {simWs && !st.sketch && <LiveMeshStale />}
           {st.workspace === "fem" && !st.sketch && <div class="vp-legends">{matColors && <MaterialLegend colors={matColors} />}{contacts && <ContactLegend colors={contacts} />}<LoadLegend /></div>}

@@ -163,11 +163,11 @@ export function pick(s: Store, p: Pick, additive: boolean) {
   const t = s.state.pickTarget;
   if (t) {
     if (t.accept.includes(p.kind)) pickHandlers.get(t.field)?.(p);
-    else s.set({ message: `Este campo aceita: ${t.accept.map((k) => ({ face: "faces", edge: "arestas", plane: "planos", axis: "eixos", region: "regiões" })[k]).join(", ")}` });
+    else s.set({ message: `Este campo aceita: ${t.accept.map((k) => ({ face: "faces", edge: "arestas", plane: "planos", axis: "eixos", region: "regiões", point: "pontos" })[k]).join(", ")}` });
     return;
   }
   if (p.kind === "region") return; // regiões só se escolhem em campos de feature
-  const key = (x: Pick) => (x.kind === "face" || x.kind === "edge" ? `${x.kind}:${x.name}` : x.kind === "region" ? `region:${x.sig.join("+")}` : `${x.kind}:${JSON.stringify(x.ref)}`);
+  const key = (x: Pick) => (x.kind === "face" || x.kind === "edge" ? `${x.kind}:${x.name}` : x.kind === "region" ? `region:${x.sig.join("+")}` : x.kind === "point" ? `point:${x.p.join(",")}` : `${x.kind}:${JSON.stringify(x.ref)}`);
   const sel = s.state.selection;
   const has = sel.some((s) => key(s) === key(p));
   s.set({ selection: additive ? (has ? sel.filter((s) => key(s) !== key(p)) : [...sel, p]) : has && sel.length === 1 ? [] : [p] });
@@ -179,7 +179,7 @@ export function clearSelection(s: Store) { s.set({ selection: [], contextToolbar
 export function setSelection(s: Store, picks: Pick[], additive: boolean) {
   const t = s.state.pickTarget;
   if (t) { for (const p of picks) if (t.accept.includes(p.kind)) pickHandlers.get(t.field)?.(p); return; }
-  const key = (x: Pick) => (x.kind === "face" || x.kind === "edge" ? `${x.kind}:${x.name}` : x.kind === "region" ? `region:${x.sig.join("+")}` : `${x.kind}:${JSON.stringify(x.ref)}`);
+  const key = (x: Pick) => (x.kind === "face" || x.kind === "edge" ? `${x.kind}:${x.name}` : x.kind === "region" ? `region:${x.sig.join("+")}` : x.kind === "point" ? `point:${x.p.join(",")}` : `${x.kind}:${JSON.stringify(x.ref)}`);
   const base = additive ? s.state.selection : [];
   const seen = new Set(base.map(key));
   s.set({ selection: [...base, ...picks.filter((p) => !seen.has(key(p)))], contextToolbar: null });

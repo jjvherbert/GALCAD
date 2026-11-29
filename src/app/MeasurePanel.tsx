@@ -15,7 +15,7 @@ export function MeasurePanel() {
   const st = useStoreKeys("selection", "doc", "project", "result");
   const [res, setRes] = useState<{ r: MeasureResult | null; err: string }>({ r: null, err: "" });
   const refs = measureRefs(st.selection);
-  const key = JSON.stringify(refs.map((r) => [r.kind, r.name]));
+  const key = JSON.stringify(refs.map((r) => (r.kind === "point" ? [r.kind, r.p] : [r.kind, r.name])));
 
   useEffect(() => {
     if (!refs.length) { setRes({ r: null, err: "" }); return; }
@@ -42,11 +42,11 @@ export function MeasurePanel() {
         <b>Medir</b>
         <button class="icon" aria-label="Fechar Medir" onClick={() => store.set({ measuring: false })}>✕</button>
       </div>
-      {!refs.length && <p class="muted">Escolha uma ou duas faces/arestas (Ctrl+clique para a segunda).</p>}
+      {!refs.length && <p class="muted">Escolha uma ou duas faces, arestas ou pontos (Ctrl+clique para a segunda). Perto de um vértice, meio de aresta ou centro, o cursor encaixa no ponto.</p>}
       {res.err && <p class="error-text">{res.err}</p>}
       {r && r.items.map((it, i) => (
         <div class="measure-item" key={i}>
-          <div class="measure-title" title={it.name}>{it.kind === "face" ? "Face" : "Aresta"} · {typeLabel(it.type)} · {describeName(st.doc, it.name)}</div>
+          <div class="measure-title" title={it.name}>{it.kind === "point" ? `Ponto · ${it.name}` : `${it.kind === "face" ? "Face" : "Aresta"} · ${typeLabel(it.type)} · ${describeName(st.doc, it.name)}`}</div>
           <Rows rows={itemRows(it)} />
         </div>
       ))}

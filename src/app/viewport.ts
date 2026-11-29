@@ -28,6 +28,7 @@ import * as mouse from "./viewport-mouse.ts";
 import * as nav from "./viewport-nav.ts";
 import * as layers from "./viewport-layers.ts";
 import * as hover from "./viewport-hover.ts";
+import { nearestSnap, type Snap, snapCandidates } from "./viewport-snap.ts";
 import { type SeedLabel, buildAdviceGhosts, buildSeedMarks, placeSeedLabels } from "./viewport-seeds.ts";
 import type { SeedPreview } from "../kernel/sim-fem.ts";
 import { mouseHostOf } from "./viewport-host.ts";
@@ -78,6 +79,10 @@ export class Viewport {
   private accept: PickKind[] | null = null;
   private mouse = mouse.newMouseState();
   private mouseHost = mouseHostOf(this);
+  /** Ferramenta Medir ativa: o cursor encaixa em vértices, meios e centros (C3b). */
+  measuring = false;
+  snap: Snap | null = null;
+  snapMarker: THREE.Points;
   history: CamState[] = [];
   boxEl: HTMLDivElement;
   gestureEl: HTMLDivElement;
@@ -124,7 +129,12 @@ export class Viewport {
     this.pivotMarker = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0xf97316, depthTest: false }));
     this.pivotMarker.visible = false;
     this.pivotMarker.renderOrder = 10;
-    this.scene.add(this.camera, this.bodyGroup, this.refGroup, this.sketchGroup, this.regionGroup, this.pivotMarker);
+    const sg = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0], 3));
+    this.snapMarker = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xf97316, size: 11, sizeAttenuation: false, depthTest: false }));
+    this.snapMarker.visible = false;
+    this.snapMarker.renderOrder = 11;
+    this.snapMarker.frustumCulled = false;
+    this.scene.add(this.camera, this.bodyGroup, this.refGroup, this.sketchGroup, this.regionGroup, this.pivotMarker, this.snapMarker);
     this.boxEl = Object.assign(document.createElement("div"), { className: "box-select" });
     this.gestureEl = Object.assign(document.createElement("div"), { className: "gesture-trail" });
     el.append(this.boxEl, this.gestureEl);
@@ -138,7 +148,7 @@ export class Viewport {
     cv.addEventListener("pointermove", (e) => this.onMove(e));
     cv.addEventListener("pointerup", (e) => this.onUp(e));
     cv.addEventListener("pointercancel", () => mouse.onCancel(this.mouseHost, this.mouse));
-    cv.addEventListener("pointerleave", () => { if (!this.mouse.drag) this.setHover(null); });
+    cv.addEventListener("pointerleave", () => { if (!this.mouse.drag) { this.setHover(null); this.clearSnap(); } });
     cv.addEventListener("wheel", (e) => { if (e.shiftKey && this.onSeedWheel?.(e.deltaY < 0 ? 1 : -1)) e.preventDefault(); else this.onWheel(e); }, { passive: false });
     cv.addEventListener("contextmenu", (e) => e.preventDefault());
     cv.addEventListener("dblclick", (e) => this.onDblClick(e));
@@ -488,6 +498,26 @@ export class Viewport {
 
   hitTest(ev: { clientX: number; clientY: number }, accept = this.accept): Hit | null {
     return select.hitTest(this.ray, this.camera, this.renderer.domElement, ev, accept, { mesh: this.mesh, faceMesh: this.faceMesh, edgeLines: this.edgeLines, faceOfTri: this.faceOfTri, regionMeshes: this.regionMeshes, planeMeshes: this.planeMeshes }, this.worldPerPx(), this.settings.displayStyle === "wireframe");
+  }
+
+  /** Encaixe da Medir sob o cursor: marca o ponto e expõe-no em `data-snap`. */
+  updateSnap(ev: { clientX: number; clientY: number }, h: Hit | null) {
+    const w = this.el.clientWidth, ht = this.el.clientHeight, v = new THREE.Vector3();
+    const s = this.measuring && h ? nearestSnap(snapCandidates(h, this.mesh), (p) => {
+      v.set(p[0], p[1], p[2]).project(this.camera);
+      return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * ht];
+    }, this.local(ev)) : null;
+    this.snap = s;
+    this.snapMarker.visible = !!s;
+    if (s) { this.snapMarker.position.set(s.p[0], s.p[1], s.p[2]); this.el.dataset.snap = s.label; } else delete this.el.dataset.snap;
+  }
+
+  clearSnap() { this.updateSnap({ clientX: 0, clientY: 0 }, null); }
+
+  /** Ponto de encaixe sob o cursor, se houver (Medir). */
+  snapPick(ev: { clientX: number; clientY: number }, h: Hit): Pick | null {
+    this.updateSnap(ev, h);
+    return this.snap ? { kind: "point", p: this.snap.p, label: this.snap.label } : null;
   }
 
   toPick(h: Hit): Pick {
