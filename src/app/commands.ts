@@ -211,7 +211,7 @@ export const COMMANDS: Command[] = [
   // desenho
   ...([
     ["dr.view.projected", "Vista projetada", "⊞", "projected"], ["dr.view.section", "Vista de corte", "⊟", "section"], ["dr.view.detail", "Vista de pormenor", "⊙", "detail"], ["dr.view.aux", "Vista auxiliar", "⟋", "auxiliary"],
-    ["dr.dim", "Cota inteligente", "↔", "dim"], ["dr.note", "Nota", "A", "note"], ["dr.gdt", "Tolerância geométrica", "⌖", "gdt"], ["dr.datum", "Referência (datum)", "▣", "datum"],
+    ["dr.dim", "Cota inteligente", "↔", "dim"], ["dr.note", "Nota", "A", "note"], ["dr.hole", "Nota de furo", "⌀", "hole"], ["dr.gdt", "Tolerância geométrica", "⌖", "gdt"], ["dr.datum", "Referência (datum)", "▣", "datum"],
     ["dr.surface", "Estado de superfície", "√", "surface"], ["dr.weld", "Símbolo de soldadura", "⌳", "weld"], ["dr.balloon", "Balão", "①", "balloon"], ["dr.bom", "Tabela de BOM", "☰", "bom"],
   ] as const).map(([id, label, icon, kind]): Command => ({
     id, label, short: label.replace(/^Vista (de )?/, "").replace(/^./, (c) => c.toUpperCase()), group: "Desenho", icon, repeatable: true,

@@ -122,6 +122,15 @@ function annotation(ctx: Ctx, project: CadProject, a0: Annotation): Prim[] {
       if (tip) out.push(...leader([a.at[0] - 1, a.at[1] + h / 2], tip, ref));
       return out;
     }
+    case "hole": {
+      const h = a.height ?? 3.5;
+      const lines = holeLines(ctx.d, ctx.res, a.leader);
+      if (!lines) ctx.warnings.push("Nota de furo de uma aresta que já não é de um furo");
+      const out: Prim[] = (lines ?? ["?"]).map((l, i) => ({ t: "text", at: [a.at[0], a.at[1] - i * h * 1.5], text: l, h, layer: lines ? "text" : "error", ref }) as Prim);
+      const tip = anchorPoint(ctx, a.leader);
+      if (tip) out.push(...leader([a.at[0] - 1, a.at[1] + h / 2], tip, ref));
+      return out;
+    }
     case "gdt": {
       const h = 7;
       const cells: { w: number; draw: (x: number) => Prim[] }[] = [
@@ -193,6 +202,30 @@ export function rootAssembly(d: DrawingDoc, v: DrawingView, depth = 0): string |
   if (v.kind === "model") return v.source.kind === "assembly" ? v.source.id : null;
   const p = d.views.find((x) => x.id === v.parent);
   return p && depth < 20 ? rootAssembly(d, p, depth + 1) : null;
+}
+
+/** Peça ou montagem de origem de uma vista (pela cadeia de vistas-mãe). */
+export function rootSource(d: DrawingDoc, v: DrawingView, depth = 0): string | null {
+  if (v.kind === "model") return v.source.id;
+  const p = d.views.find((x) => x.id === v.parent);
+  return p && depth < 20 ? rootSource(d, p, depth + 1) : null;
+}
+
+/**
+ * Nota do furo a que a aresta pertence. A aresta chama-se pelas faces vizinhas ("{f2:end:l5&f6:p1:wall}#0",
+ * com "caminho|" à frente na montagem); é de um furo se uma dessas faces for do furo (feature antes do primeiro ":").
+ */
+export function holeLines(d: DrawingDoc, res: DrawingResponse | null, anchor: { view: string; edge: string }): string[] | undefined {
+  const v = d.views.find((x) => x.id === anchor.view);
+  const src = v && rootSource(d, v);
+  const holes = src ? res?.sources[src]?.holes : undefined;
+  const m = holes && /^(.*\|)?\{(.*)\}(#\d+)?$/.exec(anchor.edge);
+  if (!m) return undefined;
+  for (const face of m[2].split("&")) {
+    const lines = holes[(m[1] ?? "") + face.split(":")[0]];
+    if (lines) return lines;
+  }
+  return undefined;
 }
 
 function bomTable(ctx: Ctx, project: CadProject, a: Extract<Annotation, { kind: "bom" }>): Prim[] {

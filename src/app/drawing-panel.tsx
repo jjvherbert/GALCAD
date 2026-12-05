@@ -9,6 +9,7 @@ import { store, useStoreKeys } from "./store.ts";
 import { Check, Field, Select } from "./forms.tsx";
 import { pl } from "../doc/plural.ts";
 import { viewEdgeCurve } from "../drawing/render-dim.ts";
+import { holeLines } from "../drawing/render.ts";
 import type { DrawingResponse } from "../kernel/protocol.ts";
 
 export function rootAsmOf(d: DrawingDoc, v: DrawingView, depth = 0): string | null {
@@ -142,7 +143,7 @@ function AnnProps({ d, a, res }: { d: DrawingDoc; a: Annotation; res: DrawingRes
   const text = (label: string, value: string | undefined, key: string) => <Field label={label}><input value={value ?? ""} onChange={(e) => set({ [key]: (e.target as HTMLInputElement).value } as Partial<Annotation>)} /></Field>;
   return (
     <div class="property-panel inline">
-      <h3>{{ dim: "Cota", note: "Nota", gdt: "Tolerância geométrica", datum: "Referência", surface: "Estado de superfície", weld: "Soldadura", balloon: "Balão", bom: "Tabela de BOM" }[a.kind]}</h3>
+      <h3>{{ dim: "Cota", note: "Nota", gdt: "Tolerância geométrica", datum: "Referência", surface: "Estado de superfície", weld: "Soldadura", balloon: "Balão", hole: "Nota de furo", bom: "Tabela de BOM" }[a.kind]}</h3>
       {a.kind === "dim" && (
         <>
           {!a.model && a.type !== "radius" && a.type !== "diameter" && a.type !== "angle" && <Select label="Tipo" value={a.type} options={[["horizontal", "Horizontal"], ["vertical", "Vertical"], ["aligned", "Alinhada"]]} onChange={(type) => set({ type })} />}
@@ -166,6 +167,12 @@ function AnnProps({ d, a, res }: { d: DrawingDoc; a: Annotation; res: DrawingRes
       {a.kind === "note" && (
         <>
           <Field label="Texto"><textarea rows={4} value={a.text} onChange={(e) => set({ text: (e.target as HTMLTextAreaElement).value })} /></Field>
+          <Field label="Altura (mm)"><input type="number" step="0.5" value={a.height ?? 3.5} onChange={(e) => set({ height: Number((e.target as HTMLInputElement).value) || 3.5 })} /></Field>
+        </>
+      )}
+      {a.kind === "hole" && (
+        <>
+          <p class="muted">{holeLines(d, res, a.leader)?.join(" / ") ?? "A aresta já não é de um furo"}</p>
           <Field label="Altura (mm)"><input type="number" step="0.5" value={a.height ?? 3.5} onChange={(e) => set({ height: Number((e.target as HTMLInputElement).value) || 3.5 })} /></Field>
         </>
       )}

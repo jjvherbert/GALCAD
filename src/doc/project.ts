@@ -168,6 +168,8 @@ export type Annotation =
   | { kind: "surface"; id: string; at: [number, number]; anchor?: Anchor; process: "any" | "removal" | "noRemoval"; value: string; pmi?: PmiLink }
   | { kind: "weld"; id: string; at: [number, number]; anchor: Anchor; symbol: "fillet" | "butt" | "v" | "spot"; size: string; length?: string; otherSide?: boolean; allAround?: boolean }
   | { kind: "balloon"; id: string; at: [number, number]; view: string; component: string; edge?: string }
+  /** Nota de furo: o texto vem do furo do modelo dono da aresta escolhida (segue o modelo). */
+  | { kind: "hole"; id: string; at: [number, number]; leader: { view: string; edge: string; at: AnchorAt }; height?: number }
   | { kind: "bom"; id: string; at: [number, number]; source: string; mode: "top" | "parts" | "indented"; columns?: string[] };
 
 export interface DrawingDoc {

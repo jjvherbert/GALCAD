@@ -32,7 +32,7 @@ export async function buildDrawing(svc: KernelService, project: CadProject, id: 
     try {
       const s = await sourceOf(svc, project, v.source);
       sources.set(k, s);
-      srcInfo[v.source.id] = { volume: s.volume, material: s.material };
+      srcInfo[v.source.id] = { volume: s.volume, material: s.material, holes: s.holes };
     } catch (e) {
       out[v.id] = failed((e as Error).message);
     }

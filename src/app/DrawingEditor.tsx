@@ -1,7 +1,7 @@
 // Editor de desenhos 2D: folha, vistas e ferramentas de anotação (o painel lateral está em drawing-panel.tsx).
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { type DrawingDoc, type NewAnnotation } from "../doc/project.ts";
-import { renderDrawing, pickEdge, toView, type Layout } from "../drawing/render.ts";
+import { renderDrawing, pickEdge, toView, holeLines, type Layout } from "../drawing/render.ts";
 import { primToSvg } from "../drawing/svg.ts";
 import { addAnnotation, addView, deleteView, moveAnnotation, moveView, nextLetter, sideOf, smartDimension } from "../drawing/edit.ts";
 import { curvePoints } from "../drawing/geom2d.ts";
@@ -23,6 +23,7 @@ const TOOL_HINT: Record<string, string> = {
   surface: "Clique na aresta (superfície) onde assenta o símbolo.",
   weld: "Clique na junta (aresta); depois o sítio da linha de referência.",
   balloon: "Clique numa aresta de um componente numa vista de montagem; depois o sítio do balão.",
+  hole: "Clique numa aresta de um furo; depois o sítio da nota.",
   bom: "Clique na folha para colocar o canto superior esquerdo da tabela.",
 };
 
@@ -75,7 +76,7 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
   const commit = (doc: DrawingDoc, label: string, merge = false) => store.commitDrawing(doc, label, merge);
   const setTool = (t: DrawingTool | null) => store.set({ drawingTool: t });
 
-  const needsEdge = tool && ["auxiliary", "dim", "note", "gdt", "datum", "surface", "weld", "balloon"].includes(tool.kind);
+  const needsEdge = tool && ["auxiliary", "dim", "note", "gdt", "datum", "surface", "weld", "balloon", "hole"].includes(tool.kind);
 
   const onClick = (q: P) => {
     if (!tool) {
@@ -139,6 +140,7 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
         const max = tool.kind === "dim" ? 2 : 1;
         if (edge && picks.length < max && !(picks.length && tool.kind !== "dim")) {
           if (tool.kind === "balloon" && !res?.views[edge.view]?.edgeComponent?.[edge.edge]) { store.set({ message: "Escolha uma aresta de um componente (vista de montagem)" }); return; }
+          if (tool.kind === "hole" && !holeLines(d, res, edge)) { store.set({ message: "Escolha uma aresta de um furo" }); return; }
           setTool({ ...tool, picks: [...picks, { view: edge.view, edge: edge.edge, at: q }] });
           return;
         }
@@ -153,6 +155,7 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
     switch (t.kind) {
       case "dim": a = smartDimension(res, layout.views, picks, q); if (!a) { store.set({ message: "Escolha primeiro uma aresta" }); return; } break;
       case "note": a = { kind: "note", at: q, text: "Nota", leader: anchor }; break;
+      case "hole": if (!anchor) { store.set({ message: "Escolha uma aresta de um furo" }); return; } a = { kind: "hole", at: q, leader: anchor }; break;
       case "gdt": a = { kind: "gdt", at: q, leader: anchor, char: "flatness", tol: "0,05", datums: [] }; break;
       case "datum": if (!anchor) return; a = { kind: "datum", at: q, anchor, letter: nextLetter(doc) }; break;
       case "surface": a = { kind: "surface", at: q, anchor: anchor ?? undefined, process: "removal", value: "Ra 3,2" }; if (!anchor) a = { ...a, anchor: { view: viewAt(q)?.id ?? "", point: [0, 0] } }; break;

@@ -120,7 +120,7 @@ test("vista de montagem: arestas com o componente", async () => {
 });
 
 // --- folha, exportações e BOM (puros) ------------------------------------------------
-import { renderDrawing, fmtNum } from "../src/drawing/render.ts";
+import { renderDrawing, fmtNum, holeLines } from "../src/drawing/render.ts";
 import { toSVG } from "../src/drawing/svg.ts";
 import { toPDF } from "../src/drawing/pdf.ts";
 import { toDXF } from "../src/drawing/dxf.ts";
@@ -184,6 +184,46 @@ test("folha: legenda, vistas alinhadas, cotas do modelo, anotações; SVG, PDF e
   assert.ok(pdf.includes("(A\\347o S235JR)"), "ç em WinAnsi");
   const dxf = new TextDecoder("latin1").decode(toDXF(L));
   assert.ok(dxf.includes("AC1009") && dxf.includes("HIDDEN") && dxf.includes("%%c20") && dxf.trimEnd().endsWith("EOF"));
+});
+
+test("nota de furo: texto da nota do modelo, em peça e montagem; aresta que já não é de furo", async () => {
+  const pr = project();
+  const top = new SketchBuilder({ kind: "face", ref: { kind: "face", name: "f2:end:l5" } });
+  top.point(20, 20); top.point(80, 20);
+  let p = pr.parts[0];
+  p = { ...p, ...addFeature(p, top.build()).doc };
+  p = { ...p, ...addFeature(p, { type: "hole", sketch: "f5", kind: "tapped", size: "M6", end: { type: "blind", depth: 12 }, threadDepth: 10 }).doc };
+  pr.parts[0] = p;
+  pr.assemblies.push({ id: "a1", name: "M", components: [{ id: "c1", name: "Bloco<1>", ref: { kind: "part", id: "p1" }, placement: { t: [0, 0, 0], r: [0, 0, 0] } }], mates: [] });
+  const pd = drawing(pr, [
+    { id: "v1", name: "Cima", kind: "model", source: { kind: "part", id: "p1" }, orientation: "top", at: [120, 150] },
+    { id: "v2", name: "Frente", kind: "projected", parent: "v1", side: "above", at: [120, 230] },
+    { id: "v3", name: "Montagem", kind: "model", source: { kind: "assembly", id: "a1" }, orientation: "top", at: [300, 150] },
+  ]);
+  const d = pd.drawings[0];
+  const res = await new KernelService().drawing(pd, d.id);
+  const edge = Object.keys(res.views.v1.edges).find((n) => n.startsWith("{f2:end:l5&f6:"))!;
+  assert.ok(edge, "a vista de cima tem arestas do furo");
+  const lines = holeLines(d, res, { view: "v1", edge })!;
+  assert.ok(lines.length >= 1 && lines.some((l) => l.includes("M6")), lines?.join(" / "));
+  assert.deepEqual(holeLines(d, res, { view: "v2", edge }), lines, "vista projetada usa a fonte da vista-mãe");
+  const asmEdge = Object.keys(res.views.v3.edges).find((n) => n.startsWith("c1|{f2:end:l5&f6:"))!;
+  assert.deepEqual(holeLines(d, res, { view: "v3", edge: asmEdge }), lines, "montagem: chave caminho|fid");
+  assert.equal(holeLines(d, res, { view: "v1", edge: "{f2:end:l5&f2:side:l5}" }), undefined, "aresta que não é de furo");
+  assert.deepEqual(holeLines(d, res, { view: "v1", edge: "{f6:p1:tip}#0" }), lines, "aresta só do furo, com #n");
+
+  d.annotations = [{ kind: "hole", id: "a1", at: [60, 60], leader: { view: "v1", edge, at: "mid" } }];
+  const L = renderDrawing(d, pd, res);
+  assert.deepEqual(L.warnings, []);
+  const mine = L.prims.filter((x) => x.ref === "ann:a1");
+  const texts = mine.filter((x) => x.t === "text").map((x) => (x.t === "text" ? x.text : ""));
+  assert.deepEqual(texts, lines);
+  assert.ok(mine.some((x) => x.t !== "text"), "tem linha de chamada");
+
+  d.annotations = [{ kind: "hole", id: "a1", at: [60, 60], leader: { view: "v1", edge: "{f2:end:l5&f2:side:l5}", at: "mid" } }];
+  const L2 = renderDrawing(d, pd, res);
+  assert.ok(L2.warnings.some((w) => w.includes("já não é de um furo")));
+  assert.ok(L2.prims.some((x) => x.ref === "ann:a1" && x.t === "text" && x.text === "?" && x.layer === "error"));
 });
 
 test("BOM: nível de topo, só peças e indentada; CSV e XLSX", () => {

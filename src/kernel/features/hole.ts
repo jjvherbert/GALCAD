@@ -129,6 +129,7 @@ export function hole(ctx: Ctx, f: HoleFeature & Feature, report: StepReport): Ct
     countersink: g.cs ? { d: g.cs.r * 2, angle: csAngle } : undefined,
   });
   rows.push(["Nota", callout.join(" / ")]);
+  report.callout = callout;
   report.info = { title: "Furo", rows, note: f.kind === "simple" ? undefined : HOLE_NOTE };
   return { ...ctx, body };
 }

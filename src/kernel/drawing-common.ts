@@ -18,6 +18,8 @@ export interface Source {
   material?: string;
   /** PMI 3D da peça (vistas de peças; as montagens não têm PMI próprio). */
   pmi?: { item: PmiItem; state: PmiState }[];
+  /** Nota de cada furo, pela feature das faces do furo: "fid" na peça, "caminho|fid" na montagem (ver holeLines). */
+  holes?: Record<string, string[]>;
 }
 
 export const STD_VIEWS: Record<Exclude<StdView, "iso">, ViewFrame> = {

@@ -28,7 +28,7 @@ export async function sourceOf(svc: KernelService, project: CadProject, src: { k
     const items = doc.pmi ?? [];
     const states = items.length ? pmiStates(b.ctx, items) : [];
     const pmi = items.map((item, i) => ({ item, state: states[i] })).filter((x) => !x.state.errors.length);
-    return { shape: body.shape, edges: namedEdges(body).map((e) => ({ name: e.name, ...sample(e.edge) })), sketches, volume: b.volume, material: doc.properties?.material, pmi };
+    return { shape: body.shape, edges: namedEdges(body).map((e) => ({ name: e.name, ...sample(e.edge) })), sketches, volume: b.volume, material: doc.properties?.material, pmi, holes: b.holes };
   }
   const asm = await solveAssembly(project, src.id, get);
   for (const i of asm.instances) await get(i.part);
@@ -36,12 +36,14 @@ export async function sourceOf(svc: KernelService, project: CadProject, src: { k
   const o = oc();
   const shapes: TopoDS_Shape[] = [];
   const edges: Source["edges"] = [];
+  const holes: Record<string, string[]> = {};
   let vol = 0;
   for (const i of asm.instances) {
     const b = builds.get(i.part)!;
     const body = b.ctx.body;
     if (!body) continue;
     vol += b.volume;
+    for (const [fid, lines] of Object.entries(b.holes ?? {})) holes[`${i.path.join("/")}|${fid}`] = lines;
     const t = T(new o.gp_Trsf());
     const R = i.pose.R, p = i.pose.t;
     t.SetValues(R[0], R[1], R[2], p[0], R[3], R[4], R[5], p[1], R[6], R[7], R[8], p[2]);
@@ -52,5 +54,5 @@ export async function sourceOf(svc: KernelService, project: CadProject, src: { k
     }
   }
   if (!shapes.length) throw new Error("A montagem não tem peças com corpo");
-  return { shape: makeCompound(shapes), edges, sketches: [], volume: vol };
+  return { shape: makeCompound(shapes), edges, sketches: [], volume: vol, holes };
 }
