@@ -1,7 +1,7 @@
 // Editor de desenhos 2D: folha, vistas e ferramentas de anotação (o painel lateral está em drawing-panel.tsx).
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { type DrawingDoc, type NewAnnotation } from "../doc/project.ts";
-import { renderDrawing, pickEdge, toView, holeLines, type Layout } from "../drawing/render.ts";
+import { renderDrawing, pickEdge, toView, holeLines, holeTableRows, type Layout } from "../drawing/render.ts";
 import { primToSvg } from "../drawing/svg.ts";
 import { addAnnotation, addView, deleteView, moveAnnotation, moveView, nextLetter, sideOf, smartDimension } from "../drawing/edit.ts";
 import { curvePoints } from "../drawing/geom2d.ts";
@@ -25,6 +25,7 @@ const TOOL_HINT: Record<string, string> = {
   balloon: "Clique numa aresta de um componente numa vista de montagem; depois o sítio do balão.",
   hole: "Clique numa aresta de um furo; depois o sítio da nota.",
   bom: "Clique na folha para colocar o canto superior esquerdo da tabela.",
+  holeTable: "Clique numa vista com furos de frente; depois clique na folha para colocar a tabela.",
 };
 
 export function DrawingEditor() {
@@ -133,6 +134,18 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
         if (!asm) { store.set({ error: "Não há montagens no projeto" }); return; }
         const r = addAnnotation(d, { kind: "bom", at: q, source: asm, mode: "top" });
         commit(r.doc, "Tabela de BOM"); setTool(null); store.set({ drawingSel: { kind: "ann", id: r.id } });
+        return;
+      }
+      case "holeTable": {
+        if (!tool.view) {
+          const v = viewAt(q);
+          if (!v) return;
+          if (!holeTableRows(d, res, v.id).length) { store.set({ message: "Esta vista não mostra furos de frente" }); return; }
+          setTool({ ...tool, view: v.id });
+          return;
+        }
+        const r = addAnnotation(d, { kind: "holeTable", at: q, view: tool.view });
+        commit(r.doc, "Tabela de furos"); setTool(null); store.set({ drawingSel: { kind: "ann", id: r.id } });
         return;
       }
       default: {

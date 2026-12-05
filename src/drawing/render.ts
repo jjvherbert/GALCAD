@@ -1,6 +1,6 @@
 // Folha de desenho → primitivas: formato e esquadria (ISO 5457), legenda (ISO 7200), vistas,
 // cortes, pormenores, cotas (ISO 129-1), tolerâncias geométricas (ISO 1101), referências,
-// estados de superfície, soldaduras, notas, balões e tabela de BOM. Pura: serve a UI e as exportações.
+// estados de superfície, soldaduras, notas, balões e tabelas de BOM e de furos. Pura: serve a UI e as exportações.
 import type { Annotation, CadProject, DrawingDoc, DrawingView } from "../doc/project.ts";
 import type { Curve2D, DrawingResponse, ViewResult } from "../kernel/protocol.ts";
 import { BOM_COLUMNS, bomCell, computeBom, customColumns, itemOfComponent } from "../assembly/bom.ts";
@@ -194,6 +194,7 @@ function annotation(ctx: Ctx, project: CadProject, a0: Annotation): Prim[] {
       return out;
     }
     case "bom": return bomTable(ctx, project, a);
+    case "holeTable": return holeTable(ctx, a);
   }
 }
 
@@ -216,16 +217,94 @@ export function rootSource(d: DrawingDoc, v: DrawingView, depth = 0): string | n
  * com "caminho|" à frente na montagem); é de um furo se uma dessas faces for do furo (feature antes do primeiro ":").
  */
 export function holeLines(d: DrawingDoc, res: DrawingResponse | null, anchor: { view: string; edge: string }): string[] | undefined {
-  const v = d.views.find((x) => x.id === anchor.view);
+  const holes = viewHoles(d, res, anchor.view);
+  const k = holes && holeKey(holes, anchor.edge);
+  return k ? holes[k] : undefined;
+}
+
+/** Notas dos furos da peça/montagem de origem de uma vista. */
+function viewHoles(d: DrawingDoc, res: DrawingResponse | null, view: string): Record<string, string[]> | undefined {
+  const v = d.views.find((x) => x.id === view);
   const src = v && rootSource(d, v);
-  const holes = src ? res?.sources[src]?.holes : undefined;
-  const m = holes && /^(.*\|)?\{(.*)\}(#\d+)?$/.exec(anchor.edge);
+  return src ? res?.sources[src]?.holes : undefined;
+}
+
+/** Chave do furo ("fid" ou "caminho|fid") a que uma aresta pertence, se pertencer a algum. */
+function holeKey(holes: Record<string, string[]>, edge: string): string | undefined {
+  const m = /^(.*\|)?\{(.*)\}(#\d+)?$/.exec(edge);
   if (!m) return undefined;
   for (const face of m[2].split("&")) {
-    const lines = holes[(m[1] ?? "") + face.split(":")[0]];
-    if (lines) return lines;
+    const k = (m[1] ?? "") + face.split(":")[0];
+    if (holes[k]) return k;
   }
   return undefined;
+}
+
+/**
+ * Furos vistos de frente numa vista: um por centro (os círculos concêntricos de um furo — escareado, rosca —
+ * contam uma vez, com o maior raio). Etiqueta: uma letra por descrição, um número por instância (A1, A2, B1…),
+ * ordenados por X e depois Y. X e Y no referencial da vista.
+ */
+export function holeTableRows(d: DrawingDoc, res: DrawingResponse | null, view: string): { tag: string; c: P; r: number; lines: string[] }[] {
+  const holes = viewHoles(d, res, view);
+  const vr = res?.views[view];
+  if (!holes || !vr?.ok) return [];
+  const found: { key: string; c: P; r: number }[] = [];
+  for (const [name, cv] of Object.entries(vr.edges)) {
+    if (cv.k !== "c") continue;
+    const key = holeKey(holes, name);
+    if (!key) continue;
+    const same = found.find((f) => f.key === key && dist(f.c, cv.c) < 1e-3);
+    if (same) same.r = Math.max(same.r, cv.r);
+    else found.push({ key, c: cv.c, r: cv.r });
+  }
+  found.sort((a, b) => a.c[0] - b.c[0] || a.c[1] - b.c[1]);
+  const letters = new Map<string, { letter: string; n: number }>();
+  return found.map((f) => {
+    // cada linha da tabela é um furo: sem o "N×" da nota (ver hole-callout.ts)
+    const lines = holes[f.key].map((l, i) => (i === 0 ? l.replace(/^\d+× /, "") : l));
+    const desc = lines.join(" ");
+    let g = letters.get(desc);
+    if (!g) { g = { letter: String.fromCharCode(65 + letters.size), n: 0 }; letters.set(desc, g); }
+    g.n++;
+    return { tag: `${g.letter}${g.n}`, c: f.c, r: f.r, lines };
+  }).sort((a, b) => a.tag.localeCompare(b.tag, undefined, { numeric: true }));
+}
+
+function holeTable(ctx: Ctx, a: Extract<Annotation, { kind: "holeTable" }>): Prim[] {
+  const ref = `ann:${a.id}`;
+  const v = ctx.d.views.find((x) => x.id === a.view);
+  if (!v) { ctx.warnings.push("Tabela de furos sem vista"); return [{ t: "text", at: a.at, text: "Tabela de furos: vista inexistente", h: 3.5, layer: "error", ref }]; }
+  if (!ctx.res) return [];
+  const pl = ctx.pl[a.view];
+  const rows = holeTableRows(ctx.d, ctx.res, a.view);
+  if (!rows.length || !pl) {
+    ctx.warnings.push(`Tabela de furos: a vista ${v.name} não mostra furos de frente`);
+    return [{ t: "text", at: a.at, text: `Tabela de furos: sem furos de frente em ${v.name}`, h: 3.5, layer: "error", ref }];
+  }
+  const cells = rows.map((r) => [r.tag, fmtNum(r.c[0]), fmtNum(r.c[1]), r.lines.join(" ")]);
+  const head = ["FURO", "X", "Y", "DESCRIÇÃO"];
+  const widths = head.map((h, k) => Math.max(textWidth(h, 2.5) + 3, ...cells.map((c) => textWidth(c[k], 2.5) + 3), k === 3 ? 30 : 10));
+  const rh = 6;
+  const W = widths.reduce((s, x) => s + x, 0);
+  const n = rows.length + 1;
+  const [x0, y0] = a.at;
+  const out: Prim[] = [{ t: "poly", closed: true, pts: [[x0, y0], [x0 + W, y0], [x0 + W, y0 - n * rh], [x0, y0 - n * rh]], layer: "frame", ref }];
+  for (let i = 1; i < n; i++) out.push({ t: "line", a: [x0, y0 - i * rh], b: [x0 + W, y0 - i * rh], layer: i === 1 ? "frame" : "thin", ref });
+  let x = x0;
+  head.forEach((h, k) => {
+    if (k) out.push({ t: "line", a: [x, y0], b: [x, y0 - n * rh], layer: "thin", ref });
+    out.push({ t: "text", at: [x + 1.5, y0 - rh + 1.8], text: h, h: 2.5, bold: true, layer: "text", ref });
+    cells.forEach((c, i) => out.push({ t: "text", at: [x + 1.5, y0 - (i + 2) * rh + 1.8], text: c[k], h: 2.5, layer: "text", ref }));
+    x += widths[k];
+  });
+  // etiquetas junto aos furos (fora da caixa de seleção da tabela: ref própria)
+  const tagRef = `${ref}:tag`;
+  for (const r of rows) {
+    const c = toSheet(pl, r.c), o = r.r * pl.s + 1;
+    out.push({ t: "text", at: [c[0] + o * 0.7, c[1] + o * 0.7], text: r.tag, h: 2.5, layer: "text", ref: tagRef });
+  }
+  return out;
 }
 
 function bomTable(ctx: Ctx, project: CadProject, a: Extract<Annotation, { kind: "bom" }>): Prim[] {
@@ -331,7 +410,7 @@ export function renderDrawing(d: DrawingDoc, project: CadProject, res: DrawingRe
   for (const a of d.annotations) {
     const ps = annotation(ctx, project, a);
     prims.push(...ps);
-    const pts = ps.flatMap((p) => (p.t === "line" ? [p.a, p.b] : p.t === "poly" ? p.pts : p.t === "text" ? [p.at, add(p.at, [textWidth(p.text, p.h), p.h])] : [add(p.c, [-p.r, -p.r]), add(p.c, [p.r, p.r])]));
+    const pts = ps.filter((p) => !p.ref?.endsWith(":tag")).flatMap((p) => (p.t === "line" ? [p.a, p.b] : p.t === "poly" ? p.pts : p.t === "text" ? [p.at, add(p.at, [textWidth(p.text, p.h), p.h])] : [add(p.c, [-p.r, -p.r]), add(p.c, [p.r, p.r])]));
     if (pts.length) ann[a.id] = [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
   }
   return { w, h, prims, views: pl, ann, warnings: ctx.warnings };
