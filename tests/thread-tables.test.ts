@@ -25,6 +25,8 @@ test("ISO métrica: M3, M8 e M20 fino conferidos", () => {
   assert.deepEqual(pick("M1.6"), { d: 1.6, pitch: 0.35, tapDrill: 1.25 });
   assert.deepEqual(pick("M64"), { d: 64, pitch: 6, tapDrill: 58 });
   assert.equal(isoThread("M7"), undefined);
+  assert.equal(isoThread("m8")?.name, "M8");
+  assert.equal(isoThread(" M20 X 1,5 ")?.name, "M20x1.5");
   assert.equal(threadLabel(isoThread("M8")!), "M8×1,25");
   assert.equal(threadLabel(isoThread("M1.6")!), "M1,6×0,35");
 });
