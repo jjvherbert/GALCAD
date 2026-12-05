@@ -99,3 +99,13 @@ export const HOLE_NOTE =
   "UNC/UNF: ASME B1.1 (classe 2B); tubo G: ISO 228-1; brocas destas: valores usuais de oficina, sem passagem nem cabeças normalizadas. " +
   "Escareado num furo roscado: chanfro de entrada até ao ⌀ de passagem normal (ou ao ⌀ maior da rosca, se não houver passagem ISO 273), por omissão. " +
   "A rosca é cosmética: não é modelada no sólido.";
+
+/**
+ * Nome original de uma face copiada por padrão ou espelho: tira os prefixos "padrão:iK:" (que se
+ * acumulam em padrões encaixados), devolvendo p.ex. "furo:ponto:wall" para "p2:i3:p1:i2:furo:ponto:wall".
+ */
+export function originFace(name: string): string {
+  const parts = name.split(":");
+  while (parts.length >= 3 && /^i\d+$/.test(parts[1])) parts.splice(0, 2);
+  return parts.join(":");
+}
