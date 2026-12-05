@@ -406,6 +406,11 @@ button.mat-pick { border: 0; background: none; }
 .property-panel.inline { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
 .small-tabs { margin: 6px 0 0; align-self: flex-start; }
 .sheet-view { flex: 1; position: relative; background: #8a929c; overflow: hidden; min-width: 0; }
+@media (max-width: 800px) {
+  /* em ecrã estreito a árvore fica por cima e a folha por baixo (antes a folha ficava com largura 0) */
+  .drawing-mode { flex-direction: column; }
+  .sheet-view { flex: 1 0 36vh; }
+}
 .sheet-svg { width: 100%; height: 100%; display: block; touch-action: none; }
 .sheet-svg .sel-box { fill: none; stroke: #2563eb; stroke-width: 0.4; stroke-dasharray: 2 1; pointer-events: none; }
 .sheet-svg .hover-edge { fill: none; stroke: #f59e0b; stroke-width: 0.9; pointer-events: none; }
