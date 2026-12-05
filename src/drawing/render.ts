@@ -4,6 +4,7 @@
 import type { Annotation, CadProject, DrawingDoc, DrawingView } from "../doc/project.ts";
 import type { Curve2D, DrawingResponse, ViewResult } from "../kernel/protocol.ts";
 import { BOM_COLUMNS, bomCell, computeBom, customColumns, itemOfComponent } from "../assembly/bom.ts";
+import { originFace } from "../doc/holes.ts";
 import { curvePoints, dist, hatchTriangles } from "./geom2d.ts";
 import {
   type Layer, type P, type Prim, add, arrow, gdtSymbol, mul, projectionSymbol, surfaceSymbol, textWidth, weldGlyph,
@@ -234,7 +235,7 @@ function holeKey(holes: Record<string, string[]>, edge: string): string | undefi
   const m = /^(.*\|)?\{(.*)\}(#\d+)?$/.exec(edge);
   if (!m) return undefined;
   for (const face of m[2].split("&")) {
-    const k = (m[1] ?? "") + face.split(":")[0];
+    const k = (m[1] ?? "") + originFace(face).split(":")[0];
     if (holes[k]) return k;
   }
   return undefined;

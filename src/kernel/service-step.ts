@@ -3,6 +3,7 @@ import type { AssemblyInstance } from "./protocol.ts";
 import type { Ctx } from "./context.ts";
 import type { CadDocument } from "../doc/types.ts";
 import type { CadProject, PartProperties } from "../doc/project.ts";
+import { originFace } from "../doc/holes.ts";
 import { configuredDoc, splitPartKey } from "../doc/knowledge.ts";
 import type { PartBuild } from "./assembly.ts";
 import { pmiStates } from "./pmi.ts";
@@ -74,7 +75,7 @@ export async function step242(
   return stepAssembly(title(asm), parts.filter((p) => p.bodies.length), s.instances.map((i) => ({ name: i.name, part: i.part, matrix: i.matrix })));
 }
 
-/** Rosca cosmética dos furos roscados: atributo em cada face da parede do furo ("fid:ponto:wall"). */
+/** Rosca cosmética dos furos roscados: atributo em cada face da parede do furo ("fid:ponto:wall"), cópias por padrão/espelho incluídas. */
 function threadAttributes(ctx: Ctx, status?: Record<string, FeatureStatus>): Attribute[] {
   if (!ctx.body) return [];
   const out: Attribute[] = [];
@@ -83,7 +84,7 @@ function threadAttributes(ctx: Ctx, status?: Record<string, FeatureStatus>): Att
     if (!t) continue;
     const value = `${t.label}${t.tolerance ? ` - ${t.tolerance}` : ""}, ${t.through ? "passante" : `${+t.length.toFixed(3)} mm`}`;
     for (const f of ctx.body.faces) {
-      const m = f.name.split(":");
+      const m = originFace(f.name).split(":");
       if (m.length === 3 && m[0] === fid && m[2] === "wall") out.push({ target: { kind: "face", ref: { kind: "face", name: f.name } }, key: "Rosca cosmética", value });
     }
   }

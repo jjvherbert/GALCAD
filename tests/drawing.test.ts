@@ -122,6 +122,7 @@ test("vista de montagem: arestas com o componente", async () => {
 // --- folha, exportações e BOM (puros) ------------------------------------------------
 import { renderDrawing, fmtNum, holeLines, holeTableRows } from "../src/drawing/render.ts";
 import { toSVG } from "../src/drawing/svg.ts";
+import { originFace } from "../src/doc/holes.ts";
 import { toPDF } from "../src/drawing/pdf.ts";
 import { toDXF } from "../src/drawing/dxf.ts";
 import { computeBom, bomCell } from "../src/assembly/bom.ts";
@@ -204,6 +205,36 @@ test("STEP AP242: rosca cosmética do furo roscado como atributo nas faces da pa
   const q = { ...pr.parts[0], ...addFeature(pr.parts[0], top.build()).doc };
   await svc.rebuild({ ...q, ...addFeature(q, { type: "hole", sketch: "f5", kind: "simple", diameter: 6, end: { type: "blind", depth: 12 } }).doc });
   assert.doesNotMatch(new TextDecoder().decode((await svc.export("step242", "p")).data), /Rosca/);
+});
+
+test("furos copiados por padrão: rosca cosmética no STEP e tabela de furos contam as cópias", async () => {
+  assert.equal(originFace("f7:i2:f6:p1:wall"), "f6:p1:wall");
+  assert.equal(originFace("f8:i3:f7:i2:f6:p1:wall"), "f6:p1:wall", "padrões encaixados");
+  assert.equal(originFace("f6:p1:wall"), "f6:p1:wall");
+  assert.equal(originFace("f2:end:l5"), "f2:end:l5");
+  const pr = project();
+  const top = new SketchBuilder({ kind: "face", ref: { kind: "face", name: "f2:end:l5" } });
+  top.point(20, 20); top.point(80, 20);
+  let p = pr.parts[0];
+  p = { ...p, ...addFeature(p, top.build()).doc };
+  p = { ...p, ...addFeature(p, { type: "hole", sketch: "f5", kind: "tapped", size: "M6", end: { type: "blind", depth: 12 }, threadDepth: 10 }).doc };
+  const svc = new KernelService();
+  await svc.rebuild(p);
+  const thread = /DESCRIPTIVE_REPRESENTATION_ITEM\('Rosca cosm\\X2\\00E9\\X0\\tica','M6[^']*, 10 mm'\)/g;
+  const one = (new TextDecoder().decode((await svc.export("step242", "p")).data).match(thread) ?? []).length;
+  p = { ...p, ...addFeature(p, { type: "linearPattern", features: ["f6"], direction: { kind: "std", name: "Y" }, count: 2, spacing: 25 }).doc };
+  const r = await svc.rebuild(p);
+  assert.ok(!r.status.f7?.error, JSON.stringify(r.status.f7));
+  const two = (new TextDecoder().decode((await svc.export("step242", "p")).data).match(thread) ?? []).length;
+  assert.ok(one >= 2 && two === 2 * one, `as cópias também têm o atributo (${one} → ${two})`);
+  pr.parts[0] = p;
+  const pd = drawing(pr, [{ id: "v1", name: "Cima", kind: "model", source: { kind: "part", id: "p1" }, orientation: "top", at: [120, 150] }]);
+  const res = await new KernelService().drawing(pd, pd.drawings[0].id);
+  const rows = holeTableRows(pd.drawings[0], res, "v1");
+  assert.deepEqual(rows.map((x) => x.tag), ["A1", "A2", "A3", "A4"], "quatro furos, mesma descrição");
+  const copy = Object.keys(res.views.v1.edges).find((n) => /^\{.*f7:i\d+:f6:/.test(n))!;
+  assert.ok(copy, "a vista tem arestas das cópias");
+  assert.ok(holeLines(pd.drawings[0], res, { view: "v1", edge: copy })?.some((l) => l.includes("M6")), "nota de furo numa cópia");
 });
 
 test("nota de furo: texto da nota do modelo, em peça e montagem; aresta que já não é de furo", async () => {
