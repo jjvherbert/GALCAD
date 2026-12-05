@@ -167,7 +167,7 @@ export type SimSection = "study" | "material" | "conditions" | "contact" | "prob
 export type DrawingTool =
   | { kind: "modelView"; source: { kind: "part" | "assembly"; id: string }; orientation: import("../doc/project.ts").StdView }
   | { kind: "projected" | "section" | "detail" | "auxiliary"; parent?: string; points?: [number, number][]; edge?: string }
-  | { kind: "dim" | "note" | "gdt" | "datum" | "surface" | "weld" | "balloon"; picks?: { view: string; edge: string; at: [number, number] }[] }
+  | { kind: "dim" | "note" | "gdt" | "datum" | "surface" | "weld" | "balloon" | "hole"; picks?: { view: string; edge: string; at: [number, number] }[] }
   | { kind: "bom" };
 
 /*

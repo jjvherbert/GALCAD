@@ -67,6 +67,8 @@ export interface StepReport {
   info?: { title: string; rows: [string, string][]; note?: string };
   /** Rede de controlo (forma livre): polos depois dos deslocamentos, linha a linha (u maior). */
   net?: ControlNet;
+  /** Nota de furo (linhas), para o desenho. */
+  callout?: string[];
 }
 
 export interface ControlNet {

@@ -23,6 +23,8 @@ export interface PartBuild {
   center: Vec3;
   bbox: { min: Vec3; max: Vec3 } | null;
   errors: number;
+  /** Notas de furo por id da feature Furo. */
+  holes?: Record<string, string[]>;
 }
 
 export interface SolvedInstance { path: string[]; part: string; pose: Pose; names: string[] }

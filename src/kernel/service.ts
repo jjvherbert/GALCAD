@@ -200,6 +200,7 @@ export class KernelService {
     return {
       ctx: r.ctx, mesh: cached.mesh, volume: v.volume, area: body ? surfaceArea(body.shape) : 0, center: v.center,
       bbox: body ? bbox(body.shape) : null, errors: Object.values(r.status).filter((x) => x.state === "error").length,
+      holes: Object.fromEntries(Object.entries(r.status).flatMap(([fid, st]) => (st.callout ? [[fid, st.callout]] : []))),
     };
   }
 

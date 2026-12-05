@@ -124,7 +124,7 @@ export type PmiInView =
 export interface DrawingResponse {
   views: Record<string, ViewResult>;
   /** Massa (volume × densidade) da fonte de cada vista de modelo, para a legenda. */
-  sources: Record<string, { volume: number; material?: string }>;
+  sources: Record<string, { volume: number; material?: string; holes?: Record<string, string[]> }>;
   /** Volume (mm³) das peças usadas nas tabelas de BOM do desenho. */
   partVolumes: Record<string, number>;
   ms: number;
