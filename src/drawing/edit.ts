@@ -44,7 +44,7 @@ export function deleteView(d: DrawingDoc, id: string): DrawingDoc {
   }
   const usesGone = (a: Annotation): boolean => {
     const anchors: (Anchor | undefined)[] = a.kind === "dim" ? [a.a, a.b] : a.kind === "note" || a.kind === "gdt" || a.kind === "hole" ? [a.leader] : a.kind === "datum" || a.kind === "weld" ? [a.anchor] : a.kind === "surface" ? [a.anchor] : [];
-    if (a.kind === "balloon" && gone.has(a.view)) return true;
+    if ((a.kind === "balloon" || a.kind === "holeTable") && gone.has(a.view)) return true;
     if (a.kind === "dim" && a.model && gone.has(a.model.view)) return true;
     return anchors.some((x) => x && gone.has(x.view));
   };

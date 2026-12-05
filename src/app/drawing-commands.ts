@@ -7,7 +7,7 @@ export const DRAWING_TABS: { id: "drawing" | "annotate"; label: string; groups: 
   ] },
   { id: "annotate", label: "Anotação", groups: [
     { title: "Cotas", ids: ["dr.dim", "dr.modelDims", "dr.pmi"] },
-    { title: "Símbolos", ids: ["dr.note", "dr.hole", "dr.gdt", "dr.datum", "dr.surface", "dr.weld"] },
+    { title: "Símbolos", ids: ["dr.note", "dr.hole", "dr.holeTable", "dr.gdt", "dr.datum", "dr.surface", "dr.weld"] },
     { title: "Montagem", ids: ["dr.balloon", "dr.autoBalloon", "dr.bom"] },
   ] },
 ];

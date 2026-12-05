@@ -120,7 +120,7 @@ test("vista de montagem: arestas com o componente", async () => {
 });
 
 // --- folha, exportações e BOM (puros) ------------------------------------------------
-import { renderDrawing, fmtNum, holeLines } from "../src/drawing/render.ts";
+import { renderDrawing, fmtNum, holeLines, holeTableRows } from "../src/drawing/render.ts";
 import { toSVG } from "../src/drawing/svg.ts";
 import { toPDF } from "../src/drawing/pdf.ts";
 import { toDXF } from "../src/drawing/dxf.ts";
@@ -224,6 +224,28 @@ test("nota de furo: texto da nota do modelo, em peça e montagem; aresta que já
   const L2 = renderDrawing(d, pd, res);
   assert.ok(L2.warnings.some((w) => w.includes("já não é de um furo")));
   assert.ok(L2.prims.some((x) => x.ref === "ann:a1" && x.t === "text" && x.text === "?" && x.layer === "error"));
+
+  // tabela de furos: um furo por centro (rosca e furo concêntricos contam uma vez), A1/A2 por X
+  const rows = holeTableRows(d, res, "v1");
+  assert.deepEqual(rows.map((r) => r.tag), ["A1", "A2"]);
+  assert.ok(rows[0].c[0] < rows[1].c[0] && Math.abs(rows[1].c[0] - rows[0].c[0] - 60) < 1e-6, JSON.stringify(rows.map((r) => r.c)));
+  assert.deepEqual(rows[0].lines, [lines[0].replace(/^2× /, ""), ...lines.slice(1)], "sem a contagem da nota");
+  assert.match(lines[0], /^2× /);
+  assert.deepEqual(holeTableRows(d, res, "v3").map((r) => r.tag), ["A1", "A2"], "montagem");
+  assert.deepEqual(holeTableRows(d, res, "v2"), [], "vista de lado: furos não estão de frente");
+  d.annotations = [{ kind: "holeTable", id: "t1", at: [200, 100], view: "v1" }];
+  const L3 = renderDrawing(d, pd, res);
+  assert.deepEqual(L3.warnings, []);
+  const tt = L3.prims.filter((x) => x.ref === "ann:t1" && x.t === "text").map((x) => (x.t === "text" ? x.text : ""));
+  for (const s of ["FURO", "X", "Y", "DESCRIÇÃO", "A1", "A2", fmtNum(rows[1].c[0])]) assert.ok(tt.includes(s), s);
+  const tags = L3.prims.filter((x) => x.ref === "ann:t1:tag");
+  assert.equal(tags.length, 2, "etiquetas junto aos furos");
+  const box = L3.ann.t1;
+  assert.ok(box && box[0] >= 199, "caixa da tabela não inclui as etiquetas");
+  d.annotations = [{ kind: "holeTable", id: "t1", at: [200, 100], view: "v2" }];
+  assert.ok(renderDrawing(d, pd, res).warnings.some((w) => w.includes("não mostra furos de frente")));
+  d.annotations = [{ kind: "holeTable", id: "t1", at: [200, 100], view: "zz" }];
+  assert.ok(renderDrawing(d, pd, res).warnings.includes("Tabela de furos sem vista"));
 });
 
 test("BOM: nível de topo, só peças e indentada; CSV e XLSX", () => {

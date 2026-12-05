@@ -170,7 +170,8 @@ export type Annotation =
   | { kind: "balloon"; id: string; at: [number, number]; view: string; component: string; edge?: string }
   /** Nota de furo: o texto vem do furo do modelo dono da aresta escolhida (segue o modelo). */
   | { kind: "hole"; id: string; at: [number, number]; leader: { view: string; edge: string; at: AnchorAt }; height?: number }
-  | { kind: "bom"; id: string; at: [number, number]; source: string; mode: "top" | "parts" | "indented"; columns?: string[] };
+  | { kind: "bom"; id: string; at: [number, number]; source: string; mode: "top" | "parts" | "indented"; columns?: string[] }
+  | { kind: "holeTable"; id: string; at: [number, number]; view: string };
 
 export interface DrawingDoc {
   id: string;

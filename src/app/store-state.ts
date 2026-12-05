@@ -168,7 +168,8 @@ export type DrawingTool =
   | { kind: "modelView"; source: { kind: "part" | "assembly"; id: string }; orientation: import("../doc/project.ts").StdView }
   | { kind: "projected" | "section" | "detail" | "auxiliary"; parent?: string; points?: [number, number][]; edge?: string }
   | { kind: "dim" | "note" | "gdt" | "datum" | "surface" | "weld" | "balloon" | "hole"; picks?: { view: string; edge: string; at: [number, number] }[] }
-  | { kind: "bom" };
+  | { kind: "bom" }
+  | { kind: "holeTable"; view?: string };
 
 /*
  * Stores por domínio. Cada campo do estado pertence a um de três grupos, cada grupo tem o seu store
