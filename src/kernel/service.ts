@@ -7,7 +7,7 @@ import { combs, continuity, curvature, deviation, exactNormals } from "./analysi
 import type { NamedEdge } from "./naming.ts";
 import type { CadDocument } from "../doc/types.ts";
 import type { FemStudy } from "../doc/study.ts";
-import { Engine } from "./rebuild.ts";
+import { Engine, type FeatureStatus } from "./rebuild.ts";
 import type { CadProject, PartProperties } from "../doc/project.ts";
 import { DEFAULT_DENSITY } from "../doc/types.ts";
 import { resolveVariables } from "../doc/variables.ts";
@@ -45,7 +45,7 @@ export class KernelService {
   private lastScene: NamedBody | null = null;
   private lastCurves: NamedEdge[] = [];
   private lastKind: "part" | "assembly" = "part";
-  private lastPart: { doc: CadDocument & { properties?: PartProperties }; ctx: Ctx } | null = null;
+  private lastPart: { doc: CadDocument & { properties?: PartProperties }; ctx: Ctx; status?: Record<string, FeatureStatus> } | null = null;
   private lastAsmInstances: AssemblyInstance[] = [];
 
   engineFor(id: string): Engine {
@@ -118,7 +118,7 @@ export class KernelService {
     // cópia própria: o worker transfere os buffers da malha devolvida para a interface (ficam vazios aqui)
     this.lastMesh = mesh && { ...mesh, vertices: mesh.vertices.slice(), normals: mesh.normals.slice(), triangles: mesh.triangles.slice(), lines: mesh.lines.slice() };
     this.lastScene = scene;
-    this.lastPart = { doc, ctx: r.ctx };
+    this.lastPart = { doc, ctx: r.ctx, status: r.status };
     this.lastKind = "part";
     this.lastCurves = [...r.ctx.curves.values()].flatMap((c) => c.edges);
     const sheets: SheetInfo[] = [...r.ctx.sheets].map(([id, b]) => {

@@ -69,7 +69,11 @@ export interface StepReport {
   net?: ControlNet;
   /** Nota de furo (linhas), para o desenho. */
   callout?: string[];
+  /** Rosca cosmética do furo roscado (comprimento roscado em mm; passante = em todo o furo), para o STEP. */
+  thread?: HoleThread;
 }
+
+export interface HoleThread { label: string; tolerance?: string; length: number; through: boolean }
 
 export interface ControlNet {
   nu: number;

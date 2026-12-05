@@ -14,6 +14,7 @@ export interface FeatureStatus {
   info?: StepReport["info"];
   net?: StepReport["net"];
   callout?: StepReport["callout"];
+  thread?: StepReport["thread"];
   ms?: number;
 }
 
@@ -86,7 +87,7 @@ export class Engine {
         const next = copyCtx(ctx, doc);
         try {
           ctx = await buildFeature(next, f, report);
-          st = { state: report.warnings.length ? "warning" : "ok", warnings: report.warnings, info: report.info, net: report.net, callout: report.callout };
+          st = { state: report.warnings.length ? "warning" : "ok", warnings: report.warnings, info: report.info, net: report.net, callout: report.callout, thread: report.thread };
         } catch (e) {
           // a feature falhada é ignorada; as seguintes continuam (como no SolidWorks)
           ctx = { ...next, body: next.body };
