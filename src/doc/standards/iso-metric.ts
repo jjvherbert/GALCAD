@@ -39,7 +39,7 @@ export const ISO_METRIC: ThreadRow[] = [
 
 /** Procura uma rosca pela designação ("M8", "M20x1.5"; aceita "×" e vírgula decimal). */
 export function isoThread(name: string): ThreadRow | undefined {
-  const n = name.trim().replace("×", "x").replace(/,/g, ".");
+  const n = name.trim().toUpperCase().replace(/[×X]/g, "x").replace(/,/g, ".").replace(/\s+/g, "");
   return ISO_METRIC.find((t) => t.name === n);
 }
 

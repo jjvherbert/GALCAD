@@ -80,7 +80,7 @@ export function hole(ctx: Ctx, f: HoleFeature & Feature, report: StepReport): Ct
   const tipAngle = through ? 0 : P(f.tipAngle, "Ângulo da ponta", 118);
   const g: HoleGeom = { r: diameter / 2, depth, tip: tipAngle > 0 ? diameter / 2 / Math.tan((tipAngle * Math.PI) / 360) : 0 };
 
-  // roscado também aceita cabeça (rebaixo ou escareado na entrada); a rosca começa por baixo dela
+  // roscado também aceita cabeça (rebaixo ou escareado na entrada); o comprimento roscado conta-se a partir da face de entrada (cabeça incluída), como no SolidWorks
   const head = f.head ?? "none";
   let csAngle = 0;
   if (head === "counterbore") {
@@ -107,7 +107,7 @@ export function hole(ctx: Ctx, f: HoleFeature & Feature, report: StepReport): Ct
   const body = applyOp(ctx, tool, "cut", f.id);
 
   const rows: [string, string][] = [["Furos", String(points.length)]];
-  if (f.kind === "clearance") rows.push(["Passagem", `${f.size} (${{ close: "fino", normal: "médio", loose: "largo" }[f.fit ?? "normal"]}) — ⌀${fmt(diameter)} mm`]);
+  if (f.kind === "clearance") rows.push(["Passagem", `${size!.thread.name} (${{ close: "fino", normal: "médio", loose: "largo" }[f.fit ?? "normal"]}) — ⌀${fmt(diameter)} mm`]);
   let threadLength = depth;
   if (f.kind === "tapped") {
     const tl = through ? depth : P(f.threadDepth, "Comprimento roscado", depth);
