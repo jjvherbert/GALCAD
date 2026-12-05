@@ -186,6 +186,26 @@ test("folha: legenda, vistas alinhadas, cotas do modelo, anotações; SVG, PDF e
   assert.ok(dxf.includes("AC1009") && dxf.includes("HIDDEN") && dxf.includes("%%c20") && dxf.trimEnd().endsWith("EOF"));
 });
 
+test("STEP AP242: rosca cosmética do furo roscado como atributo nas faces da parede", async () => {
+  const pr = project();
+  const top = new SketchBuilder({ kind: "face", ref: { kind: "face", name: "f2:end:l5" } });
+  top.point(20, 20); top.point(80, 20);
+  let p = pr.parts[0];
+  p = { ...p, ...addFeature(p, top.build()).doc };
+  p = { ...p, ...addFeature(p, { type: "hole", sketch: "f5", kind: "tapped", size: "M6", end: { type: "blind", depth: 12 }, threadDepth: 10 }).doc };
+  const svc = new KernelService();
+  const r = await svc.rebuild(p);
+  assert.equal(r.status.f6.thread?.length, 10);
+  const step = new TextDecoder().decode((await svc.export("step242", "p")).data);
+  const hits = step.match(/DESCRIPTIVE_REPRESENTATION_ITEM\('Rosca cosm\\X2\\00E9\\X0\\tica','M6[^']*, 10 mm'\)/g) ?? [];
+  assert.ok(hits.length >= 2, `um atributo por parede de furo (${hits.length})`);
+  assert.match(step, /ADVANCED_FACE\('PMI#\d+'/);
+  // furo simples: sem rosca cosmética
+  const q = { ...pr.parts[0], ...addFeature(pr.parts[0], top.build()).doc };
+  await svc.rebuild({ ...q, ...addFeature(q, { type: "hole", sketch: "f5", kind: "simple", diameter: 6, end: { type: "blind", depth: 12 } }).doc });
+  assert.doesNotMatch(new TextDecoder().decode((await svc.export("step242", "p")).data), /Rosca/);
+});
+
 test("nota de furo: texto da nota do modelo, em peça e montagem; aresta que já não é de furo", async () => {
   const pr = project();
   const top = new SketchBuilder({ kind: "face", ref: { kind: "face", name: "f2:end:l5" } });

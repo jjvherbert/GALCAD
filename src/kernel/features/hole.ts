@@ -130,6 +130,7 @@ export function hole(ctx: Ctx, f: HoleFeature & Feature, report: StepReport): Ct
   });
   rows.push(["Nota", callout.join(" / ")]);
   report.callout = callout;
+  if (f.kind === "tapped") report.thread = { label: size!.thread.label, tolerance: size!.thread.tolerance, length: threadLength, through };
   report.info = { title: "Furo", rows, note: f.kind === "simple" ? undefined : HOLE_NOTE };
   return { ...ctx, body };
 }

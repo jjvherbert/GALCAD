@@ -6,6 +6,8 @@ import type { CadProject, PartProperties } from "../doc/project.ts";
 import { configuredDoc, splitPartKey } from "../doc/knowledge.ts";
 import type { PartBuild } from "./assembly.ts";
 import { pmiStates } from "./pmi.ts";
+import type { FeatureStatus } from "./rebuild.ts";
+import type { Attribute } from "../doc/pmi.ts";
 import { type ResolvedPmi, addSemanticPmi } from "./step-pmi.ts";
 import { SHEET_COLOR, SOLID_COLOR, type StepBody, type StepPart, stepAssembly, stepPart } from "./step242.ts";
 import type { TopoDS_Shape } from "./occ.ts";
@@ -13,7 +15,7 @@ import type { TopoDS_Shape } from "./occ.ts";
 /** Estado do serviço de que a exportação STEP depende. */
 export interface StepState {
   kind: "part" | "assembly";
-  part: { doc: CadDocument & { properties?: PartProperties }; ctx: Ctx } | null;
+  part: { doc: CadDocument & { properties?: PartProperties }; ctx: Ctx; status?: Record<string, FeatureStatus> } | null;
   asm: { project: CadProject; id: string } | null;
   instances: AssemblyInstance[];
 }
@@ -34,7 +36,7 @@ export async function step242(
     const bodies = bodiesOf(ctx);
     if (!bodies.length) throw new Error("A peça não tem corpos para exportar");
     // PMI semântico e atributos: as faces referidas ficam com nome no STEP e as entidades AP242 são acrescentadas
-    const pmi = doc.pmi ?? [], attrs = doc.attributes ?? [];
+    const pmi = doc.pmi ?? [], attrs: Attribute[] = [...(doc.attributes ?? []), ...threadAttributes(ctx, s.part.status)];
     if (!ctx.body || (!pmi.length && !attrs.length)) return stepPart({ key: "", name: title(doc, doc.configurations?.active), bodies });
     const faceIdx = new Map<string, number>();
     const pmiFaces: TopoDS_Shape[] = [];
@@ -70,4 +72,20 @@ export async function step242(
   }
   restoreArena();
   return stepAssembly(title(asm), parts.filter((p) => p.bodies.length), s.instances.map((i) => ({ name: i.name, part: i.part, matrix: i.matrix })));
+}
+
+/** Rosca cosmética dos furos roscados: atributo em cada face da parede do furo ("fid:ponto:wall"). */
+function threadAttributes(ctx: Ctx, status?: Record<string, FeatureStatus>): Attribute[] {
+  if (!ctx.body) return [];
+  const out: Attribute[] = [];
+  for (const [fid, st] of Object.entries(status ?? {})) {
+    const t = st.thread;
+    if (!t) continue;
+    const value = `${t.label}${t.tolerance ? ` - ${t.tolerance}` : ""}, ${t.through ? "passante" : `${+t.length.toFixed(3)} mm`}`;
+    for (const f of ctx.body.faces) {
+      const m = f.name.split(":");
+      if (m.length === 3 && m[0] === fid && m[2] === "wall") out.push({ target: { kind: "face", ref: { kind: "face", name: f.name } }, key: "Rosca cosmética", value });
+    }
+  }
+  return out;
 }
