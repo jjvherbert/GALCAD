@@ -2,12 +2,13 @@
 import { store, useStoreKeys } from "./store.ts";
 import { activeSeed, activeSeedIndex, cycleSeedBias, seedBiasName, stepSeed } from "./seed-actions.ts";
 import { pl } from "../doc/plural.ts";
+import { AGENT_HINT } from "./sim-client.ts";
 
 /** Opção «Malha ao vivo» (no painel da seed e no editor da malha): regenera a malha após cada alteração. */
 export function LiveMeshToggle() {
   const st = useStoreKeys("liveMesh", "agent", "simBusy");
   return (
-    <label class="seed-hud-live" title={st.agent.token ? "Volta a gerar a malha completa (Gmsh) após cada alteração: seeds, partições, edições de nós…" : "Precisa do agente local ligado"}>
+    <label class="seed-hud-live" title={st.agent.token ? "Volta a gerar a malha completa (Gmsh) após cada alteração: seeds, partições, edições de nós…" : AGENT_HINT}>
       <input type="checkbox" checked={st.liveMesh} disabled={!st.agent.token} onChange={(e) => store.set({ liveMesh: e.currentTarget.checked })} />
       Malha ao vivo{st.liveMesh && st.simBusy === "mesh" ? " …" : ""}
     </label>

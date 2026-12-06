@@ -11,7 +11,7 @@ import type { SectionProps } from "../kernel/panels.ts";
 import { externalParts, store, useStoreKeys } from "./store.ts";
 import { Field, RefList } from "./forms.tsx";
 import { download } from "./fileio.ts";
-import { CancelledError, cancelAgentJob, runXfoilAgent } from "./sim-client.ts";
+import { AGENT_HINT, CancelledError, cancelAgentJob, runXfoilAgent } from "./sim-client.ts";
 import { AgentBox } from "./SimPanel.tsx";
 
 // valores escolhidos ficam enquanto a aplicação está aberta (o painel pode fechar e reabrir)
@@ -206,7 +206,7 @@ export function CalcPanel() {
       <AgentBox />
       <div class="row">
         <button class="small" onClick={isaRe} title="Reynolds e Mach do cálculo «Atmosfera padrão» (velocidade e corda)">Re e Mach da ISA</button>
-        <button class="small primary" disabled={busy || !st.agent.token} title={st.agent.token ? "" : "Ligue o agente local no painel Simulação"} onClick={() => void runPolar()}>{busy ? "A calcular…" : "Calcular polar (XFOIL)"}</button>
+        <button class="small primary" disabled={busy || !st.agent.token} title={st.agent.token ? undefined : AGENT_HINT} onClick={() => void runPolar()}>{busy ? "A calcular…" : "Calcular polar (XFOIL)"}</button>
         {busy && <button class="small" onClick={() => void stopPolar()}>Parar</button>}
       </div>
       <div class="row">

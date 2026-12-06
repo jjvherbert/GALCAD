@@ -11,7 +11,7 @@ import { browserCalc, calcAvailable } from "../galkeel/calc-browser.ts";
 import { externalParts, store, useStoreKeys } from "./store.ts";
 import { Field, RefList, Select } from "./forms.tsx";
 import { download } from "./fileio.ts";
-import { CancelledError, cancelAgentJob, runStudyFor } from "./sim-client.ts";
+import { AGENT_HINT, CancelledError, cancelAgentJob, runStudyFor } from "./sim-client.ts";
 import { pl } from "../doc/plural.ts";
 
 const VESSEL: VesselRecord = { craft: "motor", category: "C", LH: 7.5, LWL: 6.5, Bc: 2.2, beta04: 18, V: 25, mLDC: 2000, xAft: 0, forward: 1, zWL: 0, Zside: 0.8 };
@@ -153,7 +153,7 @@ function GalkeelPanelInner() {
         <select aria-label="Estudo FEM de verificação" value={g.femStudy ?? ""} onChange={(e) => save({ femStudy: (e.target as HTMLSelectElement).value || undefined })}>
           {studies.length ? studies.map((s) => <option key={s.id} value={s.id}>{s.name}</option>) : <option value="">— sem estudo FEM estático —</option>}
         </select>
-        <button class="small" disabled={!!busy || !studies.length || !st.agent.token} title={st.agent.token ? "" : "Ligue o agente local no painel Simulação"} onClick={() => void analyse(true)}>{busy === "fem" ? "A calcular FEM…" : "+ Verificar com FEM"}</button>
+        <button class="small" disabled={!!busy || !studies.length || !st.agent.token} title={st.agent.token ? undefined : AGENT_HINT} onClick={() => void analyse(true)}>{busy === "fem" ? "A calcular FEM…" : "+ Verificar com FEM"}</button>
         {busy === "fem" && <button class="small" onClick={() => void stop()}>Parar</button>}
       </div>
       {results && (
