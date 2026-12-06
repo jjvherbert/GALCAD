@@ -8,6 +8,7 @@ import { convergenceChart, errorChart, errorTable, gciTable, levelsTable, metric
 import { download } from "./fileio.ts";
 import { Check, Field, Select } from "./forms.tsx";
 import { runConvergence, setConvergence, updateStudy } from "./sim-actions.ts";
+import { AGENT_HINT } from "./sim-client.ts";
 import { useStoreKeys } from "./store.ts";
 
 const MODE: [string, string][] = [["three", "3 malhas: h, r·h, r²·h"], ["sweep", "Varrimento ±n níveis à volta de h"], ["auto", "Automático: refinar até ao GCI alvo"]];
@@ -93,10 +94,10 @@ export function ConvergencePanel({ s }: { s: Study }) {
           </div>
         )}
         <div class="row">
-          <button class="small primary" disabled={busy || !st.agent.token} onClick={runConvergence}>{busy ? "A calcular…" : "▶ Correr convergência"}</button>
+          <button class="small primary" disabled={busy || !st.agent.token} title={st.agent.token ? undefined : AGENT_HINT} onClick={runConvergence}>{busy ? "A calcular…" : "▶ Correr convergência"}</button>
         </div>
         {busy && <div class="sim-progress" role="status"><i />A correr as malhas no agente local…</div>}
-        {!st.agent.token && <p class="field-hint">Ligue o agente local (secção «Resolver») para correr.</p>}
+        {!st.agent.token && <p class="field-hint">{AGENT_HINT}</p>}
       </fieldset>
 
       {!report && <p class="field-hint">Ainda sem estudos de convergência guardados neste estudo.</p>}

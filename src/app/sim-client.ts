@@ -130,8 +130,11 @@ export async function agentJob(url: string, token: string): Promise<{ busy: bool
   }
 }
 
+/** Motivo comum para tudo o que precisa do agente local e ainda não tem token. */
+export const AGENT_HINT = "Precisa do agente local ligado (endereço e token em «Agente local»)";
+
 async function postCase(r: Awaited<ReturnType<typeof caseFiles>>, url: string, token: string, convergence?: Parameters<typeof runStudy>[3], path = "/run", opts: JobOpts = {}): Promise<{ case: SimCase; result: RunResult }> {
-  if (!token) throw new Error("Ligue o agente local (Simulação → Agente local: endereço e token)");
+  if (!token) throw new Error(AGENT_HINT);
   const stl = Object.fromEntries(Object.entries(r.files).filter(([p]) => p.startsWith("constant/triSurface/")).map(([p, t]) => [p.slice("constant/triSurface/".length, -4), t]));
   const res = await agentFetch(`${url}${path}`, {
     method: "POST",
@@ -144,7 +147,7 @@ async function postCase(r: Awaited<ReturnType<typeof caseFiles>>, url: string, t
 
 /** Polar de um perfil no XFOIL do agente local. */
 export async function runXfoilAgent(req: XfoilRequest, url: string, token: string, signal?: AbortSignal): Promise<XfoilResult> {
-  if (!token) throw new Error("Ligue o agente local (Simulação → Agente local: endereço e token)");
+  if (!token) throw new Error(AGENT_HINT);
   const res = await agentFetch(`${url}/xfoil`, { method: "POST", headers: { "content-type": "application/json", "x-cad-token": token }, body: JSON.stringify(req), signal });
   return (await agentJson(res, signal)) as XfoilResult;
 }
