@@ -57,7 +57,7 @@ async function main() {
     const box = await p.locator(".sk-canvas").boundingBox();
     const cx = box.x + box.width * 0.6, cy = box.y + box.height * 0.6;
     const origin = () => p.$eval(".sk-canvas circle.origin", (e) => [Number(e.getAttribute("cx")), Number(e.getAttribute("cy"))]);
-    const activeTool = () => p.$eval(".sk-toolbar button.on", (e) => e.getAttribute("title")).catch(() => "");
+    const activeTool = () => p.$eval(".toolbar button.cmd.on", (e) => e.getAttribute("aria-label")).catch(() => "");
     const flick = async (dx, dy) => {
       await p.mouse.move(cx, cy);
       await p.mouse.down({ button: "right" });

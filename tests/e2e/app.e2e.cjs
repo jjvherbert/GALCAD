@@ -136,7 +136,7 @@ async function main() {
     await p.click("button.cmd:has-text('Furo')");
     await p.waitForSelector(".sketch-editor");
     await sketchReady();
-    assert.ok(await p.locator(".sketch-editor button.on[title^='Ponto']").count(), "o esboço do furo abre com a ferramenta Ponto");
+    assert.ok(await p.locator(".toolbar button.cmd.on[aria-label^='Ponto']").count(), "o esboço do furo abre com a ferramenta Ponto");
     const b2 = await p.locator(".sk-canvas").boundingBox();
     const ref = await p.$$eval(".ref-in", (els) => els.map((e) => [Number(e.getAttribute("x1")), Number(e.getAttribute("y1"))]));
     assert.equal(ref.length, 4, "o contorno da face aparece como referência");
@@ -144,7 +144,8 @@ async function main() {
     await p.mouse.click(b2.x + Math.min(...rx) + (Math.max(...rx) - Math.min(...rx)) * 0.25, b2.y + (Math.min(...ry) + Math.max(...ry)) / 2);
     await p.mouse.click(b2.x + Math.min(...rx) + (Math.max(...rx) - Math.min(...rx)) * 0.75, b2.y + (Math.min(...ry) + Math.max(...ry)) / 2);
     await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-furo-face.png") });
-    await p.click(".sk-make button.primary:has-text('Furo')");
+    assert.equal(await p.getAttribute(".toolbar button.cmd[aria-label^='Sair do esboço e abrir furos']", "aria-pressed"), "true", "esboço de centros: o Furo da aba Esboço está marcado");
+    await p.click(".toolbar button.cmd[aria-label^='Sair do esboço e abrir furos']");
     await settle();
     const field = (label) => p.locator(`.property-panel label.field:has(.field-label:text-is("${label}")) select`);
     await field("Tipo").selectOption("tapped");

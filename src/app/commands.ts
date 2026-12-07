@@ -13,6 +13,8 @@ import { WORKSPACES, openSimSection, setWorkspace } from "./workspaces.ts";
 import { addCondition, addProbe, addStudy, patchMesh, runActiveStudy, runConvergence, setStudyMaterial } from "./sim-actions.ts";
 import { SIM_MATERIALS } from "../doc/study.ts";
 import { pl } from "../doc/plural.ts";
+import { TOOLS } from "./sketch-types.ts";
+import type { SketchFeatureKind } from "./store-features.ts";
 
 /** Ações do desenho sobre a vista selecionada (ou todas). */
 function drawingAction(what: "modelDims" | "balloons" | "pmi") {
@@ -233,12 +235,25 @@ export const COMMANDS: Command[] = [
   ...(["pdf", "dxf", "svg"] as const).map((f): Command => ({ id: `dr.export.${f}`, label: `Exportar ${f.toUpperCase()}`, short: f.toUpperCase(), group: "Desenho", icon: "⇪", run: () => { if (store.state.active.kind === "drawing") exportDrawing(f); } })),
   { id: "analysis.off", label: "Desligar análise", short: "Desligar", group: "Avaliar", run: () => store.setAnalysis(null) },
   { id: "feature.cut", label: "Corte extrudido", short: "Corte extrudido", group: "Features", icon: "▯", repeatable: true, run: () => { if (!busy() && store.state.active.kind === "part") { store.startFeature("extrude"); store.updateDraft({ op: "cut", end: { type: "throughAll" } } as never); } } },
+  // aba Esboço (como o CommandManager do SolidWorks): ferramentas, features a partir do esboço e saída.
+  // Sem teclas aqui: os atalhos de letra do esboço continuam no editor.
+  ...TOOLS.map((t): Command => ({ id: `sk.${t.id}`, label: `${t.label} (${t.key})`, short: t.label, group: "Esboço", icon: t.icon, run: () => inSketch(() => store.set({ sketchTool: t.id })) })),
+  ...([["extrude", "Extrusão", "Sair do esboço e extrudir os seus contornos", "▮"], ["cut", "Corte", "Sair do esboço e cortar o sólido com os seus contornos", "▯"], ["revolve", "Revolução", "Sair do esboço e revolver os seus contornos", "◐"], ["hole", "Furo", "Sair do esboço e abrir furos nos seus pontos", "⊚"]] as const)
+    .map(([k, short, label, icon]): Command => ({ id: `sk.${k}`, label, short, group: "Esboço", icon, run: () => inSketch(() => store.featureFromSketch(k as SketchFeatureKind)) })),
+  { id: "sk.exit", label: "Sair do esboço (guardar)", short: "Sair do esboço", group: "Esboço", icon: "✓", run: () => inSketch(() => store.exitSketch(true)) },
+  { id: "sk.cancel", label: "Cancelar o esboço (descartar alterações)", short: "Cancelar", group: "Esboço", icon: "✕", run: () => inSketch(() => store.exitSketch(false)) },
   // um comando por tipo de cada plugin instalado; a visibilidade e a execução dependem da flag (`commandAvailable`)
   ...activePlugins(ALL_PLUGIN_FLAGS).flatMap((p) => Object.entries(p.kinds).map(([k, kind]): Command => ({
     id: `plugin.${p.id}.${k}`, label: `${p.name}: ${kind.label}`, short: kind.label, group: "Módulos", icon: "⧉", repeatable: true, plugin: p.id,
     run: () => { if (!busy() && pluginActive(p.id)) store.startFeature("plugin", { plugin: p.id, kind: k }); },
   }))),
 ];
+
+/** Corre `f` só com um esboço aberto (os comandos `sk.*` agem sobre o esboço em edição). */
+function inSketch(f: () => void) {
+  if (store.state.sketch) f();
+  else store.set({ message: "Abra um esboço primeiro." });
+}
 
 /** O plugin está ativo com as definições atuais? (o worker não tem localStorage: decide-se aqui, na app) */
 function pluginActive(id: string): boolean {

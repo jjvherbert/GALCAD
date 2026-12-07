@@ -12,7 +12,7 @@ import logo from "../../desktop/brand/splash-logo.png";
 
 export function Toolbar() {
   // `project`: o histórico (desfazer/refazer) só muda quando o projeto muda
-  const st = useStoreKeys("edit", "sketch", "mateEdit", "workspace", "active", "result", "project", "settings");
+  const st = useStoreKeys("edit", "sketch", "sketchActive", "mateEdit", "workspace", "active", "result", "project", "settings");
   const [tabs0, setTab] = useState<Record<string, string>>({});
   const [menu, setMenu] = useState<"file" | "ws" | null>(null);
   const [tip, setTip] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -29,8 +29,12 @@ export function Toolbar() {
     const c = commandById.get(id);
     if (!c || !commandAvailable(c)) return null;
     const key = c.keys?.[0];
+    // `sk.*` agem sobre o esboço aberto: só ativos durante a edição do esboço, e marcam a ferramenta em uso
+    const sk = id.startsWith("sk.");
+    const disabled = sk ? !st.sketch : busy && c.group !== "Editar" && c.group !== "Avaliar";
+    const on = sk && !!st.sketch && (id === `sk.${st.sketchActive}` || (id === "sk.hole" && st.sketch.intent === "hole"));
     return (
-      <button key={id} class="cmd" title={HELP[id] ? undefined : `${c.label}${key ? ` (${key})` : ""}`} aria-label={`${c.label}${key ? ` (${key})` : ""}`} disabled={busy && c.group !== "Editar" && c.group !== "Avaliar"} onMouseEnter={(e) => showTip(id, e.currentTarget)} onMouseLeave={hideTip} onFocus={(e) => showTip(id, e.currentTarget)} onBlur={hideTip} onClick={() => { hideTip(); runCommand(id); }}>
+      <button key={id} class={on ? "cmd on" : "cmd"} title={HELP[id] ? undefined : `${c.label}${key ? ` (${key})` : ""}`} aria-label={`${c.label}${key ? ` (${key})` : ""}`} aria-pressed={sk && st.sketch ? on : undefined} disabled={disabled} onMouseEnter={(e) => showTip(id, e.currentTarget)} onMouseLeave={hideTip} onFocus={(e) => showTip(id, e.currentTarget)} onBlur={hideTip} onClick={() => { hideTip(); runCommand(id); }}>
         <span class="ic">{c.icon ?? "•"}</span><span class="lb">{c.short}</span>
       </button>
     );
@@ -40,7 +44,8 @@ export function Toolbar() {
   const tabs = workspaceTabs(st.workspace, st.active.kind).filter((t) => t.groups.some((g) => g.ids.length > 0)); // sem o separador «Módulos» vazio
   // separador escolhido por espaço de trabalho (cada espaço lembra o seu)
   const key = `${st.workspace}:${st.active.kind}`;
-  const current = tabs.find((t) => t.id === tabs0[key]) ?? (st.workspace === "fem" ? tabs.find((t) => t.id === "loads") : undefined) ?? tabs[0];
+  // com um esboço aberto a aba Esboço passa à frente (como o SolidWorks ao editar um esboço)
+  const current = (st.sketch ? tabs.find((t) => t.id === "sketch") : undefined) ?? tabs.find((t) => t.id === tabs0[key]) ?? (st.workspace === "fem" ? tabs.find((t) => t.id === "loads") : undefined) ?? tabs[0];
   return (
     <header class="toolbar" style={{ "--ws-accent": ws.accent }} onClick={() => menu && setMenu(null)}>
       <div class="tb-row">

@@ -3,6 +3,7 @@ import type { AxisRef, Feature, GeoHint, PlaneRef, SketchFeature, StdAxis, Vec3 
 import type { CadProject, DocRef, Mate, PartDoc } from "../doc/project.ts";
 import type { AssemblyResponse, InterferenceResponse, CombsResponse, ContinuityResponse, CurvatureKind, CurvatureResponse, DeviationResponse, DrawingResponse, RebuildResponse } from "../kernel/protocol.ts";
 import type { Settings } from "./settings.ts";
+import type { Tool } from "./sketch-types.ts";
 import type { SimMaterial } from "../doc/study.ts";
 
 /** Análise de superfície ativa no 3D (separador Avaliar). */
@@ -74,6 +75,10 @@ export interface State {
   drawingResult: DrawingResponse | null;
   edit: FeatureEdit | null;
   sketch: SketchEdit | null;
+  /** Ferramenta pedida pela aba «Esboço» do ribbon (o editor aplica-a e limpa). */
+  sketchTool: Tool | null;
+  /** Ferramenta em uso no editor de esboço (espelho só de leitura, para a aba «Esboço» marcar o botão ativo). */
+  sketchActive: Tool | null;
   /** Escolha do plano antes de criar um esboço. */
   choosingPlane: boolean;
   /** Última feature confirmada (o 3D mostra um realce que se desvanece). */
@@ -185,7 +190,7 @@ export const DOC_KEYS = [
 export const SESSION_KEYS = [
   "edit", "sketch", "choosingPlane", "confirmed", "simFocus", "pickTarget", "selection", "selectedFeature", "hoverFeature",
   "lastCommand", "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "drawingTool", "drawingSel",
-  "advicePreview",
+  "advicePreview", "sketchTool", "sketchActive",
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [
   "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials",
