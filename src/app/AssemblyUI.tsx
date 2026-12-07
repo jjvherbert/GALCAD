@@ -78,7 +78,7 @@ export function AssemblyTree() {
               {s && !s.ok && <span class="err">✕</span>}
               <span class="grow" />
               <button class="icon" title="Editar" aria-label={`Editar ${m.name}`} onClick={() => store.editMate(m.id)}>✎</button>
-              <button class="icon" title={m.suppressed ? "Reativar" : "Suprimir"} aria-label={`Suprimir ${m.name}`} onClick={() => store.toggleMate(m.id)}>⏸</button>
+              <button class="icon" title={m.suppressed ? "Reativar" : "Suprimir"} aria-label={`${m.suppressed ? "Reativar" : "Suprimir"} ${m.name}`} onClick={() => store.toggleMate(m.id)}>{m.suppressed ? "▶" : "⏸"}</button>
               <button class="icon" title="Apagar" aria-label={`Apagar ${m.name}`} onClick={() => store.deleteMate(m.id)}>✕</button>
             </li>
           );
