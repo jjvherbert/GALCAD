@@ -24,6 +24,8 @@ export function Toolbar() {
   };
   const hideTip = () => { clearTimeout(tipTimer.current); setTip(null); };
   const busy = !!st.edit || !!st.sketch || !!st.mateEdit;
+  const editing = !!st.edit || !!st.mateEdit;
+  const undo = store.undoTarget;
 
   const cmdButton = (id: string) => {
     const c = commandById.get(id);
@@ -79,8 +81,9 @@ export function Toolbar() {
             </div>
           )}
         </div>
-        <button title={`Desfazer ${store.history.undoLabel ?? ""} (Ctrl+Z)`} aria-label="Desfazer" disabled={busy || !store.history.canUndo} onClick={() => runCommand("edit.undo")}>↶</button>
-        <button title={`Refazer ${store.history.redoLabel ?? ""} (Ctrl+Y)`} aria-label="Refazer" disabled={busy || !store.history.canRedo} onClick={() => runCommand("edit.redo")}>↷</button>
+        {/* com um esboço aberto, ↶/↷ desfazem o esboço (uma só pilha visível, como no SolidWorks) */}
+        <button title={`Desfazer ${undo.undoLabel ?? ""} (Ctrl+Z)`} aria-label="Desfazer" disabled={editing || !undo.canUndo} onClick={() => runCommand("edit.undo")}>↶</button>
+        <button title={`Refazer ${undo.redoLabel ?? ""} (Ctrl+Y)`} aria-label="Refazer" disabled={editing || !undo.canRedo} onClick={() => runCommand("edit.redo")}>↷</button>
         {/* semáforo de reconstrução só onde se modela (como no SolidWorks); Ctrl+B funciona em todo o lado */}
         {st.workspace === "design" && st.active.kind !== "drawing" && <button title="Reconstruir (Ctrl+B)" aria-label="Reconstruir" onClick={() => runCommand("edit.rebuild")}>🚦</button>}
         <button title="Definições (Ctrl+,)" aria-label="Definições" onClick={() => runCommand("edit.settings")}>⚙</button>

@@ -165,12 +165,14 @@ function restore(s: Store, d: unknown, message: string) {
 }
 
 export function undo(s: Store) {
-  if (s.state.edit || s.state.sketch) return;
+  if (s.state.sketch) { s.sketchUndo?.undo(); return; }
+  if (s.state.edit) return;
   const d = s.history.undo();
   if (d) restore(s, d, "Desfeito");
 }
 export function redo(s: Store) {
-  if (s.state.edit || s.state.sketch) return;
+  if (s.state.sketch) { s.sketchUndo?.redo(); return; }
+  if (s.state.edit) return;
   const d = s.history.redo();
   if (d) restore(s, d, "Refeito");
 }
