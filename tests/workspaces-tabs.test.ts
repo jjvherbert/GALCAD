@@ -50,3 +50,8 @@ test("cada botão dos separadores aponta para um comando que existe", () => {
     for (const t of workspaceTabs(ws, kind)) for (const gr of t.groups) for (const id of gr.ids)
       assert.ok(commandById.has(id) || id.startsWith("plugin."), `${ws}/${kind} ${t.id}: ${id} não existe`);
 });
+
+test("o separador Esboço oferece as features que partem de um só esboço (não só extrusão/corte/revolução/furo)", () => {
+  const ids = workspaceTabs("design", "part").find((t) => t.id === "sketch")!.groups.flatMap((gr) => gr.ids);
+  for (const k of ["extrude", "cut", "revolve", "hole", "rib", "surfaceExtrude", "surfaceRevolve"]) assert.ok(ids.includes(`sk.${k}`), `falta sk.${k}`);
+});

@@ -56,8 +56,8 @@ export function startFeature(s: Store, type: FeatureType, opts: Parameters<typeo
   s.rebuild();
 }
 
-/** Features que a barra do esboço cria a partir do esboço aberto (C5). */
-export type SketchFeatureKind = "extrude" | "cut" | "revolve" | "hole";
+/** Features que a barra do esboço cria a partir do esboço aberto (C5); o corte é uma extrusão que remove material. */
+export type SketchFeatureKind = "extrude" | "cut" | "revolve" | "hole" | "rib" | "surfaceExtrude" | "surfaceRevolve";
 
 /**
  * Cria uma feature a partir do esboço aberto, como no SolidWorks (Extrusão/Revolução/Corte/Furo na

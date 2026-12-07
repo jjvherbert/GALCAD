@@ -274,6 +274,9 @@ export const HELP: Record<string, Help> = {
   ...Object.fromEntries(featureCommands),
   ...Object.fromEntries(pluginCommands),
   "feature.cut": CUT_HELP,
+  // os botões «Features do esboço» mostram a mesma ajuda que a feature que criam
+  ...Object.fromEntries((["extrude", "revolve", "hole", "rib", "surfaceExtrude", "surfaceRevolve"] as const).map((t) => [`sk.${t}`, FEATURE_HELP[t]])),
+  "sk.cut": CUT_HELP,
   // simulação (sem figura)
   "sim.add.fixed": { title: "Encastramento", what: "Impede todos os deslocamentos nas faces escolhidas: o apoio rígido ideal.", steps: ["Escolha as faces de apoio no 3D.", "Confirme."], tip: "Um apoio sobre uma face muito pequena cria tensões artificialmente altas." },
   "sim.add.displacement": { title: "Deslocamento imposto", what: "Impõe um deslocamento (ou o impede) por direção nas faces escolhidas. Deixe em branco a direção que fica livre.", steps: ["Escolha as faces.", "Indique ux, uy, uz (0 impede, vazio deixa livre).", "Opcional: escolha um referencial local (retangular rodado ou cilíndrico) para impor direções radiais, tangenciais ou inclinadas."], tip: "No referencial cilíndrico ux é radial, uy tangencial e uz axial: ux = 0 numa face cilíndrica deixa-a rodar e deslizar ao longo do eixo (rolamento, casquilho). Só no CalculiX." },

@@ -60,7 +60,7 @@ const DESIGN_TABS: Tab[] = [
       { title: "Desenhar", ids: ["sk.line", "sk.rect", "sk.circle", "sk.arc", "sk.spline", "sk.point"] },
       { title: "Cotas", ids: ["sk.dim"] },
       { title: "Modificar", ids: ["sk.trim", "sk.extend", "sk.skfillet", "sk.skchamfer", "sk.offset", "sk.convert", "sk.skmirror", "sk.skpattern"] },
-      { title: "Features do esboço", ids: ["sk.extrude", "sk.cut", "sk.revolve", "sk.hole"] },
+      { title: "Features do esboço", ids: ["sk.extrude", "sk.cut", "sk.revolve", "sk.hole", "sk.rib", "sk.surfaceExtrude", "sk.surfaceRevolve"] },
       { title: "Sair", ids: ["sk.exit", "sk.cancel"] },
     ],
   },
