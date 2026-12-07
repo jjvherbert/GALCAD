@@ -10,6 +10,7 @@ import { VIEWS, type ViewName } from "./viewport-views.ts";
 import { describeName } from "./forms.tsx";
 import { gestureLabel } from "./gesture-label.ts";
 import { pl } from "../doc/plural.ts";
+import { commandInWorkspace, modelingAllowed } from "./workspaces.ts";
 
 /** Feature que criou uma face/aresta (pelo primeiro id do nome topológico). */
 export function featureOfPick(p: Pick | null): string | null {
@@ -43,9 +44,11 @@ function withPick(p: Pick | null, id: string) {
 }
 
 export function ContextMenu() {
-  const st = useStoreKeys("contextMenu", "doc", "lastCommand");
+  const st = useStoreKeys("contextMenu", "doc", "lastCommand", "workspace", "active");
   const m = st.contextMenu!;
-  const p = m.pick;
+  // Fora do Design de uma peça (FEM, CFD, montagem) não há modelação: o menu fica só com a vista.
+  const p = modelingAllowed(st.workspace, st.active.kind) ? m.pick : null;
+  const modeling = modelingAllowed(st.workspace, st.active.kind);
   const fid = featureOfPick(p);
   const feature = fid ? st.doc.features.find((f) => f.id === fid) : undefined;
   const planarFace = p?.kind === "face" && p.type === "plane";
@@ -70,11 +73,11 @@ export function ContextMenu() {
       {p?.kind === "face" && p.body === "" && <Item label="Substituir face" onClick={() => withPick(p, "feature.replaceFace")} />}
       {p?.kind === "face" && <Item label="Desaparar" onClick={() => withPick(p, "feature.untrim")} />}
       {(planarFace || p?.kind === "plane") && <Item label="Plano de referência paralelo" onClick={() => withPick(p, "feature.plane")} />}
-      {!p && <Item label="Esboço" onClick={() => runCommand("sketch.new")} />}
+      {!p && modeling && <Item label="Esboço" onClick={() => runCommand("sketch.new")} />}
       <Item label="Ajustar ao ecrã" keys="F" onClick={() => runCommand("view.fit")} />
       <Item label="Orientação da vista…" keys="Espaço" onClick={() => store.set({ orientationMenu: { at: m.at } })} />
       <Item label="Vista anterior" keys="Ctrl+Shift+Z" onClick={() => runCommand("view.previous")} />
-      {st.lastCommand && <Item label={`Repetir: ${commandById.get(st.lastCommand)?.label}`} keys="Enter" onClick={() => runCommand(st.lastCommand!)} />}
+      {st.lastCommand && commandInWorkspace(st.lastCommand, st.workspace, st.active.kind) && <Item label={`Repetir: ${commandById.get(st.lastCommand)?.label}`} keys="Enter" onClick={() => runCommand(st.lastCommand!)} />}
     </Popup>
   );
 }
@@ -100,7 +103,7 @@ export function ContextToolbar() {
 
 /** Barra de atalhos (tecla S): pesquisa de comandos junto ao cursor. */
 export function ShortcutBar() {
-  const st = useStoreKeys("shortcutBar", "settings");
+  const st = useStoreKeys("shortcutBar", "settings", "workspace", "active");
   const [q, setQ] = useState("");
   const [i, setI] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -108,10 +111,15 @@ export function ShortcutBar() {
   const list = useMemo(() => {
     const n = q.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
     const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-    const base = COMMANDS.filter((c) => c.id !== "ui.shortcutBar" && c.id !== "edit.escape" && commandAvailable(c));
-    const found = n ? base.filter((c) => norm(c.label).includes(n) || c.id.includes(n)) : base.filter((c) => c.group === "Features" || (c.group === "Esboço" && !c.id.startsWith("sk.")) || c.id === "view.normal" || c.id === "view.fit");
+    const kind = st.active.kind;
+    const base = COMMANDS.filter((c) => c.id !== "ui.shortcutBar" && c.id !== "edit.escape" && commandAvailable(c) && commandInWorkspace(c.id, st.workspace, kind));
+    // Sem pesquisa, sugere os comandos do espaço ativo: modelação no Design de uma peça, o resto noutros espaços.
+    const suggested = modelingAllowed(st.workspace, kind)
+      ? base.filter((c) => c.group === "Features" || (c.group === "Esboço" && !c.id.startsWith("sk.")) || c.id === "view.normal" || c.id === "view.fit")
+      : base.filter((c) => !/^(view|edit|file|export|ui|ws)\./.test(c.id) || c.id === "view.fit");
+    const found = n ? base.filter((c) => norm(c.label).includes(n) || c.id.includes(n)) : suggested;
     return found.slice(0, 14);
-  }, [q, st.settings.plugins]);
+  }, [q, st.settings.plugins, st.workspace, st.active.kind]);
   return (
     <Popup at={st.shortcutBar!.at} w={300} h={420} label="Barra de atalhos">
       <input ref={input} class="search" placeholder="Pesquisar comandos…" value={q} aria-label="Pesquisar comandos"
@@ -155,13 +163,16 @@ const GESTURE_POS: Record<GestureDir, [number, number]> = {
 
 /** Guia dos gestos do rato (arrastar com o botão direito). */
 export function GestureHud() {
-  const st = useStoreKeys("gesture", "settings");
+  const st = useStoreKeys("gesture", "settings", "workspace", "active");
   const g = st.gesture!;
   return (
     <div class="gesture-hud" style={{ left: `${g.at[0]}px`, top: `${g.at[1]}px` }} aria-hidden="true">
       {(Object.keys(GESTURE_POS) as GestureDir[]).map((d) => {
         const [x, y] = GESTURE_POS[d];
-        return <span key={d} class={g.dir === d ? "on" : ""} style={{ transform: `translate(calc(${x * 80}px - 50%), calc(${y * 64}px - 50%))` }}>{gestureLabel(st.settings.gestures[g.ctx][d])}</span>;
+        const id = st.settings.gestures[g.ctx][d];
+        // Direções cujo comando não existe neste espaço ficam esbatidas (o gesto não faz nada).
+        const off = !commandInWorkspace(id, st.workspace, st.active.kind);
+        return <span key={d} class={off ? "off" : g.dir === d ? "on" : ""} style={{ transform: `translate(calc(${x * 80}px - 50%), calc(${y * 64}px - 50%))` }}>{gestureLabel(id)}</span>;
       })}
     </div>
   );
@@ -174,12 +185,12 @@ export function HeadsUpToolbar() {
   const style = st.settings.displayStyle;
   return (
     <div class="heads-up" role="toolbar" aria-label="Vista">
-      <button title="Ajustar ao ecrã (F)" onClick={() => runCommand("view.fit")}>⤢</button>
-      <button title="Vista anterior (Ctrl+Shift+Z)" onClick={() => runCommand("view.previous")}>⟲</button>
-      <button title="Orientação da vista (Espaço)" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); store.set({ orientationMenu: { at: [r.left, r.bottom + 4] } }); }}>⬚</button>
-      <button title="Normal a (Ctrl+8)" onClick={() => runCommand("view.normal")}>⊥</button>
+      <button title="Ajustar ao ecrã (F)" aria-label="Ajustar ao ecrã" onClick={() => runCommand("view.fit")}>⤢</button>
+      <button title="Vista anterior (Ctrl+Shift+Z)" aria-label="Vista anterior" onClick={() => runCommand("view.previous")}>⟲</button>
+      <button title="Orientação da vista (Espaço)" aria-label="Orientação da vista" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); store.set({ orientationMenu: { at: [r.left, r.bottom + 4] } }); }}>⬚</button>
+      <button title="Normal a (Ctrl+8)" aria-label="Normal a" onClick={() => runCommand("view.normal")}>⊥</button>
       <div class="dropdown">
-        <button title="Estilo de visualização" onClick={() => setOpen(open === "style" ? null : "style")}>{style === "shadedEdges" ? "◼" : style === "shaded" ? "●" : "▢"} ▾</button>
+        <button title="Estilo de visualização" aria-label="Estilo de visualização" onClick={() => setOpen(open === "style" ? null : "style")}>{style === "shadedEdges" ? "◼" : style === "shaded" ? "●" : "▢"} ▾</button>
         {open === "style" && (
           <div class="menu" role="menu" onClick={() => setOpen(null)}>
             <button role="menuitem" class={style === "shadedEdges" ? "on" : ""} onClick={() => runCommand("view.styleEdges")}>◼ Sombreado com arestas</button>
@@ -188,7 +199,7 @@ export function HeadsUpToolbar() {
           </div>
         )}
       </div>
-      <button class={st.settings.showPlanes ? "on" : ""} title="Mostrar/ocultar planos" onClick={() => runCommand("view.planes")}>▱</button>
+      <button class={st.settings.showPlanes ? "on" : ""} title="Mostrar/ocultar planos" aria-label="Mostrar/ocultar planos" onClick={() => runCommand("view.planes")}>▱</button>
     </div>
   );
 }

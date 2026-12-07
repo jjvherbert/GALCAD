@@ -36,6 +36,7 @@ import { PartPropertiesDialog } from "./PropertiesDialog.tsx";
 import { assemblyMesh, meshNameOf } from "../assembly/combine.ts";
 import type { RebuildResponse } from "../kernel/protocol.ts";
 import { DEFAULT_DENSITY, docName } from "../doc/project.ts";
+import { commandInWorkspace, gestureContext, modelingAllowed } from "./workspaces.ts";
 import { AnalysisPanel, ContextMenu, ContextToolbar, GestureHud, HeadsUpToolbar, OrientationMenu, ShortcutBar, featureOfPick } from "./Overlays.tsx";
 
 const SURF: Record<string, string> = { plane: "plana", cylinder: "cilíndrica", cone: "cónica", sphere: "esférica", torus: "tórica", bspline: "livre (B-spline)", bezier: "livre (Bézier)", revolution: "de revolução", extrusion: "de extrusão" };
@@ -93,13 +94,18 @@ function App() {
       const m = store.state.measuring && !store.state.pickTarget && store.state.active.kind === "part";
       store.pick(p, add || m);
       // barra de contexto junto à seleção (fora dos campos de seleção)
-      if (!m && !store.state.pickTarget && !add && store.state.selection.length === 1) store.set({ contextToolbar: { at, pick: p } });
+      if (!m && !store.state.pickTarget && !add && store.state.selection.length === 1 && modelingAllowed(store.state.workspace, store.state.active.kind)) store.set({ contextToolbar: { at, pick: p } });
     };
     v.onEmptyClick = () => { store.closeOverlays(); if (!store.state.pickTarget) store.clearSelection(); };
     v.onHover = setHover;
     v.onContextMenu = (at, pick) => store.set({ contextMenu: { at, pick }, contextToolbar: null });
-    const gctx = () => (store.state.workspace === "fem" ? "fem" : "3d");
-    v.onGesture = (dir) => { store.set({ gesture: null }); runCommand(store.state.settings.gestures[gctx()][dir]); };
+    const gctx = () => gestureContext(store.state.workspace);
+    // Um gesto só corre o comando se ele existir no espaço ativo (ex.: «Esboço» não corre no CFD nem na montagem).
+    v.onGesture = (dir) => {
+      store.set({ gesture: null });
+      const id = store.state.settings.gestures[gctx()][dir];
+      if (commandInWorkspace(id, store.state.workspace, store.state.active.kind)) runCommand(id);
+    };
     v.onGestureTrack = (dir, at) => store.set({ gesture: at ? { at, dir, ctx: gctx() } : null });
     v.onBoxSelect = (picks, add) => store.setSelection(picks, add);
     v.onDoubleClick = (p) => {

@@ -55,3 +55,29 @@ test("o separador Esboço oferece as features que partem de um só esboço (não
   const ids = workspaceTabs("design", "part").find((t) => t.id === "sketch")!.groups.flatMap((gr) => gr.ids);
   for (const k of ["extrude", "cut", "revolve", "hole", "rib", "surfaceExtrude", "surfaceRevolve"]) assert.ok(ids.includes(`sk.${k}`), `falta sk.${k}`);
 });
+
+// Sobreposições (menu de contexto, barra S, gestos) seguem o espaço ativo: nada de «Esboço» ou
+// «Filete» no FEM/CFD/Desenho, e os gestos por omissão de cada espaço correm lá.
+const { commandInWorkspace, modelingAllowed, gestureContext } = await import("../src/app/workspaces.ts");
+
+test("modelação só no Design de uma peça", () => {
+  assert.ok(modelingAllowed("design", "part"));
+  for (const ws of ["fem", "cfd", "drawing"] as const) assert.ok(!modelingAllowed(ws, "part"), ws);
+  assert.ok(!modelingAllowed("design", "assembly"));
+  for (const ws of ["fem", "cfd", "drawing"] as const) for (const id of ["sketch.new", "feature.fillet"])
+    assert.ok(!commandInWorkspace(id, ws, "part"), `${id} em ${ws}`);
+});
+
+test("vista em todo o lado; simulação só no seu espaço", () => {
+  for (const ws of ["design", "fem", "cfd", "drawing"] as const) assert.ok(commandInWorkspace("view.fit", ws, "part"), ws);
+  assert.ok(commandInWorkspace("sim.run", "fem", "part"));
+  assert.ok(!commandInWorkspace("sim.run", "design", "part"));
+  assert.ok(!commandInWorkspace("sim.add.force", "cfd", "part"));
+});
+
+test("os gestos por omissão de cada espaço correm nesse espaço", () => {
+  for (const ws of ["design", "fem"] as const) {
+    const set = store.state.settings.gestures[gestureContext(ws)];
+    for (const [dir, id] of Object.entries(set)) assert.ok(commandInWorkspace(id, ws, "part"), `${ws} ${dir}: ${id}`);
+  }
+});
