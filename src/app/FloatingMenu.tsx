@@ -7,10 +7,10 @@
 import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
-import { type Anchor, anchorOf, placeMenu } from "./place-menu.ts";
+import { type Anchor, anchorOf, placeMenu, pointAnchor } from "./place-menu.ts";
 
 export type { Anchor };
-export { anchorOf, placeMenu };
+export { anchorOf, placeMenu, pointAnchor };
 
 export function FloatingMenu({ anchor, onClose, class: cls = "", label, children }: {
   anchor: Anchor; onClose: () => void; class?: string; label?: string; children: ComponentChildren;
@@ -26,7 +26,8 @@ export function FloatingMenu({ anchor, onClose, class: cls = "", label, children
     el.style.top = `${p.top}px`;
     el.style.left = `${p.left}px`;
     el.style.maxHeight = p.maxHeight === undefined ? "" : `${p.maxHeight}px`;
-    el.style.transformOrigin = p.up ? "bottom right" : "top right";
+    const side = anchor.point ? "left" : "right";
+    el.style.transformOrigin = `${p.up ? "bottom" : "top"} ${side}`;
     el.style.visibility = "visible";
   }, [anchor]);
 
