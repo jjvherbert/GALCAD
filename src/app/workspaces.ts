@@ -124,6 +124,8 @@ const CFD_TABS: Tab[] = [
 
 /** Nos espaços de simulação, cada separador abre a secção do modelo correspondente (como os módulos do Abaqus/CAE). */
 export const TAB_SECTION: Record<string, SimSection> = { study: "study", property: "material", loads: "conditions", mesh: "mesh", solve: "run", results: "results" };
+/** Inverso: o separador que mostra cada secção — a faixa segue a secção ativa (depois de calcular passa a Resultados, como a Visualization do Abaqus). */
+export const SECTION_TAB: Record<SimSection, string> = { study: "study", material: "property", conditions: "loads", contact: "loads", probes: "solve", mesh: "mesh", convergence: "mesh", check: "solve", run: "solve", results: "results" };
 
 /** Separadores do espaço de trabalho ativo (o Design muda com o tipo de documento). */
 export function workspaceTabs(ws: Workspace, kind: "part" | "assembly" | "drawing"): Tab[] {
