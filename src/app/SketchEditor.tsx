@@ -366,6 +366,18 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   }
   function undo() { const s = hist.current.undo(); if (s) { store.updateSketch({ ...draft, ...s }); setInfo(solveSketch(s, scope)); scheduleFree(s); } }
   function redo() { const s = hist.current.redo(); if (s) { store.updateSketch({ ...draft, ...s }); setInfo(solveSketch(s, scope)); scheduleFree(s); } }
+  // ↶/↷ da barra de cima (e o menu) desfazem o esboço aberto: uma só pilha visível
+  const undoRef = useRef(undo); undoRef.current = undo;
+  const redoRef = useRef(redo); redoRef.current = redo;
+  useEffect(() => {
+    const h = hist.current;
+    store.sketchUndo = {
+      get canUndo() { return h.canUndo; }, get canRedo() { return h.canRedo; },
+      get undoLabel() { return h.undoLabel; }, get redoLabel() { return h.redoLabel; },
+      undo: () => undoRef.current(), redo: () => redoRef.current(),
+    };
+    return () => { store.sketchUndo = null; };
+  }, []);
 
   const cmdCtx = () => ({ prompt, dimEdit, draft, scope, data, commit, lastValue, setMsg, setPrompt, setSel, setDimEdit });
   function applyPrompt() { applyPromptIn(cmdCtx()); }
@@ -465,9 +477,6 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
           <span class="ic">┄</span><span class="lb">Construção</span>
         </button>
         <button title="Apagar (Delete)" disabled={!sel.length} onClick={remove}><span class="ic">✕</span><span class="lb">Apagar</span></button>
-        <button title="Ajustar ao ecrã (F)" onClick={() => setView(null)}><span class="ic">⤢</span></button>
-        <button title="Desfazer (Ctrl+Z)" disabled={!hist.current.canUndo} onClick={undo}><span class="ic">↶</span></button>
-        <button title="Refazer (Ctrl+Y)" disabled={!hist.current.canRedo} onClick={redo}><span class="ic">↷</span></button>
       </div>
       <div ref={wrap} class={`sk-canvas ${entered ? "entered" : "entering"}`} onWheel={onWheel as never} onContextMenu={(e) => e.preventDefault()}>
         <div class="sk-confirm" role="group" aria-label="Terminar o esboço">
@@ -582,10 +591,15 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
           </div>
         )}
         {ctxMenu && (
-          <Popup at={ctxMenu} w={220} h={200} label="Menu do esboço">
+          <Popup at={ctxMenu} w={220} h={330} label="Menu do esboço">
             <Item label="Sair do esboço" onClick={() => { setCtxMenu(null); store.exitSketch(true); }} />
+            <Item label="Desfazer" keys="Ctrl+Z" disabled={!hist.current.canUndo} onClick={() => { setCtxMenu(null); undo(); }} />
+            <Item label="Refazer" keys="Ctrl+Y" disabled={!hist.current.canRedo} onClick={() => { setCtxMenu(null); redo(); }} />
             <Item label="Cota inteligente" keys="D" onClick={() => { setCtxMenu(null); runGesture("sk:dim"); }} />
             <Item label="Linha" keys="L" onClick={() => { setCtxMenu(null); runGesture("sk:line"); }} />
+            <Item label="Círculo" keys="C" onClick={() => { setCtxMenu(null); runGesture("sk:circle"); }} />
+            <Item label="Retângulo" keys="R" onClick={() => { setCtxMenu(null); runGesture("sk:rect"); }} />
+            {entitySel.length > 0 && <Item label="Linha de construção" onClick={() => { setCtxMenu(null); commit(toggleConstruction(data(), entitySel), "Construção"); }} />}
             {sel.length > 0 && <Item label="Apagar" keys="Del" onClick={() => { setCtxMenu(null); remove(); }} />}
             <Item label="Ajustar ao ecrã" keys="F" onClick={() => { setCtxMenu(null); setView(null); }} />
           </Popup>
@@ -609,8 +623,8 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
                 }} title={c.type === "radius" ? "Passar a diâmetro (⌀)" : "Passar a raio (R)"}
                   aria-label={c.type === "radius" ? "Passar a diâmetro" : "Passar a raio"}>{c.type === "radius" ? "⌀" : "R"}</button>
               )}
-              <button onClick={saveDim} title="Aplicar">✓</button>
-              <button onClick={() => { setDimEdit(null); }} title="Fechar">✕</button>
+              <button onClick={saveDim} title="Aplicar a cota (Enter)" aria-label="Confirmar cota">✓</button>
+              <button onClick={() => { setDimEdit(null); }} title="Fechar sem alterar (Esc)" aria-label="Cancelar cota">✕</button>
             </div>
           );
         })()}

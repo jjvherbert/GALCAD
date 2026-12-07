@@ -33,6 +33,9 @@ import type { SimMaterial } from "../doc/study.ts";
 /** App de ambiente de trabalho (GALCAD para Windows): agente embutido, com endereço e token próprios. */
 export const desktopAgent = (): { url: string; token: string } | null => (globalThis as { cadDesktop?: { agent: { url: string; token: string } | null } }).cadDesktop?.agent ?? null;
 
+/** Pilha de desfazer vista pela barra de cima (histórico do documento ou do esboço aberto). */
+export interface UndoTarget { readonly canUndo: boolean; readonly canRedo: boolean; readonly undoLabel?: string; readonly redoLabel?: string }
+
 export class Store {
   kernel = new KernelClient({
     flags: () => this.state.settings.plugins,
@@ -59,6 +62,8 @@ export class Store {
   private settleRebuild: (() => void) | null = null;
   state: State;
   histories = new Map<string, History<unknown>>();
+  /** Desfazer/refazer do esboço aberto (registado pelo editor do esboço; null fora dele). */
+  sketchUndo: (UndoTarget & { undo(): void; redo(): void }) | null = null;
   /** Último resultado de simulação/desenho de cada documento: trocar de documento não os perde (A3). */
   simResults = new Map<string, NonNullable<State["simResult"]>>();
   drawingResults = new Map<string, DrawingResponse>();
@@ -129,6 +134,11 @@ export class Store {
     let h = this.histories.get(active.id);
     if (!h) { h = new History<unknown>({ state: this.activeDoc(), label: "Abrir" }); this.histories.set(active.id, h); }
     return h;
+  }
+
+  /** O que o ↶/↷ da barra de cima desfaz: o esboço aberto ou o documento ativo. */
+  get undoTarget(): UndoTarget {
+    return (this.state.sketch && this.sketchUndo) || this.history;
   }
 
   activeDoc(): PartDoc | AssemblyDoc | DrawingDoc {

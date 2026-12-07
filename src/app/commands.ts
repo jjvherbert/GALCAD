@@ -206,7 +206,7 @@ export const COMMANDS: Command[] = [
   { id: "sim.mesh.preview", label: "Pré-visualizar a malha e a qualidade dos elementos", short: "Gerar malha", group: "Simulação", icon: "⬚", run: () => void runActiveStudy(true) },
   { id: "sim.convergence.run", label: "Correr o estudo de convergência da malha", short: "Correr convergência", group: "Simulação", icon: "⤳", run: () => runConvergence() },
   { id: "sim.run", label: "Calcular no agente local", short: "Calcular", group: "Simulação", icon: "▶", keys: ["F5"], run: () => void runActiveStudy(false) },
-  { id: "sim.toggleResult", label: "Mostrar/esconder o resultado no 3D", short: "Mostrar/esconder", group: "Simulação", icon: "◐", run: () => store.set({ simHidden: !store.state.simHidden }) },
+  { id: "sim.toggleResult", label: "Mostrar/esconder o resultado no 3D", short: "Mostrar/esconder", group: "Simulação", icon: "◑", run: () => store.set({ simHidden: !store.state.simHidden }) },
   { id: "kw.panel", label: "Conhecimento: regras, verificações, configurações e templates", short: "Regras e configs.", group: "Conhecimento", icon: "⚙", run: () => { if (store.state.active.kind === "part") store.set({ sidePanel: store.state.sidePanel === "knowledge" ? null : "knowledge" }); } },
   { id: "asm.bom", label: "Lista de materiais (BOM) e assistente", short: "BOM", group: "Montagem", icon: "☰", run: () => { if (store.state.active.kind === "assembly") store.set({ sidePanel: store.state.sidePanel === "bom" ? null : "bom", mateEdit: null, componentEdit: null }); } },
   { id: "asm.interference", label: "Deteção de interferências", short: "Interferências", group: "Montagem", icon: "⧯", run: () => { if (store.state.active.kind === "assembly") void store.checkInterference(); } },
