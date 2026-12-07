@@ -55,7 +55,8 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
     setDrawing(null);
     store.set({ sketchTool: null });
   }, [st.sketchTool]);
-  useEffect(() => { store.set({ sketchActive: tool }); }, [tool]);
+  // layout effect: a faixa mostra a ferramenta ativa no mesmo ciclo (sem esperar pela pintura)
+  useLayoutEffect(() => { store.set({ sketchActive: tool }); }, [tool]);
   useEffect(() => () => store.set({ sketchActive: null }), []);
   const [mouse, setMouse] = useState<P2 | null>(null);
   const [dimEdit, setDimEdit] = useState<{ id: string; text: string } | null>(null);
