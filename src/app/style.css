@@ -296,6 +296,7 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .gesture-hud { position: fixed; z-index: 41; pointer-events: none; width: 0; height: 0; }
 .gesture-hud span { position: absolute; white-space: nowrap; font-size: 11px; padding: 2px 6px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 6px rgb(0 0 0 / 0.15); }
 .gesture-hud span.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.gesture-hud span.off { opacity: 0.35; text-decoration: line-through; box-shadow: none; }
 .pick-banner { top: 46px; }
 
 /* análises de superfície */

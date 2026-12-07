@@ -137,6 +137,31 @@ export function workspaceTabs(ws: Workspace, kind: "part" | "assembly" | "drawin
 
 export const workspaceDef = (ws: Workspace) => WORKSPACES.find((w) => w.id === ws)!;
 
+export type DocKind = "part" | "assembly" | "drawing";
+
+/** A modelação de peças (esboços, features, menus de geometria) só existe no Design de uma peça. */
+export const modelingAllowed = (ws: Workspace, kind: DocKind) => ws === "design" && kind === "part";
+
+/** Conjunto de gestos do rato: o FEM tem o seu; os outros espaços usam o de vista 3D (filtrado por `commandInWorkspace`). */
+export const gestureContext = (ws: Workspace): "3d" | "fem" => (ws === "fem" ? "fem" : "3d");
+
+/**
+ * O comando faz sentido no espaço de trabalho ativo? Usado pelo menu de contexto, pela barra de atalhos (S)
+ * e pelos gestos, para não oferecer «Esboço» no FEM nem «Calcular» no Design. Vista, edição, ficheiro e
+ * exportação valem em todo o lado; os restantes têm de estar num separador do espaço ativo.
+ * (Filtra pelo prefixo do id: este módulo não pode importar `commands.ts`, que já o importa a ele.)
+ */
+export function commandInWorkspace(id: string, ws: Workspace, kind: DocKind): boolean {
+  if (id === "sketch.new") return modelingAllowed(ws, kind);
+  if (/^(view|edit|ws|file|export|ui)\./.test(id) || id === "sim.panel") return true;
+  if (id.startsWith("sim.add.")) return ws === "fem" && kind !== "drawing";
+  if (id.startsWith("sim.new.cfd")) return ws === "cfd" && kind !== "drawing";
+  if (id.startsWith("sim.new.")) return ws === "fem" && kind !== "drawing";
+  if (id.startsWith("sim.")) return (ws === "fem" || ws === "cfd") && kind !== "drawing";
+  if (id === "analysis.off" || id.startsWith("plugin.")) return ws === "design" && kind !== "drawing";
+  return workspaceTabs(ws, kind).some((t) => t.groups.some((g) => g.ids.includes(id)));
+}
+
 /**
  * Muda de espaço de trabalho. O Desenho abre (ou cria) um desenho; a partir de um desenho, os outros
  * voltam à última peça/montagem aberta (ou à primeira peça). A CFD só existe nas peças.
