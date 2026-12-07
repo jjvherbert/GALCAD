@@ -7,6 +7,7 @@ import { addAnnotation, addView, deleteView, moveAnnotation, moveView, nextLette
 import { curvePoints } from "../drawing/geom2d.ts";
 import { type DrawingTool, store, useStoreKeys } from "./store.ts";
 import { DrawingPanel, rootAsmOf } from "./drawing-panel.tsx";
+import { Item, Popup } from "./Overlays.tsx";
 
 type P = [number, number];
 
@@ -48,6 +49,8 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
   const [vb, setVb] = useState<{ x: number; y: number; w: number } | null>(null);
   const [hover, setHover] = useState<{ view: string; edge: string; pts: P[] } | null>(null);
   const [ghost, setGhost] = useState<P | null>(null);
+  // menu de contexto da folha (clique direito), como o do esboço
+  const [menu, setMenu] = useState<[number, number] | null>(null);
   const drag = useRef<{ kind: "pan" | "move"; start: P; last: P; moved: boolean; client: [number, number] } | null>(null);
   const tool = st.drawingTool;
   const H = layout.h;
@@ -192,25 +195,45 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
     store.set({ drawingSel: { kind: "ann", id: r.id }, drawingTool: { kind: t.kind } as DrawingTool });
   };
 
+  // apaga a vista ou a anotação selecionada (tecla Delete e menu de contexto)
+  const removeSel = () => {
+    const s = store.state.drawingSel;
+    const doc = store.activeDrawing();
+    if (!s || !doc) return false;
+    commit(s.kind === "view" ? deleteView(doc, s.id) : { ...doc, annotations: doc.annotations.filter((a) => a.id !== s.id) }, "Apagar");
+    store.set({ drawingSel: null });
+    return true;
+  };
   // teclas: Esc cancela a ferramenta, Delete apaga a seleção
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || t?.tagName === "SELECT") return;
-      if (e.key === "Escape") { store.set({ drawingTool: null, drawingSel: null }); e.stopImmediatePropagation(); }
-      if (e.key === "Delete" || e.key === "Backspace") {
-        const s = store.state.drawingSel;
-        const doc = store.activeDrawing();
-        if (!s || !doc) return;
-        commit(s.kind === "view" ? deleteView(doc, s.id) : { ...doc, annotations: doc.annotations.filter((a) => a.id !== s.id) }, "Apagar");
-        store.set({ drawingSel: null });
-        e.stopImmediatePropagation();
-      }
+      if (e.key === "Escape") { setMenu(null); store.set({ drawingTool: null, drawingSel: null }); e.stopImmediatePropagation(); }
+      if ((e.key === "Delete" || e.key === "Backspace") && removeSel()) { setMenu(null); e.stopImmediatePropagation(); }
       if (e.key === "f" || e.key === "F") setVb(null);
     };
     addEventListener("keydown", onKey, true);
     return () => removeEventListener("keydown", onKey, true);
   }, []);
+
+  // menu de contexto: fecha com um clique fora (o Popup para a propagação dos seus próprios cliques)
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    addEventListener("pointerdown", close);
+    return () => removeEventListener("pointerdown", close);
+  }, [menu]);
+  // clique direito: seleciona o que está por baixo (sem ferramenta) e abre o menu
+  const onContext = (e: MouseEvent) => {
+    e.preventDefault();
+    if (!tool) {
+      const q = sheetPt(e);
+      const a = annAt(q), v = a ? undefined : viewAt(q);
+      store.set({ drawingSel: a ? { kind: "ann", id: a.id } : v ? { kind: "view", id: v.id } : null });
+    }
+    setMenu([e.clientX, e.clientY]);
+  };
 
   const onDown = (e: PointerEvent) => {
     const q = sheetPt(e);
@@ -278,7 +301,7 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
     <section class="sheet-view">
       {tool && <div class="pick-banner">{TOOL_HINT[tool.kind]} · Esc para terminar</div>}
       <svg ref={svgRef} class="sheet-svg" data-testid="sheet" viewBox={`${view.x} ${view.y} ${view.w} ${vh}`}
-        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} onContextMenu={onContext}
         onDblClick={() => setVb(null)}>
         <rect x={0} y={0} width={layout.w} height={layout.h} fill="#fff" />
         <g dangerouslySetInnerHTML={{ __html: body }} />
@@ -289,6 +312,13 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
         {pendingPts && pendingPts.length === 1 && ghost && tool?.kind === "section" && <line class="hover-edge" x1={pendingPts[0][0]} y1={H - pendingPts[0][1]} x2={ghost[0]} y2={H - ghost[1]} />}
         {pendingPts && pendingPts.length === 1 && ghost && tool?.kind === "detail" && <circle class="hover-edge" cx={pendingPts[0][0]} cy={H - pendingPts[0][1]} r={Math.hypot(ghost[0] - pendingPts[0][0], ghost[1] - pendingPts[0][1])} fill="none" />}
       </svg>
+      {menu && (
+        <Popup at={menu} w={220} h={150} label="Menu da folha">
+          {tool && <Item label="Terminar ferramenta" keys="Esc" onClick={() => { setMenu(null); setTool(null); }} />}
+          {st.drawingSel && <Item label={st.drawingSel.kind === "view" ? "Apagar vista" : "Apagar anotação"} keys="Del" onClick={() => { setMenu(null); removeSel(); }} />}
+          <Item label="Ajustar à folha" keys="F" onClick={() => { setMenu(null); setVb(null); }} />
+        </Popup>
+      )}
       {layout.warnings.length > 0 && <div class="sheet-warn">{layout.warnings.slice(0, 3).map((w, i) => <p key={i} class="warn">⚠ {w}</p>)}</div>}
     </section>
   );
