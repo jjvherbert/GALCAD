@@ -65,7 +65,7 @@ const DESIGN_TABS: Tab[] = [
     ],
   },
   { id: "refs", label: "Referências", groups: [{ title: "Geometria de referência", ids: ["feature.plane", "feature.axis", "feature.csys"] }] },
-  { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["evaluate.measure", "edit.rebuild", "edit.forceRebuild"] }, { title: "Análise de superfícies", ids: ["analysis.zebra", "analysis.curvature", "analysis.draft", "analysis.deviation"] }] },
+  { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["evaluate.measure", "edit.forceRebuild"] }, { title: "Análise de superfícies", ids: ["analysis.zebra", "analysis.curvature", "analysis.draft", "analysis.deviation"] }] },
   { id: "knowledge", label: "Conhecimento", groups: [{ title: "Knowledgeware", ids: ["kw.panel", "edit.variables"] }, { title: "Publicação", ids: ["feature.external"] }] },
   { id: "pmi", label: "PMI", groups: [{ title: "PMI 3D e atributos", ids: ["pmi.panel"] }, { title: "Exportar", ids: ["export.step242"] }] },
   { id: "automation", label: "Automação", groups: [{ title: "Scripts", ids: ["script.panel"] }, { title: "Análise integrada", ids: ["galkeel.panel", "calc.panel"] }] },
@@ -78,7 +78,7 @@ const ASM_TABS: Tab[] = [
     { title: "BOM", ids: ["asm.bom"] },
     { title: "Desenho", ids: ["dr.create2d"] },
   ] },
-  { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["edit.rebuild", "edit.forceRebuild", "asm.interference"] }] },
+  { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["edit.forceRebuild", "asm.interference"] }] },
 ];
 
 /** Barra do FEM ao estilo do Abaqus/CAE: módulos por ordem de trabalho (Estudo → Propriedades → Interações → Cargas → Malha → Resolver → Resultados). */
