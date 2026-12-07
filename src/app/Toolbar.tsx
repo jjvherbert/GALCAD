@@ -81,8 +81,8 @@ export function Toolbar() {
         </div>
         <button title={`Desfazer ${store.history.undoLabel ?? ""} (Ctrl+Z)`} aria-label="Desfazer" disabled={busy || !store.history.canUndo} onClick={() => runCommand("edit.undo")}>↶</button>
         <button title={`Refazer ${store.history.redoLabel ?? ""} (Ctrl+Y)`} aria-label="Refazer" disabled={busy || !store.history.canRedo} onClick={() => runCommand("edit.redo")}>↷</button>
-        <button title="Reconstruir (Ctrl+B)" aria-label="Reconstruir" onClick={() => runCommand("edit.rebuild")}>🚦</button>
-        <button title="Variáveis globais e equações" aria-label="Variáveis" disabled={!!st.sketch} onClick={() => runCommand("edit.variables")}>𝑥<span class="tb-lb"> = Variáveis</span></button>
+        {/* semáforo de reconstrução só onde se modela (como no SolidWorks); Ctrl+B funciona em todo o lado */}
+        {st.workspace === "design" && st.active.kind !== "drawing" && <button title="Reconstruir (Ctrl+B)" aria-label="Reconstruir" onClick={() => runCommand("edit.rebuild")}>🚦</button>}
         <button title="Definições (Ctrl+,)" aria-label="Definições" onClick={() => runCommand("edit.settings")}>⚙</button>
         <button title="Barra de atalhos (S)" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); store.set({ shortcutBar: { at: [r.left, r.bottom + 4] } }); }} aria-label="Comandos">🔍<span class="tb-lb"> Comandos <kbd>S</kbd></span></button>
         <nav class="tabs" role="tablist" aria-label="CommandManager">

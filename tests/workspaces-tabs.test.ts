@@ -81,3 +81,12 @@ test("os gestos por omissão de cada espaço correm nesse espaço", () => {
     for (const [dir, id] of Object.entries(set)) assert.ok(commandInWorkspace(id, ws, "part"), `${ws} ${dir}: ${id}`);
   }
 });
+
+// A barra de cima não repete a fita: o semáforo 🚦 (Reconstruir) vive só na barra de cima,
+// as Variáveis só em Conhecimento.
+test("Reconstruir não se repete na fita; Variáveis ficam em Conhecimento", () => {
+  for (const ws of ["design", "fem", "cfd", "drawing"] as const) for (const kind of ["part", "assembly"] as const)
+    for (const t of workspaceTabs(ws, kind)) for (const gr of t.groups) assert.ok(!gr.ids.includes("edit.rebuild"), `${ws}/${kind} ${t.id}`);
+  const kw = workspaceTabs("design", "part").find((t) => t.id === "knowledge")!.groups.flatMap((gr) => gr.ids);
+  assert.ok(kw.includes("edit.variables"));
+});
