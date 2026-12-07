@@ -6,13 +6,13 @@ import { commandAvailable, commandById, runCommand } from "./commands.ts";
 import { FeatureTip, HELP } from "./featurehelp.tsx";
 import { EXPORTS } from "./fileio.ts";
 import { store, useStoreKeys } from "./store.ts";
-import { TAB_SECTION, WORKSPACES, openSimSection, setWorkspace, workspaceDef, workspaceTabs } from "./workspaces.ts";
+import { SECTION_TAB, TAB_SECTION, WORKSPACES, openSimSection, setWorkspace, workspaceDef, workspaceTabs } from "./workspaces.ts";
 import logo from "../../desktop/brand/splash-logo.png";
 
 
 export function Toolbar() {
   // `project`: o histórico (desfazer/refazer) só muda quando o projeto muda
-  const st = useStoreKeys("edit", "sketch", "sketchActive", "mateEdit", "workspace", "active", "result", "project", "settings");
+  const st = useStoreKeys("edit", "sketch", "sketchActive", "mateEdit", "workspace", "active", "result", "project", "settings", "simSection");
   const [tabs0, setTab] = useState<Record<string, string>>({});
   const [menu, setMenu] = useState<"file" | "ws" | null>(null);
   const [tip, setTip] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -44,8 +44,10 @@ export function Toolbar() {
   const tabs = workspaceTabs(st.workspace, st.active.kind).filter((t) => t.groups.some((g) => g.ids.length > 0)); // sem o separador «Módulos» vazio
   // separador escolhido por espaço de trabalho (cada espaço lembra o seu)
   const key = `${st.workspace}:${st.active.kind}`;
-  // com um esboço aberto a aba Esboço passa à frente (como o SolidWorks ao editar um esboço)
-  const current = (st.sketch ? tabs.find((t) => t.id === "sketch") : undefined) ?? tabs.find((t) => t.id === tabs0[key]) ?? (st.workspace === "fem" ? tabs.find((t) => t.id === "loads") : undefined) ?? tabs[0];
+  // com um esboço aberto a aba Esboço passa à frente (como o SolidWorks ao editar um esboço);
+  // na simulação o separador segue a secção ativa (o CFD não tem «Propriedades»: cai no último escolhido)
+  const sim = st.workspace === "fem" || st.workspace === "cfd";
+  const current = (st.sketch ? tabs.find((t) => t.id === "sketch") : undefined) ?? (sim ? tabs.find((t) => t.id === SECTION_TAB[st.simSection]) : undefined) ?? tabs.find((t) => t.id === tabs0[key]) ?? (st.workspace === "fem" ? tabs.find((t) => t.id === "loads") : undefined) ?? tabs[0];
   return (
     <header class="toolbar" style={{ "--ws-accent": ws.accent }} onClick={() => menu && setMenu(null)}>
       <div class="tb-row">
@@ -84,7 +86,7 @@ export function Toolbar() {
         <button title="Definições (Ctrl+,)" aria-label="Definições" onClick={() => runCommand("edit.settings")}>⚙</button>
         <button title="Barra de atalhos (S)" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); store.set({ shortcutBar: { at: [r.left, r.bottom + 4] } }); }} aria-label="Comandos">🔍<span class="tb-lb"> Comandos <kbd>S</kbd></span></button>
         <nav class="tabs" role="tablist" aria-label="CommandManager">
-          {tabs.map((t) => <button key={t.id} role="tab" aria-selected={current.id === t.id} class={current.id === t.id ? "on" : ""} onClick={() => { setTab({ ...tabs0, [key]: t.id }); const sec = TAB_SECTION[t.id]; if ((st.workspace === "fem" || st.workspace === "cfd") && sec) openSimSection(sec); }}>{t.label}</button>)}
+          {tabs.map((t) => <button key={t.id} role="tab" aria-selected={current.id === t.id} class={current.id === t.id ? "on" : ""} onClick={() => { setTab({ ...tabs0, [key]: t.id }); const sec = TAB_SECTION[t.id]; if (sim && sec) openSimSection(sec); }}>{t.label}</button>)}
         </nav>
       </div>
       {/* a chave refaz o painel a cada mudança: os grupos entram com a animação de transição */}
