@@ -53,7 +53,18 @@ const DESIGN_TABS: Tab[] = [
       { title: "Classe A", ids: ["analysis.continuity", "analysis.highlight", "analysis.combs"] },
     ],
   },
-  { id: "sketch", label: "Esboço", groups: [{ title: "Esboço", ids: ["sketch.new"] }] },
+  // aba própria do esboço (como o separador Sketch do SolidWorks): abre-se sozinha ao editar um esboço
+  {
+    id: "sketch", label: "Esboço",
+    groups: [
+      { title: "Esboço", ids: ["sketch.new", "sk.select"] },
+      { title: "Desenhar", ids: ["sk.line", "sk.rect", "sk.circle", "sk.arc", "sk.spline", "sk.point"] },
+      { title: "Cotas", ids: ["sk.dim"] },
+      { title: "Modificar", ids: ["sk.trim", "sk.extend", "sk.skfillet", "sk.skchamfer", "sk.offset", "sk.convert", "sk.skmirror", "sk.skpattern"] },
+      { title: "Features do esboço", ids: ["sk.extrude", "sk.cut", "sk.revolve", "sk.hole"] },
+      { title: "Sair", ids: ["sk.exit", "sk.cancel"] },
+    ],
+  },
   { id: "refs", label: "Referências", groups: [{ title: "Geometria de referência", ids: ["feature.plane", "feature.axis", "feature.csys"] }] },
   { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["evaluate.measure", "edit.variables", "edit.rebuild", "edit.forceRebuild"] }, { title: "Análise de superfícies", ids: ["analysis.zebra", "analysis.curvature", "analysis.draft", "analysis.deviation", "analysis.continuity", "analysis.highlight", "analysis.combs"] }] },
   { id: "knowledge", label: "Conhecimento", groups: [{ title: "Knowledgeware", ids: ["kw.panel", "edit.variables"] }, { title: "Publicação", ids: ["feature.external"] }] },

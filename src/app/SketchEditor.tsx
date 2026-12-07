@@ -28,7 +28,7 @@ import { pl } from "../doc/plural.ts";
 
 export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   // `settings`: a quadrícula (sketchGrid) é lida no render
-  const st = useStoreKeys("sketch", "settings");
+  const st = useStoreKeys("sketch", "settings", "sketchTool");
   const edit = st.sketch!;
   const draft = edit.draft;
   const wrap = useRef<HTMLDivElement>(null);
@@ -48,6 +48,15 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   const cursor = useRef<[number, number] | null>(null);
   useEffect(() => setSnapHint(null), [tool]);
   const [drawing, setDrawing] = useState<Draw | null>(null);
+  // aba «Esboço» do ribbon: pede a ferramenta pelo store, o editor aplica-a e limpa o pedido
+  useEffect(() => {
+    if (!st.sketchTool) return;
+    setTool(st.sketchTool);
+    setDrawing(null);
+    store.set({ sketchTool: null });
+  }, [st.sketchTool]);
+  useEffect(() => { store.set({ sketchActive: tool }); }, [tool]);
+  useEffect(() => () => store.set({ sketchActive: null }), []);
   const [mouse, setMouse] = useState<P2 | null>(null);
   const [dimEdit, setDimEdit] = useState<{ id: string; text: string } | null>(null);
   /** Pedido de valor para filete de canto (raio) ou deslocamento (distância). */
@@ -435,12 +444,8 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
 
   return (
     <div class="sketch-editor">
-      <div class="sk-toolbar" role="toolbar" aria-label="Ferramentas de esboço">
-        {TOOLS.map((t) => (
-          <button key={t.id} class={tool === t.id ? "on" : ""} title={`${t.label} (${t.key})`} onClick={() => { setTool(t.id); setDrawing(null); }}>
-            <span class="ic">{t.icon}</span><span class="lb">{t.label}</span>
-          </button>
-        ))}
+      {/* as ferramentas e as features a partir do esboço estão na aba «Esboço» do ribbon; aqui ficam as opções da ferramenta e a edição */}
+      <div class="sk-toolbar" role="toolbar" aria-label="Opções do esboço">
         {tool === "dim" && (
           <select value={dimMode} onChange={(e) => setDimMode((e.target as HTMLSelectElement).value as DimMode)} title="Tipo de cota">
             <option value="auto">Automática</option>
@@ -455,7 +460,6 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
         {tool === "convert" && refGroups.some((g) => g.inPlane) && (
           <button title="Converter todas as arestas do modelo que estão no plano do esboço" onClick={() => convert(refGroups.filter((g) => g.inPlane))}>Contorno no plano</button>
         )}
-        <span class="sep" />
         <button title="Linha de construção (alternar)" disabled={!entitySel.length} onClick={() => { commit(toggleConstruction(data(), entitySel), "Construção"); }}>
           <span class="ic">┄</span><span class="lb">Construção</span>
         </button>
@@ -468,12 +472,6 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
         <div class="sk-confirm" role="group" aria-label="Terminar o esboço">
           <button class="ok" onClick={() => store.exitSketch(true)} title="Guardar o esboço e sair (como o ✓ do SolidWorks)"><span class="ic">✓</span><span>Sair do esboço</span></button>
           <button class="no" onClick={() => store.exitSketch(false)} title="Descartar as alterações e sair"><span class="ic">✕</span><span>Cancelar</span></button>
-        </div>
-        <div class="sk-make" role="group" aria-label="Criar feature a partir do esboço">
-          <button onClick={() => store.featureFromSketch("extrude")} title="Sair do esboço e extrudir os seus contornos">Extrusão</button>
-          <button onClick={() => store.featureFromSketch("cut")} title="Sair do esboço e cortar o sólido com os seus contornos">Corte</button>
-          <button onClick={() => store.featureFromSketch("revolve")} title="Sair do esboço e revolver os seus contornos">Revolução</button>
-          <button class={edit.intent === "hole" ? "primary" : undefined} onClick={() => store.featureFromSketch("hole")} title="Sair do esboço e abrir furos nos seus pontos">Furo</button>
         </div>
         {entitySel.length > 0 && (
           <div class="sk-relations" aria-label="Relações">

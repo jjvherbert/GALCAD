@@ -109,7 +109,7 @@ export function ShortcutBar() {
     const n = q.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
     const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
     const base = COMMANDS.filter((c) => c.id !== "ui.shortcutBar" && c.id !== "edit.escape" && commandAvailable(c));
-    const found = n ? base.filter((c) => norm(c.label).includes(n) || c.id.includes(n)) : base.filter((c) => c.group === "Features" || c.group === "Esboço" || c.id === "view.normal" || c.id === "view.fit");
+    const found = n ? base.filter((c) => norm(c.label).includes(n) || c.id.includes(n)) : base.filter((c) => c.group === "Features" || (c.group === "Esboço" && !c.id.startsWith("sk.")) || c.id === "view.normal" || c.id === "view.fit");
     return found.slice(0, 14);
   }, [q, st.settings.plugins]);
   return (
