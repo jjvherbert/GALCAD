@@ -21,9 +21,9 @@ export function KnowledgePanel() {
         <b>Conhecimento — {st.doc.name}</b>
         <button class="small" onClick={() => store.set({ sidePanel: null })}>← Árvore</button>
       </div>
-      <div class="row tabs-mini" role="tablist">
+      <div class="subtabs" role="tablist" aria-label="Conhecimento">
         {([["rules", "Regras"], ["checks", "Verificações"], ["configs", "Configurações"], ["templates", "Templates"], ["pubs", "Publicações"]] as [Tab, string][]).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} class={`small ${tab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{l}</button>
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
       {tab === "rules" && <RulesTab />}
