@@ -28,3 +28,25 @@ test("depois de calcular (secção Resultados) o separador passa a Resultados", 
   assert.equal(SECTION_TAB.results, "results");
   assert.equal(SECTION_TAB.run, "solve");
 });
+
+// Auditoria da UI: o mesmo comando não aparece em dois separadores do mesmo espaço de trabalho
+// (só «Novo esboço», atalho deliberado como no Fusion), e cada botão aponta para um comando que existe.
+const { commandById } = await import("../src/app/commands.ts");
+const SHORTCUTS = new Set(["sketch.new"]);
+
+test("nenhum comando se repete entre separadores do mesmo espaço de trabalho", () => {
+  for (const ws of ["design", "fem", "cfd", "drawing"] as const) for (const kind of ["part", "assembly"] as const) {
+    const seen = new Map<string, string>();
+    for (const t of workspaceTabs(ws, kind)) for (const gr of t.groups) for (const id of gr.ids) {
+      if (SHORTCUTS.has(id)) continue;
+      assert.ok(!seen.has(id), `${ws}/${kind}: ${id} em ${seen.get(id)} e em ${t.id}/${gr.title}`);
+      seen.set(id, `${t.id}/${gr.title}`);
+    }
+  }
+});
+
+test("cada botão dos separadores aponta para um comando que existe", () => {
+  for (const ws of ["design", "fem", "cfd", "drawing"] as const) for (const kind of ["part", "assembly"] as const)
+    for (const t of workspaceTabs(ws, kind)) for (const gr of t.groups) for (const id of gr.ids)
+      assert.ok(commandById.has(id) || id.startsWith("plugin."), `${ws}/${kind} ${t.id}: ${id} não existe`);
+});
