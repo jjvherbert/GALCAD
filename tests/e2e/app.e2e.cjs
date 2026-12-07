@@ -60,6 +60,14 @@ async function main() {
     const volume = async () => num((await p.textContent(".side-info")).match(/Volume\s*([\d\s,.]+)\s*cm³/)[1]);
     const states = () => p.$$eval(".feat:not(.origin):not(.solids):not(.solid)", (els) => els.map((e) => e.className.replace("feat", "").replace("selected", "").trim()));
     const step = (name) => console.log(`✓ ${name}`);
+    // as Variáveis vivem no separador Conhecimento; volta-se ao separador onde se estava (clique DOM, a caixa já está aberta)
+    const openVariables = async () => {
+      const back = (await p.textContent(".tabs button.on")).trim();
+      await p.click(".tabs button:has-text('Conhecimento')");
+      await p.click(".commands button:has-text('Variáveis')");
+      await p.waitForSelector(".modal");
+      await p.locator(`.tabs button:text-is('${back}')`).evaluate((b) => b.click());
+    };
 
     await p.goto(URL);
     await p.evaluate(() => localStorage.clear());
@@ -69,7 +77,7 @@ async function main() {
     await settle();
 
     // 1. variáveis
-    await p.click("button:has-text('Variáveis')");
+    await openVariables();
     await p.click(".modal button:has-text('+ Variável')");
     await p.fill(".modal tbody tr:nth-child(1) input[aria-label=Nome]", "W");
     await p.fill(".modal tbody tr:nth-child(1) input[aria-label='Expressão']", "120");
@@ -168,7 +176,7 @@ async function main() {
     await settle();
     assert.ok((await states()).every((s) => s === "ok"), (await states()).join());
     const vBefore = await volume();
-    await p.click("button:has-text('Variáveis')");
+    await openVariables();
     await p.fill(".modal tbody tr:nth-child(1) input[aria-label='Expressão']", "160");
     await p.click(".modal button:has-text('Aplicar')");
     await settle();
@@ -245,7 +253,7 @@ async function main() {
 
     await p.click(".menu button:has-text('Novo')");
     await settle();
-    await p.click("button:has-text('Variáveis')");
+    await openVariables();
     await p.click(".modal button:has-text('+ Variável')");
     await p.fill(".modal tbody tr:nth-child(1) input[aria-label=Nome]", "W");
     await p.fill(".modal tbody tr:nth-child(1) input[aria-label='Expressão']", "100");
@@ -300,7 +308,7 @@ async function main() {
     await p.click(".property-panel button:has-text('OK')");
     await settle();
     assert.ok(Math.abs((await volume()) - 127.5) < 0.01, `moldura ${await volume()}`);
-    await p.click("button:has-text('Variáveis')");
+    await openVariables();
     await p.fill(".modal tbody tr:nth-child(1) input[aria-label='Expressão']", "140");
     await p.click(".modal button:has-text('Aplicar')");
     await settle();
