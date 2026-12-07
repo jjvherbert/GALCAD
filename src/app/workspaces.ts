@@ -49,7 +49,6 @@ const DESIGN_TABS: Tab[] = [
       { title: "Para sólido", ids: ["feature.thicken", "feature.replaceFace"] },
       { title: "GSD", ids: ["feature.multiSection", "feature.blend", "feature.circleSweep", "feature.extrapolate", "feature.heal"] },
       { title: "Forma livre", ids: ["feature.freeform"] },
-      { title: "Análise", ids: ["analysis.zebra", "analysis.curvature", "analysis.draft", "analysis.deviation"] },
       { title: "Classe A", ids: ["analysis.continuity", "analysis.highlight", "analysis.combs"] },
     ],
   },
@@ -66,7 +65,7 @@ const DESIGN_TABS: Tab[] = [
     ],
   },
   { id: "refs", label: "Referências", groups: [{ title: "Geometria de referência", ids: ["feature.plane", "feature.axis", "feature.csys"] }] },
-  { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["evaluate.measure", "edit.variables", "edit.rebuild", "edit.forceRebuild"] }, { title: "Análise de superfícies", ids: ["analysis.zebra", "analysis.curvature", "analysis.draft", "analysis.deviation", "analysis.continuity", "analysis.highlight", "analysis.combs"] }] },
+  { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["evaluate.measure", "edit.rebuild", "edit.forceRebuild"] }, { title: "Análise de superfícies", ids: ["analysis.zebra", "analysis.curvature", "analysis.draft", "analysis.deviation"] }] },
   { id: "knowledge", label: "Conhecimento", groups: [{ title: "Knowledgeware", ids: ["kw.panel", "edit.variables"] }, { title: "Publicação", ids: ["feature.external"] }] },
   { id: "pmi", label: "PMI", groups: [{ title: "PMI 3D e atributos", ids: ["pmi.panel"] }, { title: "Exportar", ids: ["export.step242"] }] },
   { id: "automation", label: "Automação", groups: [{ title: "Scripts", ids: ["script.panel"] }, { title: "Análise integrada", ids: ["galkeel.panel", "calc.panel"] }] },
@@ -76,7 +75,6 @@ const DESIGN_TABS: Tab[] = [
 const ASM_TABS: Tab[] = [
   { id: "assembly", label: "Montagem", groups: [
     { title: "Mates", ids: ["asm.mate.coincident", "asm.mate.concentric", "asm.mate.parallel", "asm.mate.perpendicular", "asm.mate.distance", "asm.mate.angle", "asm.mate.tangent", "asm.mate.lock"] },
-    { title: "Avaliar", ids: ["asm.interference"] },
     { title: "BOM", ids: ["asm.bom"] },
     { title: "Desenho", ids: ["dr.create2d"] },
   ] },
@@ -87,7 +85,7 @@ const ASM_TABS: Tab[] = [
 const FEM_TABS: Tab[] = [
   { id: "study", label: "Estudo", groups: [
     { title: "Novo estudo", ids: ["sim.new.static", "sim.new.modal", "sim.new.buckling", "sim.new.dynamic", "sim.new.thermal"] },
-    { title: "Estudo", ids: ["sim.section.study", "sim.section.run"] },
+    { title: "Estudo", ids: ["sim.section.study"] },
   ] },
   { id: "property", label: "Propriedades", groups: [
     { title: "Material", ids: ["sim.section.material", "sim.materials"] },
@@ -111,9 +109,9 @@ const FEM_TABS: Tab[] = [
     { title: "Sondas", ids: ["sim.add.probe", "sim.section.probes"] },
     { title: "Modelo", ids: ["sim.section.check"] },
     { title: "Solver", ids: ["sim.section.run"] },
-    { title: "Calcular", ids: ["sim.mesh.preview", "sim.run"] },
+    { title: "Calcular", ids: ["sim.run"] },
   ] },
-  { id: "results", label: "Resultados", groups: [{ title: "Resultados", ids: ["sim.section.results", "sim.toggleResult"] }, { title: "Recalcular", ids: ["sim.run"] }] },
+  { id: "results", label: "Resultados", groups: [{ title: "Resultados", ids: ["sim.section.results", "sim.toggleResult"] }] },
 ];
 
 const CFD_TABS: Tab[] = [

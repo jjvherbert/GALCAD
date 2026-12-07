@@ -41,12 +41,13 @@ async function main() {
     const mass = Number(info.match(/Massa \(densidade de cada peça\)\s*([\d\s,.]+)\s*g/)[1].replace(/\s/g, "").replace(",", "."));
     check("massa com a densidade de cada peça", Math.abs(mass - (120 * 7.85 + 16 * 2.7)) < 0.1, String(mass));
 
-    await p.click("[role=tab]:has-text('Montagem')");
+    await p.click("[role=tab]:has-text('Avaliar')");
     await p.click(".commands button[title^='Deteção de interferências']");
     await p.waitForFunction(() => /interferência|Sem interferências/.test(document.querySelector(".statusbar")?.textContent ?? ""), null, { timeout: 60000 });
     check("sem interferências", /Sem interferências/.test(await p.textContent(".assembly-tree")));
 
     // mate novo pela interface: Cubo<2> com a face lateral alinhada à da base (plano padrão)
+    await p.click("[role=tab]:has-text('Montagem')");
     await p.click(".commands button[title^='Mate: paralelo']"); await settle();
     check("painel de mate", !!(await p.$(".property-panel h2:has-text('Novo mate')")));
     const sels = await p.$$(".property-panel .reflist select");
