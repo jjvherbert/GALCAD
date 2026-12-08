@@ -794,8 +794,20 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 
 .sets-box { border: 1px dashed var(--line); border-radius: 8px; padding: 4px 8px; margin-bottom: 8px; }
 .sets-box > summary { cursor: pointer; font-weight: 600; font-size: 12px; padding: 2px 0; }
-.mesh-add { display: flex; flex-wrap: wrap; gap: 4px; }
-.seed-grad > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.mesh-addmenu { align-self: flex-start; }
+.mesh-addmenu .menu small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+.seed-row.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.seed-row .kw-head { gap: 6px; }
+.seed-row .kw-head .kw-title { flex: 1; }
+.seed-row .kw-head button.on, .seed-grad-pop button.on { border-color: var(--accent); color: var(--accent); }
+.seed-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.seed-line > .field { flex: 1 1 90px; min-width: 0; }
+.seed-line { position: relative; }
+.seed-line .seed-dist { position: static; }
+.seed-dist .menu { left: 0; right: 0; min-width: 0; padding: 8px; gap: 6px; }
+.seed-grad-pop button { border: 1px solid var(--line); text-align: center; justify-content: center; padding: 4px 8px; }
+.seed-edges { list-style: none; margin: 0; padding: 0; max-height: 140px; overflow: auto; }
+.seed-edges li { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; font-size: 12px; }
 .set-chips { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0; }
 .chip { border-radius: 999px; padding: 1px 9px; font-size: 11px; border: 1px solid var(--line); background: var(--panel); }
 .chip.on { background: var(--accent-soft); border-color: var(--ws-accent, #018a8a); font-weight: 600; }

@@ -1,11 +1,12 @@
 // Editores de pré-processamento do painel de simulação: FEM (cargas, conjuntos, dinâmica, malha, montagem) e CFD.
-import { useState } from "preact/hooks";
-import type { Expr } from "../doc/types.ts";
+import { useEffect, useState } from "preact/hooks";
+import type { Expr, TopoRef } from "../doc/types.ts";
 import { type CfdStudy, type FemDynamic, type FemLoad, type LoadCsys, type FemSet, type FemStudy, type MeshEditSpec, type MeshSeed, type Probe, type SimMesh, SIM_FLUIDS, loadEdges, loadFaces, setKind } from "../doc/study.ts";
 import { allMaterials } from "./material-library.ts";
 import { type SimSection, store, useStoreKeys } from "./store.ts";
 import { STRUCT_LOADS, THERMAL_LOADS, newLoad } from "./sim-actions.ts";
-import { Check, ExprInput, Field, RefList, Select, usePickTarget } from "./forms.tsx";
+import { Check, ExprInput, Field, RefList, Select, describeName, usePickTarget } from "./forms.tsx";
+import { addSeed, seedBiasName } from "./seed-actions.ts";
 import { PlaneSelect, SketchSelect } from "./forms-select.tsx";
 import { ShellEditor } from "./ShellEditor.tsx";
 import { LiveMeshToggle } from "./SeedHud.tsx";
@@ -398,6 +399,118 @@ const PART_HINT = (c: NonNullable<SimMesh["partitions"]>[number]): string | unde
 const SEED_AT: [NonNullable<MeshSeed["biasAt"]>, string][] = [["start", "No início da aresta"], ["end", "No fim da aresta"], ["ends", "Nas duas pontas"], ["center", "No meio"], ["vertex", "Junto a um vértice"]];
 
 /**
+ * Uma seed numa linha: arestas (seleção no 3D), N.º/Tamanho e o valor; a distribuição graduada é
+ * secundária e abre num popup. As seleções no 3D ficam registadas aqui (a linha está sempre montada),
+ * para que fechar o popup não perca um clique a meio.
+ */
+function SeedRow({ sd, i, onChange, onRemove }: { sd: MeshSeed; i: number; onChange: (p: Partial<MeshSeed>) => void; onRemove: () => void }) {
+  const st = useStoreKeys("pickTarget", "doc");
+  const field = `seed${i}`, vfield = `seedv${i}`;
+  const picking = st.pickTarget?.field === field;
+  const pickingV = st.pickTarget?.field === vfield;
+  const [open, setOpen] = useState(false);
+  usePickTarget(field, (p) => {
+    if (p.kind !== "face" && p.kind !== "edge") return;
+    const ref: TopoRef = { kind: p.kind, name: p.component ? `${p.component}/${p.name}` : p.name, hint: p.hint };
+    onChange({ edges: sd.edges.some((r) => r.name === ref.name) ? sd.edges.filter((r) => r.name !== ref.name) : [...sd.edges, ref] });
+  });
+  usePickTarget(vfield, (p) => {
+    if ((p.kind !== "face" && p.kind !== "edge") || !p.point) return;
+    onChange({ biasPoint: p.point.map((x) => Math.round(x * 100) / 100) as [number, number, number] });
+    store.set({ pickTarget: null });
+  });
+  // o popup fecha com Esc ou com um clique fora dele, exceto a escolher o vértice no 3D
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
+    const onDown = (e: PointerEvent) => {
+      if (store.state.pickTarget?.field === vfield) return;
+      if (!(e.target as Element | null)?.closest?.(`.seed-dist[data-seed="${i}"]`)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("pointerdown", onDown, true); };
+  }, [open, i]);
+  const count = sd.mode === "count";
+  return (
+    <div class={`kw-item seed-row ${picking ? "active" : ""}`}>
+      <div class="kw-head">
+        <span class="kw-title">Seed {i + 1}</span>
+        <button class={`small ${picking ? "on" : ""}`} onClick={() => store.set({ pickTarget: picking ? null : { field, accept: ["edge", "face"] } })}>
+          {picking ? "Concluir" : sd.edges.length ? pl(sd.edges.length, "aresta", "arestas") : "Escolher arestas"}
+        </button>
+        <button class="icon" aria-label={`Retirar seed ${i + 1}`} onClick={onRemove}>✕</button>
+      </div>
+      <div class="seed-line">
+        <div class="seg" role="radiogroup" aria-label={`Seed ${i + 1}: definir por`}>
+          {([["count", "N.º"], ["size", "Tamanho"]] as const).map(([v, l]) => (
+            <label key={v} class={sd.mode === v ? "on" : ""}><input type="radio" name={`seed-mode-${i}`} checked={sd.mode === v} onChange={() => onChange({ mode: v })} />{l}</label>
+          ))}
+        </div>
+        <ExprInput label={count ? "Elementos" : "Tamanho"} unit={count ? "" : "mm"} value={sd.value} onChange={(value) => onChange({ value: value ?? 1 })} />
+        <div class="dropdown seed-dist" data-seed={i}>
+          <button class="small" title="Distribuição dos elementos ao longo da aresta" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{seedBiasName(sd)} ▾</button>
+          {open && (
+            <div class="menu seed-grad-pop" role="dialog" aria-label={`Distribuição da seed ${i + 1}`}>
+              <ExprInput label="Razão maior/menor" unit="" allowEmpty value={sd.bias} onChange={(bias) => onChange({ bias })} />
+              <p class="field-hint">Vazio: todos iguais. 4: o maior é 4× o menor.</p>
+              <Select label="Elementos pequenos" value={sd.biasAt ?? "start"} options={SEED_AT} onChange={(biasAt) => { onChange({ biasAt }); if (biasAt === "vertex" && !sd.biasPoint) store.set({ pickTarget: { field: vfield, accept: ["edge", "face"] } }); }} />
+              {sd.biasAt === "vertex" && (
+                <>
+                  <p class="field-hint">{sd.biasPoint ? `Vértice (${sd.biasPoint.join(", ")}) mm: em cada aresta conta a ponta mais próxima.` : "Clique perto do vértice, numa aresta."}</p>
+                  <button class={`small ${pickingV ? "on" : ""}`} onClick={() => store.set({ pickTarget: pickingV ? null : { field: vfield, accept: ["edge", "face"] } })}>{pickingV ? "Clique na peça…" : sd.biasPoint ? "Mudar vértice" : "Escolher vértice"}</button>
+                </>
+              )}
+              {sd.bias != null && <button class="small" onClick={() => onChange({ bias: undefined })}>Repor uniforme</button>}
+            </div>
+          )}
+        </div>
+      </div>
+      {picking && (
+        <>
+          <p class="field-hint">Clique nas arestas no 3D (uma face conta como as suas arestas; clique de novo para retirar).</p>
+          <ul class="seed-edges">
+            {sd.edges.map((r) => (
+              <li key={r.name} title={r.name}><span>{describeName(st.doc, r.name)}</span><button class="icon" aria-label="Retirar" onClick={() => onChange({ edges: sd.edges.filter((x) => x !== r) })}>✕</button></li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** «+ Adicionar ▾»: um só botão para os controlos locais da malha, cada um com a sua explicação. */
+function MeshAddMenu({ m, set }: { m: SimMesh; set: (p: Partial<SimMesh>) => void }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
+    const onDown = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.(".mesh-addmenu")) setOpen(false); };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("pointerdown", onDown, true); };
+  }, [open]);
+  const local = m.local ?? [];
+  const item = (label: string, hint: string, run: () => void) => (
+    <button role="menuitem" onClick={() => { setOpen(false); run(); }}><span><b>{label}</b><small>{hint}</small></span></button>
+  );
+  return (
+    <div class="dropdown mesh-addmenu">
+      <button class="small" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>+ Adicionar ▾</button>
+      {open && (
+        <div class="menu" role="menu">
+          {item("Seed", "N.º ou tamanho dos elementos ao longo de arestas", addSeed)}
+          {item("Refinamento", "Elementos mais pequenos em faces escolhidas", () => { set({ local: [...local, { faces: [], size: 1 }] }); store.set({ pickTarget: { field: `local${local.length}`, accept: ["face"] } }); })}
+          {item("Partição", "Cortar o sólido em blocos (hexaedros estruturados)", () => set({ partitions: [...(m.partitions ?? []), { axis: "x", at: 0 }] }))}
+          {item("Edição", "Mover um nó ou apagar elementos depois de gerar", () => set({ edits: [...(m.edits ?? []), { kind: "move", at: [0, 0, 0], to: [0, 0, 0] }] }))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Malha manual ao estilo do Femap: tamanho global e local, tetraedros ou hexaedros (estruturados ou
  * por subdivisão), integração, seeds nas arestas (n.º ou tamanho, distribuição) e faces mapeadas.
  */
@@ -429,40 +542,9 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
       {!hex && m.order === 1 && !thermal && <p class="field-hint">Tetraedros lineares são demasiado rígidos em flexão: use quadráticos para tensões e deslocamentos.</p>}
       <fieldset class="checklist form mesh-local">
         <legend class="field-label">Controlos locais</legend>
-        <div class="mesh-add">
-          <button class="small" title="Número ou tamanho dos elementos ao longo de arestas escolhidas" onClick={() => { set({ seeds: [...seeds, { edges: [], mode: "count", value: 10 }] }); store.set({ pickTarget: { field: `seed${seeds.length}`, accept: ["edge", "face"] } }); }}>+ seed</button>
-          <button class="small" title="Elementos mais pequenos em faces escolhidas" onClick={() => { set({ local: [...local, { faces: [], size: 1 }] }); store.set({ pickTarget: { field: `local${local.length}`, accept: ["face"] } }); }}>+ refinamento</button>
-          <button class="small" title="Cortar o sólido em blocos (para hexaedros estruturados)" onClick={() => set({ partitions: [...(m.partitions ?? []), { axis: "x", at: 0 }] })}>+ partição</button>
-          <button class="small" title="Mover um nó ou apagar elementos depois de gerar a malha" onClick={() => set({ edits: [...(m.edits ?? []), { kind: "move", at: [0, 0, 0], to: [0, 0, 0] }] })}>+ edição</button>
-        </div>
+        <MeshAddMenu m={m} set={set} />
         {!seeds.length && !local.length && !(m.partitions ?? []).length && !(m.edits ?? []).length && <p class="field-hint">Opcional. Seed: n.º de elementos numa aresta. Refinamento: elementos menores numa face.</p>}
-        {seeds.map((sd, i) => (
-          <div class="kw-item" key={`s${i}`}>
-            <div class="kw-head">
-              <span class="kw-title">Seed {i + 1}</span>
-              <button class="icon" aria-label={`Retirar seed ${i + 1}`} onClick={() => set({ seeds: seeds.filter((_, k) => k !== i) })}>✕</button>
-            </div>
-            <div class="row">
-              <Select label="Por" value={sd.mode} options={[["count", "N.º de elementos"], ["size", "Tamanho (mm)"]]} onChange={(mode) => setSeed(i, { mode })} />
-              <ExprInput label={sd.mode === "count" ? "Elementos" : "Tamanho"} unit={sd.mode === "count" ? "" : "mm"} value={sd.value} onChange={(value) => setSeed(i, { value: value ?? 1 })} />
-            </div>
-            <RefList field={`seed${i}`} label="Arestas" accept={["edge", "face"]} refs={sd.edges} onChange={(edges) => setSeed(i, { edges })} />
-            <details class="seed-grad" open={sd.bias != null}>
-              <summary>Distribuição graduada</summary>
-              <div class="row">
-                <ExprInput label="Razão maior/menor" unit="" allowEmpty value={sd.bias} onChange={(bias) => setSeed(i, { bias })} />
-                <Select label="Elementos pequenos" value={sd.biasAt ?? "start"} options={SEED_AT} onChange={(biasAt) => { setSeed(i, { biasAt }); if (biasAt === "vertex" && !sd.biasPoint) store.set({ pickTarget: { field: `seedv${i}`, accept: ["edge", "face"] } }); }} />
-              </div>
-              {sd.biasAt === "vertex" && (
-                <div class="row">
-                  <span class="field-hint">{sd.biasPoint ? `Vértice (${sd.biasPoint.join(", ")}) mm — em cada aresta, a ponta mais próxima` : "Clique perto do vértice, numa aresta"}</span>
-                  <PointPick field={`seedv${i}`} edges label={sd.biasPoint ? "Mudar vértice" : "Escolher vértice"} onPick={(biasPoint) => setSeed(i, { biasPoint })} />
-                </div>
-              )}
-            </details>
-          </div>
-        ))}
-        {seeds.length > 0 && <p class="field-hint">Clique nas arestas no 3D (uma face conta como as suas arestas). Teclas: +/− mudam o número, B a distribuição.</p>}
+        {seeds.map((sd, i) => <SeedRow key={`s${i}`} sd={sd} i={i} onChange={(p) => setSeed(i, p)} onRemove={() => set({ seeds: seeds.filter((_, k) => k !== i) })} />)}
         {local.map((l, i) => (
           <div class="kw-item" key={`l${i}`}>
             <div class="kw-head">
