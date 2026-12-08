@@ -151,7 +151,7 @@ export function FeatureTree() {
             {inactivePluginFeature(f, settings.plugins) && !f.suppressed
               ? <button role="menuitem" onClick={() => store.set({ showSettings: true })}>Ativar o módulo nas Definições…</button>
               : <button role="menuitem" onClick={() => store.toggleSuppress(f.id)}>{f.suppressed ? "Reativar" : "Suprimir"}</button>}
-            <button role="menuitem" onClick={() => store.setRollback(i)}>Rollback para antes desta</button>
+            <button role="menuitem" onClick={() => store.setRollback(i)}>Recuar o modelo para antes desta</button>
             <button role="menuitem" disabled={i === 0} onClick={() => store.move(f.id, i - 1)}>Mover para cima</button>
             <button role="menuitem" disabled={i === doc.features.length - 1} onClick={() => store.move(f.id, i + 1)}>Mover para baixo</button>
             <button role="menuitem" class="danger" onClick={() => {
@@ -304,8 +304,8 @@ function RollbackBar({ end }: { end?: boolean }) {
   return (
     <li class={`rollback ${end ? "end" : ""}`}
       onDragOver={(e) => e.preventDefault()}
-      title="Barra de rollback: as features abaixo não são reconstruídas; as novas entram aqui">
-      <span>Barra de rollback</span>
+      title={end ? undefined : "As features abaixo desta linha estão suspensas (não entram no modelo); as novas entram aqui"}>
+      <span>{end ? "Fim do modelo" : "Modelo recuado até aqui"}</span>
       {!end && <button class="small" onClick={() => store.setRollback(undefined)}>Avançar até ao fim</button>}
     </li>
   );

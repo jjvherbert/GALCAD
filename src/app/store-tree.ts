@@ -143,7 +143,7 @@ export function dissolveFolder(s: Store, folderId: string) {
 
 export function setRollback(s: Store, index: number | undefined) {
   const n = s.state.doc.features.length;
-  s.commit({ ...s.state.doc, rollback: index === undefined || index >= n ? undefined : Math.max(0, index) }, "Rollback");
+  s.commit({ ...s.state.doc, rollback: index === undefined || index >= n ? undefined : Math.max(0, index) }, index === undefined || index >= n ? "Avançar o modelo até ao fim" : "Recuar o modelo");
 }
 
 export function setVariables(s: Store, variables: Variable[]) {

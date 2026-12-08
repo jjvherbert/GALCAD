@@ -330,7 +330,8 @@ function App() {
         {simWs && kind !== "drawing" && <aside class="side side-right ws-side" key={`ws-r-${st.workspace}`}><SimPanel /></aside>}
       </div>
       <footer class="statusbar" data-rebuild={st.rebuildPending ? "pending" : "idle"}>
-        <span class={st.busy || st.kernelBusy ? "busy" : ""}>{st.busy ? "A reconstruir…" : st.kernelBusy ? "Núcleo ocupado…" : r ? `Reconstruído em ${r.ms} ms (${r.reused} da cache)` : "A carregar o núcleo geométrico…"}</span>
+        {/* texto curto para quem modela; o tempo e o aproveitamento da cache ficam na dica (e em data-reused para os testes) */}
+        <span class={st.busy || st.kernelBusy ? "busy" : ""} title={r && !st.busy && !st.kernelBusy ? `Reconstruído em ${r.ms} ms; ${r.reused} reaproveitadas da reconstrução anterior` : undefined} data-reused={r?.reused}>{st.busy ? "A reconstruir…" : st.kernelBusy ? "Núcleo ocupado…" : r ? "Reconstruído" : "A carregar o núcleo geométrico…"}</span>
         {st.kernelBusy && <button class="stop" data-role="kernel-stop" title="Cancelar a operação do núcleo (reinicia o núcleo)" onClick={() => store.cancelKernel()}>Parar</button>}
         {errors > 0 && <span class="err">{pl(errors, "feature", "features")} com erro</span>}
         {st.error && <span class="err" role="alert">{st.error}</span>}
@@ -344,7 +345,7 @@ function App() {
             {hover.kind !== "plane" && vp.current?.dimmedCondition(hover.kind, hover.name) ? ` · ${DIMMED_HINT}` : ""}
           </span>
         )}
-        <span class="muted">{st.project.name} · {docName(st.project, st.active)}{st.dirty ? " •" : ""} · mm</span>
+        <span class="muted">{st.project.name} · {docName(st.project, st.active)}{kind !== "drawing" ? " · mm" : ""}{st.dirty && <span class="dirty" title="Alterações por guardar"> ●</span>}</span>
       </footer>
       {st.showVariables && <VariablesDialog />}
       {st.showSettings && <SettingsDialog />}
