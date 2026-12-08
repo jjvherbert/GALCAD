@@ -61,7 +61,6 @@ const DESIGN_TABS: Tab[] = [
       { title: "Cotas", ids: ["sk.dim"] },
       { title: "Modificar", ids: ["sk.trim", "sk.extend", "sk.skfillet", "sk.skchamfer", "sk.offset", "sk.convert", "sk.skmirror", "sk.skpattern"] },
       { title: "Features do esboço", ids: ["sk.extrude", "sk.cut", "sk.revolve", "sk.hole", "sk.rib", "sk.surfaceExtrude", "sk.surfaceRevolve"] },
-      { title: "Sair", ids: ["sk.exit", "sk.cancel"] },
     ],
   },
   { id: "refs", label: "Referências", groups: [{ title: "Geometria de referência", ids: ["feature.plane", "feature.axis", "feature.csys"] }] },
@@ -154,6 +153,8 @@ export const gestureContext = (ws: Workspace): "3d" | "fem" => (ws === "fem" ? "
  */
 export function commandInWorkspace(id: string, ws: Workspace, kind: DocKind): boolean {
   if (id === "sketch.new") return modelingAllowed(ws, kind);
+  // sair/cancelar o esboço estão no canto ✓/✕ do editor (não no ribbon), mas continuam no teclado e na barra de atalhos
+  if (id === "sk.exit" || id === "sk.cancel") return modelingAllowed(ws, kind);
   if (/^(view|edit|ws|file|export|ui)\./.test(id) || id === "sim.panel") return true;
   if (id.startsWith("sim.add.")) return ws === "fem" && kind !== "drawing";
   if (id.startsWith("sim.new.cfd")) return ws === "cfd" && kind !== "drawing";

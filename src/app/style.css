@@ -176,7 +176,7 @@ table.plies tr.invalid td.ply-label { color: var(--bad); }
 
 /* editor de esboço */
 .sketch-editor { position: absolute; inset: 0; display: flex; flex-direction: column; background: transparent; }
-.sk-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.sk-toolbar { position: absolute; z-index: 5; right: 12px; bottom: 12px; max-width: calc(100% - 24px); display: flex; gap: 4px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .sk-relations { position: absolute; z-index: 5; top: 8px; left: 8px; right: 8px; width: fit-content; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
 .sk-toolbar button { display: flex; gap: 4px; align-items: center; }
 .sk-toolbar .ic { font-size: 15px; }
@@ -268,7 +268,6 @@ table.plies tr.invalid td.ply-label { color: var(--bad); }
   .tb-row.commands::-webkit-scrollbar { display: none; }
   .tb-row.commands .group { flex: none; }
   .toolbar .cmd .lb { font-size: 10px; white-space: nowrap; }
-  .sk-toolbar .lb { display: none; }
   .toolbar .views { margin-left: 0; }
 }
 
@@ -796,14 +795,12 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .chip.on { background: var(--accent-soft); border-color: var(--ws-accent, #018a8a); font-weight: 600; }
 
 /* esboço: fundo transparente sobre o modelo 3D (a câmara acompanha o editor), como no SolidWorks */
-.sk-toolbar { animation: sk-bar-in .3s var(--ease) both; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 2px; padding: 5px 8px; box-shadow: 0 1px 0 var(--line), 0 6px 16px rgba(10, 36, 100, .07); }
+.sk-toolbar { animation: sk-bar-in-up .25s var(--ease) both; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 2px; padding: 5px 8px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
 .sk-toolbar::-webkit-scrollbar { display: none; }
 .sk-toolbar > * { flex-shrink: 0; }
 .sk-toolbar > button { min-width: 34px; justify-content: center; border-color: transparent; background: transparent; padding: 4px 7px; border-radius: 8px; }
 .sk-toolbar > button:hover:not(:disabled) { background: var(--accent-soft); }
 .sk-toolbar > button.on { background: var(--accent-soft); border-color: var(--ws-accent, var(--accent)); font-weight: 600; }
-.sk-toolbar > button .lb { display: none; }
-.sk-toolbar > button.on .lb { display: inline; }
 .sk-toolbar > button .ic { font-size: 16px; }
 .sk-toolbar > .sep { margin: 0 6px; }
 @keyframes sk-bar-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
@@ -829,8 +826,7 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .sk-confirm .no { background: var(--panel); border-color: #dc2626; } .sk-confirm .no .ic { background: #dc2626; }
 .sk-confirm button:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(10, 36, 100, .26); }
 /* ecrã estreito: a barra de relações não cabe ao lado do ✓/✕ — desce para baixo deles */
-/* barra «criar feature» do esboço (C5): logo por baixo do ✓/✕ */
-@media (max-width: 720px) { .sk-relations { top: 92px; } }
+@media (max-width: 720px) { .sk-relations { top: 92px; } .sk-problems { bottom: 60px; } }
 
 /* convergência da malha: gráficos, tabelas e exportações */
 .conv-plan { margin: 4px 0; padding: 4px 8px; border-radius: 8px; background: var(--accent-soft); font-size: 12px; }
