@@ -184,8 +184,8 @@ export const COMMANDS: Command[] = [
     id: `sim.new.${analysis}`, label: `Novo estudo ${label.toLowerCase()}`, short: label, group: "Simulação", icon,
     run: () => { if (store.state.workspace !== "fem") setWorkspace("fem"); addStudy("fem", { analysis, ...(analysis === "dynamic" ? { dynamic: { scheme: "implicit", duration: 0.01, load: "step" } } : {}) } as never); },
   })),
-  { id: "sim.new.cfdInternal", label: "Novo estudo CFD interno (conduta)", short: "Interno", group: "Simulação", icon: "⇉", run: () => { if (store.state.workspace !== "cfd") setWorkspace("cfd"); addStudy("cfd", { regime: "internal" } as never); } },
-  { id: "sim.new.cfdExternal", label: "Novo estudo CFD externo (corpo)", short: "Externo", group: "Simulação", icon: "➶", run: () => { if (store.state.workspace !== "cfd") setWorkspace("cfd"); addStudy("cfd", { regime: "external" } as never); } },
+  { id: "sim.new.cfdInternal", label: "Novo estudo CFD interno (conduta)", short: "Novo interno", group: "Simulação", icon: "⇉", run: () => { if (store.state.workspace !== "cfd") setWorkspace("cfd"); addStudy("cfd", { regime: "internal" } as never); } },
+  { id: "sim.new.cfdExternal", label: "Novo estudo CFD externo (corpo)", short: "Novo externo", group: "Simulação", icon: "➶", run: () => { if (store.state.workspace !== "cfd") setWorkspace("cfd"); addStudy("cfd", { regime: "external" } as never); } },
   ...([["study", "Estudo: análise e solver", "⚙"], ["material", "Material", "◧"], ["conditions", "Cargas e apoios", "⤓"], ["contact", "Contacto entre corpos", "⧉"], ["mesh", "Malha: elementos, seeds e controlos", "▦"], ["probes", "Sondas", "⌖"], ["convergence", "Convergência da malha: configurar, correr e extrair", "⤳"], ["check", "Verificação do modelo e compatibilidade por solver", "✔"], ["run", "Resolver: solver e convergência", "▶"], ["results", "Resultados", "◑"]] as const).map(([section, label, icon]): Command => ({
     id: `sim.section.${section}`, label, short: section === "check" ? "Verificação" : label.split(":")[0].replace(" entre corpos", ""), group: "Simulação", icon, run: () => openSimSection(section),
   })),
