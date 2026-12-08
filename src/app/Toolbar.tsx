@@ -1,7 +1,6 @@
 // Barra de comandos: marca, seletor do espaço de trabalho (como no Fusion), menu Ficheiro, ações rápidas
 // e os separadores do CommandManager (como no SolidWorks) do espaço de trabalho ativo.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { FILE_EXTENSION } from "../doc/io.ts";
 import { commandAvailable, commandById, runCommand } from "./commands.ts";
 import { FeatureTip, HELP } from "./featurehelp.tsx";
 import { EXPORTS } from "./fileio.ts";
@@ -82,7 +81,7 @@ export function Toolbar() {
           {menu === "file" && (
             <div class="menu" role="menu">
               <button role="menuitem" onClick={() => runCommand("file.new")}>Novo <kbd>Ctrl+N</kbd></button>
-              <button role="menuitem" onClick={() => runCommand("file.open")}>Abrir projeto ({FILE_EXTENSION})… <kbd>Ctrl+O</kbd></button>
+              <button role="menuitem" onClick={() => runCommand("file.open")}>Abrir projeto… <kbd>Ctrl+O</kbd></button>
               <button role="menuitem" onClick={() => runCommand("file.save")}>Guardar projeto <kbd>Ctrl+S</kbd></button>
               <button role="menuitem" onClick={() => runCommand("file.import")}>Importar STEP/STL…</button>
               <hr />

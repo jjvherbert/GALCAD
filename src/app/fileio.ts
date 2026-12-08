@@ -81,8 +81,8 @@ export async function exportAs(format: ExportFormat) {
 }
 
 export const EXPORTS: [ExportFormat, string][] = [
-  ["step", "STEP (AP214) — sólido exato"], ["step242", "STEP AP242 — produtos, cores, estrutura e PMI semântico"], ["stl", "STL binário — impressão 3D"], ["3mf", "3MF — impressão 3D"],
-  ["obj", "OBJ — malha"], ["glb", "glTF binário (.glb) — visualização"],
+  ["step", "STEP AP214"], ["step242", "STEP AP242 (com PMI)"], ["stl", "STL (impressão 3D)"], ["3mf", "3MF (impressão 3D)"],
+  ["obj", "OBJ (malha)"], ["glb", "glTF (.glb)"],
 ];
 
 /** Exporta o desenho ativo (PDF vetorial, DXF R12 ou SVG), em tamanho real. */
