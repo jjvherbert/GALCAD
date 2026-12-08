@@ -41,7 +41,7 @@ export function AssemblyTree() {
     <div class="feature-tree assembly-tree" aria-label="Árvore da montagem">
       <div class="tree-head">
         <b>{a.name}</b>
-        <span class={`muted ${r && !r.ok ? "err" : ""}`}>{r ? (r.ok ? (r.dof ? pl(r.dof, "grau de liberdade livre", "graus de liberdade livres") : "Totalmente definida") : "Mates por resolver") : "…"}</span>
+        <span class={`muted ${r && !r.ok ? "err" : ""}`}>{r ? (r.ok ? (r.dof ? pl(r.dof, "grau de liberdade livre", "graus de liberdade livres") : "Totalmente definida") : "Restrições por resolver") : "…"}</span>
       </div>
       <div class="dropdown">
         <button class="small" onClick={() => setMenu(!menu)}>＋ Inserir componente</button>
@@ -69,7 +69,7 @@ export function AssemblyTree() {
         ))}
         {!a.components.length && <li class="muted">Insira peças ou subconjuntos do projeto.</li>}
       </ul>
-      <h3>Mates</h3>
+      <h3>Restrições</h3>
       <ul class="tree">
         {a.mates.map((m) => {
           const s = r?.mates[m.id];
@@ -85,7 +85,7 @@ export function AssemblyTree() {
             </li>
           );
         })}
-        {!a.mates.length && <li class="muted">Sem mates. Selecione duas faces/arestas e use Mate.</li>}
+        {!a.mates.length && <li class="muted">Sem restrições. Selecione duas faces ou arestas e escolha uma restrição na barra.</li>}
       </ul>
       {r?.messages.map((m, i) => <p key={i} class="warn">⚠ {m}</p>)}
       {st.interference && (
@@ -163,7 +163,7 @@ export function MatePanel() {
   return (
     <div class="property-panel">
       <header>
-        <h2>{e.isNew ? "Novo mate" : m.name}</h2>
+        <h2>{e.isNew ? "Nova restrição" : m.name}</h2>
         <div class="actions">
           <button class="primary" onClick={() => store.confirmMate()} title="Confirmar">✓ OK</button>
           <button onClick={() => store.cancelMate()} title="Cancelar (Esc)">✕</button>
@@ -204,7 +204,7 @@ export function ComponentPanel() {
         <div class="actions"><button class="primary" onClick={() => store.set({ componentEdit: null })}>✓ OK</button></div>
       </header>
       <Field label="Nome"><input value={c.name} onChange={(ev) => set({ name: (ev.target as HTMLInputElement).value })} /></Field>
-      <Check label="Fixo (não se move com os mates)" value={c.fixed ?? idx === 0} onChange={(fixed) => set({ fixed })} />
+      <Check label="Fixo (não se move com as restrições)" value={c.fixed ?? idx === 0} onChange={(fixed) => set({ fixed })} />
       {(() => {
         const part = c.ref.kind === "part" ? st.project.parts.find((p) => p.id === c.ref.id) : undefined;
         const rows = part?.configurations?.rows ?? [];

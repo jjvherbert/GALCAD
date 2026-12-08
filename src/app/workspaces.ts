@@ -74,7 +74,7 @@ const DESIGN_TABS: Tab[] = [
 const ASM_TABS: Tab[] = [
   { id: "assembly", label: "Montagem", groups: [
     { title: "Componentes", ids: ["asm.insert"] },
-    { title: "Mates", ids: ["asm.mate.coincident", "asm.mate.concentric", "asm.mate.parallel", "asm.mate.perpendicular", "asm.mate.distance", "asm.mate.angle", "asm.mate.tangent", "asm.mate.lock"] },
+    { title: "Restrições", ids: ["asm.mate.coincident", "asm.mate.concentric", "asm.mate.parallel", "asm.mate.perpendicular", "asm.mate.distance", "asm.mate.angle", "asm.mate.tangent", "asm.mate.lock"] },
     { title: "BOM", ids: ["asm.bom"] },
     { title: "Desenho", ids: ["dr.create2d"] },
   ] },
@@ -99,7 +99,6 @@ const FEM_TABS: Tab[] = [
     { title: "Lista", ids: ["sim.section.conditions"] },
   ] },
   { id: "mesh", label: "Malha", groups: [
-    { title: "Elementos", ids: ["sim.mesh.tet", "sim.mesh.hex"] },
     { title: "Tamanho", ids: ["sim.mesh.finer", "sim.mesh.coarser"] },
     { title: "Verificar", ids: ["sim.mesh.preview"] },
     { title: "Convergência", ids: ["sim.section.convergence", "sim.convergence.run"] },

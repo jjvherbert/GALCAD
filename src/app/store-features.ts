@@ -194,7 +194,7 @@ export async function readPlacement(s: Store, asmId: string, from: string, to: s
     if (!A || !B) throw new Error("Instâncias não encontradas na montagem");
     const m = relativeMatrix(B.matrix, A.matrix).map((x) => Math.round(x * 1e9) / 1e9);
     updateDraft(s, { placement: { m, assembly: asmId, from, to } } as Partial<Feature>);
-    if (!r.ok) s.set({ message: "A montagem tem mates por resolver: a posição lida pode não ser a final" });
+    if (!r.ok) s.set({ message: "A montagem tem restrições por resolver: a posição lida pode não ser a final" });
   } catch (err) {
     s.set({ error: (err as Error).message });
   }

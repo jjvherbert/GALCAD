@@ -57,7 +57,7 @@ export function refGeometry(ctx: Ctx | null, ref: MateRef): MateGeom {
       const ax = ctx.axes.get(pub.ref.feature);
       if (ax) return { kind: "axis", p: ax.o, d: ax.d };
     }
-    throw new Error(`A publicação "${pubName}" não serve para mates: use faces, arestas, planos ou eixos`);
+    throw new Error(`A publicação "${pubName}" não serve para restrições de montagem: use faces, arestas, planos ou eixos`);
   }
   const report: StepReport = { warnings: [] };
   if (ref.ref.kind === "face") {
@@ -72,14 +72,14 @@ export function refGeometry(ctx: Ctx | null, ref: MateRef): MateGeom {
       return { kind: "axis", p: p.axis.o, d: p.axis.d, r: p.type === "cylinder" ? r : undefined };
     }
     if (p.type === "sphere") return { kind: "point", p: p.center };
-    throw new Error(`A face "${ref.ref.name}" (${p.type}) não serve para mates: use faces planas, cilíndricas ou cónicas`);
+    throw new Error(`A face "${ref.ref.name}" (${p.type}) não serve para restrições de montagem: use faces planas, cilíndricas ou cónicas`);
   }
   const [ne] = resolveEdges(ctx, [ref.ref], report);
   if (!ne) throw new Error(`Aresta "${ref.ref.name}" inexistente`);
   const e = edgeProps(ne.edge);
   if (e.type === "line" && e.dir) return { kind: "axis", p: e.start, d: e.dir };
   if (e.type === "circle" && e.center && e.dir) return { kind: "axis", p: e.center, d: e.dir, r: e.radius };
-  throw new Error(`A aresta "${ref.ref.name}" não serve para mates: use arestas retas ou circulares`);
+  throw new Error(`A aresta "${ref.ref.name}" não serve para restrições de montagem: use arestas retas ou circulares`);
 }
 
 const posePlacement = (c: Component): Pose => ({ R: eulerXYZ(c.placement.r), t: c.placement.t });
@@ -104,7 +104,7 @@ export async function solveAssembly(
       content.set(c.id, { part: await getPart(partKey(c)) });
     } else {
       const sub = await solveAssembly(project, c.ref.id, getPart, [...stack, asmId]);
-      if (!sub.ok) messages.push(`${c.name}: o subconjunto tem mates por resolver`);
+      if (!sub.ok) messages.push(`${c.name}: o subconjunto tem restrições por resolver`);
       content.set(c.id, { sub });
     }
   }

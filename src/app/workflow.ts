@@ -18,9 +18,12 @@ export type StepState = "por fazer" | "em curso" | "concluído" | "desatualizado
 export const STEP_ORDER: StepId[] = ["estudo", "material", "interacoes", "cargas", "malha", "verificar", "correr", "resultados"];
 
 export const STEP_LABEL: Record<StepId, string> = {
-  estudo: "Estudo", material: "Material", interacoes: "Interações", cargas: "Apoios e cargas",
+  estudo: "Estudo", material: "Material", interacoes: "Interações", cargas: "Cargas e apoios",
   malha: "Malha", verificar: "Verificar", correr: "Correr", resultados: "Resultados",
 };
+
+/** Rótulo na barra de passos, onde o espaço é curto (o título do botão leva o nome inteiro). */
+export const stepShort = (id: StepId): string => (id === "cargas" ? "Cargas" : STEP_LABEL[id]);
 
 /** Secção do painel de simulação onde se trabalha cada passo. */
 export const STEP_SECTION: Record<StepId, SimSection> = {

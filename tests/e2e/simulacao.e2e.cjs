@@ -173,11 +173,11 @@ async function main() {
       check("extrair relatório HTML (tabelas, gráficos e limites)", html.includes("<table>") && html.includes("<svg") && /não é certificação/.test(html));
       await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-convergencia.png") });
       await convOn(false);
-      // malha manual: hexaedros estruturados (barra Malha), pré-visualização com a qualidade e as arestas no 3D
+      // malha manual: hexaedros estruturados (painel Malha), pré-visualização com a qualidade e as arestas no 3D
       await p.click(".tabs button:has-text('Malha')");
-      await p.click(".cmd:has-text('Hexaedros')");
+      await p.selectOption(`${P} label.field:has(.field-label:text-is('Elementos')) select`, "hex");
       await p.waitForSelector(`${P} label.field:has-text('Método') select`);
-      check("barra: hexaedros no estudo", /hexaedros/.test(await p.textContent(".sim-node:has-text('Malha')")));
+      check("painel: hexaedros no estudo", /hexaedros/.test(await p.textContent(".sim-node:has-text('Malha')")));
       await p.click(`${P} button:has-text('Pré-visualizar malha')`);
       await p.waitForSelector(`${P} details.quality`, { timeout: 120000 });
       const q = (await p.textContent(`${P} details.quality`)).replace(/\s+/g, " ");
@@ -240,7 +240,7 @@ async function main() {
       await node("Estudo");
       await p.selectOption(`${P} label.field:has-text('Análise') select`, "static");
       await p.click(".tabs button:has-text('Malha')");
-      await p.click(".cmd:has-text('Tetraedros')");
+      await p.selectOption(`${P} label.field:has(.field-label:text-is('Elementos')) select`, "tet");
       if (has("simpleFoam") || fs.existsSync("/usr/share/openfoam/etc/bashrc")) {
         await ws("Simulação CFD");
         await calc();

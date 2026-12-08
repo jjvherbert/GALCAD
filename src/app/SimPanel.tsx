@@ -11,7 +11,7 @@ import { colourField, isMeshPreview, layerShown, toggleLayer } from "../sim/resu
 import { AssemblyBodies, CfdEditor, FemEditor } from "./SimEditors.tsx";
 import { CheckPanel } from "./SimCheck.tsx";
 import { MeshAdvicePanel } from "./MeshAdvice.tsx";
-import { type StepInfo, type StepState, type StudyTypeId, STUDY_TYPES, sectionStep, sectionView, stepIssues, studyTypeDefaults, typeOf } from "./workflow.ts";
+import { type StepInfo, type StepState, type StudyTypeId, STUDY_TYPES, sectionStep, sectionView, stepIssues, stepShort, studyTypeDefaults, typeOf } from "./workflow.ts";
 import { activeStepStates, chooseStudyType, completeAndNext, goToStep } from "./workflow-actions.ts";
 import { BEHAVIOUR, ConvergencePlot, JobProgress, num, pct, QualityReport, ResultExports, ResultProbe, SimLegend, SweepPlot, TimePlot } from "./SimResults.tsx";
 
@@ -82,7 +82,7 @@ function StepBar({ s, section }: { s: FemStudy; section: SimSection }) {
           <li key={x.id}>
             <button type="button" class={`step-dot ${stateClass(x)}${x.id === cur ? " on" : ""}`} aria-current={x.id === cur ? "step" : undefined}
               title={`${k + 1}. ${x.label}: ${stateText(x)}${x.reason ? ` — ${x.reason}` : ""}`} onClick={() => goToStep(x.id)}>
-              <span class="n">{x.state === "concluído" ? (x.warn ? "!" : "✓") : k + 1}</span><span class="lb">{x.label}</span>
+              <span class="n">{x.state === "concluído" ? (x.warn ? "!" : "✓") : k + 1}</span><span class="lb">{stepShort(x.id)}</span>
             </button>
           </li>
         ))}
@@ -292,7 +292,7 @@ function RunBox({ s, doc, part }: { s: Study; doc: string; part: "run" | "result
           <details><summary>Hipóteses</summary><ul>{(r.hypotheses ?? r.fem?.hypotheses ?? []).map((h) => <li key={h}>{h}</li>)}</ul></details>
         </div>
       )}
-      <p class="field-hint">Resultados de apoio à decisão de engenharia, com as hipóteses e limites indicados: não são certificação nem decisão de uma autoridade ou de um organismo notificado.</p>
+      <p class="field-hint">Apoio à decisão de engenharia, dentro das hipóteses indicadas; não substitui certificação.</p>
     </>
   );
 }

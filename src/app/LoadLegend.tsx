@@ -8,7 +8,7 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 
 export function LoadLegend() {
   const st = useStoreKeys("workspace", "simStudy", "doc", "project", "active", "result", "asmResult", "simSection", "simShowAll");
-  // Só onde as cargas estão nítidas: «Apoios e cargas», as secções sem camadas e «Ver tudo».
+  // Só onde as cargas estão nítidas: «Cargas e apoios», as secções sem camadas e «Ver tudo».
   const view = sectionView(st.simSection, st.simShowAll);
   if (view && !view.layers.includes("conditions")) return null;
   const glyphs = loadGlyphSpecs();

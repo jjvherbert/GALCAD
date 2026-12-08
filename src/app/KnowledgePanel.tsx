@@ -287,7 +287,7 @@ function PublicationsTab() {
   const users = (n: string) => st.project.parts.filter((p) => p.features.some((f) => f.type === "external" && f.part === st.doc.id && f.publication === n)).map((p) => p.name);
   return (
     <>
-      <p class="field-hint">A geometria publicada tem um nome estável: outras peças copiam-na (Referência externa) e os mates referem-na por esse nome, mesmo que a topologia interna mude.</p>
+      <p class="field-hint">A geometria publicada tem um nome estável: outras peças copiam-na (Referência externa) e as restrições de montagem referem-na por esse nome, mesmo que a topologia interna mude.</p>
       <Field label="Nome da publicação"><input value={name} placeholder="ex.: Furo_fixação" onInput={(e) => setName((e.target as HTMLInputElement).value)} /></Field>
       <RefList field="pub.pick" single label="Publicar face ou aresta" accept={["face", "edge"]} refs={[]} onChange={(r) => { if (r[0]) add(r[0], r[0].kind === "face" ? "Face" : "Aresta"); }} />
       <div class="row">
