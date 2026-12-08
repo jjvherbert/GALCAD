@@ -12,6 +12,15 @@ import { viewEdgeCurve } from "../drawing/render-dim.ts";
 import { holeLines } from "../drawing/render.ts";
 import type { DrawingResponse } from "../kernel/protocol.ts";
 
+/** Apaga a vista (e as que dependem dela) e diz o que foi junto: projetadas e cotas não desaparecem em silêncio. */
+export function removeView(d: DrawingDoc, id: string, commit: (doc: DrawingDoc, label: string) => void): void {
+  const after = deleteView(d, id);
+  const views = d.views.length - after.views.length - 1, notes = d.annotations.length - after.annotations.length;
+  const extra = [views > 0 && pl(views, "vista dependente", "vistas dependentes"), notes > 0 && pl(notes, "anotação", "anotações")].filter(Boolean).join(" e ");
+  commit(after, "Apagar vista");
+  store.set({ drawingSel: null, message: `Vista apagada${extra ? `, com ${extra}` : ""} — Ctrl+Z desfaz` });
+}
+
 export function rootAsmOf(d: DrawingDoc, v: DrawingView, depth = 0): string | null {
   if (v.kind === "model") return v.source.kind === "assembly" ? v.source.id : null;
   const p = d.views.find((x) => x.id === v.parent);
@@ -123,7 +132,7 @@ function ViewProps({ d, v }: { d: DrawingDoc; v: DrawingView }) {
         <button class="small" onClick={() => { const r2 = importPmi(d, st.drawingResult, v.id); store.commitDrawing(r2.doc, "Importar PMI"); store.set({ message: pl(r2.count, "item PMI importado", "itens PMI importados") }); }}>Importar PMI</button>
         {rootAsmOf(d, v) && <button class="small" onClick={() => { const r2 = autoBalloons(d, st.project, st.drawingResult, v.id); store.commitDrawing(r2.doc, "Balões"); store.set({ message: pl(r2.count, "balão", "balões") }); }}>Balões automáticos</button>}
       </div>
-      <button class="small" onClick={() => { store.commitDrawing(deleteView(d, v.id), "Apagar vista"); store.set({ drawingSel: null }); }}>Apagar vista</button>
+      <button class="small" onClick={() => removeView(d, v.id, store.commitDrawing.bind(store))}>Apagar vista</button>
     </div>
   );
 }
