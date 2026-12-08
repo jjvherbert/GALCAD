@@ -62,7 +62,9 @@ export function setSimResult(v: Viewport, r: ResultView | null, view: SimView, s
 export function applyDisplayStyle(v: Viewport) {
   const style = v.settings.displayStyle;
   if (v.faceMesh) {
-    const m = v.faceMesh.material as THREE.MeshStandardMaterial;
+    // com a pré-visualização fantasma o material é [base, fantasma]: o estilo aplica-se à base
+    const mat = v.faceMesh.material;
+    const m = (Array.isArray(mat) ? mat[0] : mat) as THREE.MeshStandardMaterial;
     m.transparent = style === "wireframe";
     m.opacity = style === "wireframe" ? 0.06 : 1;
     m.depthWrite = style !== "wireframe";
