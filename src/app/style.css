@@ -263,7 +263,12 @@ table.plies tr.invalid td.ply-label { color: var(--bad); }
   .main { flex-direction: column; }
   .side { width: 100%; max-height: 42vh; border-right: 0; border-bottom: 1px solid var(--line); }
   .toolbar .cmd { min-width: 44px; }
-  .toolbar .cmd .lb, .sk-toolbar .lb { display: none; }
+  /* faixa numa só linha que desliza na horizontal e mantém os rótulos (sem rato não há dica ao pairar) */
+  .tb-row.commands { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .tb-row.commands::-webkit-scrollbar { display: none; }
+  .tb-row.commands .group { flex: none; }
+  .toolbar .cmd .lb { font-size: 10px; white-space: nowrap; }
+  .sk-toolbar .lb { display: none; }
   .toolbar .views { margin-left: 0; }
 }
 
