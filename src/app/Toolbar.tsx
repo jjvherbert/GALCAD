@@ -1,6 +1,6 @@
 // Barra de comandos: marca, seletor do espaço de trabalho (como no Fusion), menu Ficheiro, ações rápidas
 // e os separadores do CommandManager (como no SolidWorks) do espaço de trabalho ativo.
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { FILE_EXTENSION } from "../doc/io.ts";
 import { commandAvailable, commandById, runCommand } from "./commands.ts";
 import { FeatureTip, HELP } from "./featurehelp.tsx";
@@ -15,6 +15,15 @@ export function Toolbar() {
   const st = useStoreKeys("edit", "sketch", "sketchActive", "mateEdit", "workspace", "active", "result", "project", "settings", "simSection");
   const [tabs0, setTab] = useState<Record<string, string>>({});
   const [menu, setMenu] = useState<"file" | "ws" | null>(null);
+  // um menu aberto fecha com Esc ou com um clique fora dele (no viewport, nos separadores, na árvore…)
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setMenu(null); } };
+    const onDown = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.(".toolbar .dropdown")) setMenu(null); };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("pointerdown", onDown, true); };
+  }, [menu]);
   const [tip, setTip] = useState<{ id: string; x: number; y: number } | null>(null);
   const tipTimer = useRef<number>(0);
   const showTip = (id: string, el: HTMLElement) => {
