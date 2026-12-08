@@ -133,6 +133,11 @@ code { background: var(--panel2); padding: 0 4px; border-radius: 4px; }
 .check { display: flex; gap: 6px; align-items: center; }
 .row { display: flex; gap: 4px; }
 .row select { flex: 1; }
+/* sub-separadores dos painéis (Folha/Legenda, PMI, Conhecimento): um só estilo, legível no painel claro */
+.subtabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); margin: 6px 0 4px; }
+.subtabs button { border: 0; border-radius: 6px 6px 0 0; background: none; color: var(--muted); padding: 4px 10px; font-size: 12px; }
+.subtabs button:hover:not(:disabled) { color: var(--text); background: var(--panel2); }
+.subtabs button[aria-selected="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
 .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .fgroup { display: flex; flex-direction: column; gap: 6px; }
 .reflist { border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
@@ -405,7 +410,6 @@ button.mat-pick { border: 0; background: none; }
 .drawing-panel .feat.error .name { color: var(--bad); }
 .drawing-panel .tree-head { display: flex; flex-direction: column; }
 .property-panel.inline { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
-.small-tabs { margin: 6px 0 0; align-self: flex-start; }
 .sheet-view { flex: 1; position: relative; background: #8a929c; overflow: hidden; min-width: 0; }
 @media (max-width: 800px) {
   /* em ecrã estreito a árvore fica por cima e a folha por baixo (antes a folha ficava com largura 0) */
@@ -448,7 +452,6 @@ button.on { background: var(--accent-soft); border-color: var(--accent); }
 .knowledge-panel { padding: 8px 10px; overflow: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 .knowledge-panel .tree-head { display: flex; justify-content: space-between; align-items: center; }
 .knowledge-panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 10px 0 2px; }
-.tabs-mini { gap: 4px; flex-wrap: wrap; }
 .kw-item { border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
 .kw-item.ok { border-left: 3px solid var(--good); }
 .kw-item.warning { border-left: 3px solid #f59e0b; }
@@ -499,7 +502,6 @@ a.button { text-decoration: none; display: inline-block; padding: 3px 8px; borde
 @media (max-width: 600px) { .seed-hud { gap: 4px 6px; padding: 4px 6px; white-space: nowrap; } .seed-hud-hint { display: none; } .seed-hud-n > span { min-width: 52px; } }
 .pmi-panel .pmi-head { text-align: left; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pmi-panel .pmi-kind { color: var(--muted, #6b7280); font-size: 11px; }
-.pmi-panel .tabs-small .on { background: var(--accent-soft); }
 .pmi-panel .row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .pmi-panel .row input, .pmi-panel .row3 select { min-width: 0; width: 100%; }
 .pmi-panel .info-table { table-layout: fixed; }

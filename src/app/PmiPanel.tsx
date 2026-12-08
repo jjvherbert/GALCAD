@@ -31,9 +31,9 @@ export function PmiPanel() {
         <b>PMI — {st.doc.name}</b>
         <button class="small" onClick={() => store.set({ sidePanel: null, pmiSel: null, pmiView: null })}>← Árvore</button>
       </div>
-      <div class="row tabs-small" role="tablist">
+      <div class="subtabs" role="tablist" aria-label="PMI">
         {([["pmi", "Anotações"], ["views", "Vistas de modelo"], ["attrs", "Atributos"]] as const).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} class={`small ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>{l}</button>
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
       {tab === "pmi" && <Annotations />}

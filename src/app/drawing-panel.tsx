@@ -65,10 +65,10 @@ export function DrawingPanel({ d }: { d: DrawingDoc }) {
           store.commitDrawing(doc, "Três vistas");
         }}>3 vistas + iso</button>
       </fieldset>
-      <nav class="tabs small-tabs">
-        <button class={tab === "sheet" ? "on" : ""} onClick={() => setTab("sheet")}>Folha</button>
-        <button class={tab === "title" ? "on" : ""} onClick={() => setTab("title")}>Legenda</button>
-      </nav>
+      <div class="subtabs" role="tablist" aria-label="Folha e legenda">
+        <button role="tab" aria-selected={tab === "sheet"} onClick={() => setTab("sheet")}>Folha</button>
+        <button role="tab" aria-selected={tab === "title"} onClick={() => setTab("title")}>Legenda</button>
+      </div>
       {tab === "sheet" ? (
         <div>
           <Select<SheetSize> label="Formato (ISO 216)" value={d.sheet.size} options={(["A4", "A3", "A2", "A1", "A0"] as SheetSize[]).map((s) => [s, s])} onChange={(size) => up({ sheet: { ...d.sheet, size } })} />
