@@ -48,7 +48,7 @@ function CsysInput({ value, rectOnly, onChange }: { value?: LoadCsys; rectOnly?:
       <Select label="Referencial" value={value?.type ?? "global"} options={opts} onChange={(t) => onChange(t === "global" ? undefined : { type: t as LoadCsys["type"], a: value?.a ?? (t === "cyl" ? [0, 0, 0] : [1, 0, 0]), b: value?.b ?? (t === "cyl" ? [0, 0, 1] : [0, 1, 0]) })} />
       {value && <Vec3Input label={value.type === "rect" ? "Eixo X" : "Eixo A"} unit="mm" value={value.a} onChange={(a) => onChange({ ...value, a })} />}
       {value && <Vec3Input label={value.type === "rect" ? "Plano XY" : "Eixo B"} unit="mm" value={value.b} onChange={(b) => onChange({ ...value, b })} />}
-      {value && <p class="field-hint">{value.type === "rect" ? "Eixos rodados (origem global): X aponta para o ponto «Eixo X»; o ponto «Plano XY» fixa Y. Componentes ux, uy, uz nesses eixos." : "Eixo pelos pontos A e B: componentes radial (ux), tangencial (uy) e axial (uz) em cada nó."} Só CalculiX.</p>}
+      {value && <p class="field-hint">{value.type === "rect" ? "Eixos pelos pontos «Eixo X» e «Plano XY»; ux, uy, uz nesses eixos." : "Eixo pelos pontos A e B: ux radial, uy tangencial, uz axial."} Só CalculiX.</p>}
     </>
   );
 }
@@ -87,7 +87,7 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
         ))}
       </table>
       {!inst.length && <p class="muted">Sem instâncias resolvidas.</p>}
-      <p class="field-hint">O contacto aplica-se às faces planas coincidentes entre corpos; faces curvas em contacto (pinos, veios) ainda não são tratadas. Com atrito, as reações por apoio mostram a força transmitida.</p>
+      <p class="field-hint">Só entre faces planas coincidentes; faces curvas (pinos, veios) ainda não são tratadas.</p>
     </>
   );
 }
@@ -107,7 +107,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
         onChange={(solver) => up(solver === "openradioss"
           ? { solver, analysis: "dynamic", dynamic: { ...(s.dynamic ?? { duration: 0.001, load: "step" }), scheme: "explicit" }, mesh: { ...s.mesh, order: 1, element: s.mesh.element ?? "hex", integration: "reduced" } }
           : { solver })} />
-      {s.solver === "openradioss" && <p class="field-hint">OpenRadioss (OpenCourant, AGPL-3.0): explícito de impacto e choque; hexaedros de 8 nós com estabilização física do hourglass (Isolid 24) ou tetraedros de 4 nós; o passo é o estável do Engine.</p>}
+      {s.solver === "openradioss" && <p class="field-hint">Explícito, para impacto e choque. O passo de tempo é o estável, calculado pelo solver.</p>}
       <Select label="Análise" value={s.analysis} options={[["static", "Estática linear"], ["modal", "Modal (frequências próprias)"], ["buckling", "Encurvadura linear"], ["dynamic", "Dinâmica transitória"], ["thermal", "Térmica (regime permanente)"]]}
         onChange={(analysis) => up({ analysis, loads: s.loads.filter((l) => (analysis === "thermal" ? THERM : STRUCT).includes(l.kind)) })} />
       {s.analysis === "static" && (
@@ -152,7 +152,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
         </div>
         {s.nonlinear?.plasticity && (curve
           ? <p class="field-hint">Plasticidade multilinear: curva σ–εp com {curve.length} pontos, de {curve[0][0]} a {curve[curve.length - 1][0]} MPa, e plástico perfeito depois do último ponto. A curva e a cedência editam-se em «Materiais…».</p>
-          : <p class="field-hint">Et (módulo tangente depois da cedência) dos materiais de referência é indicativo (≈ E/100): use a curva do certificado do material quando a plasticidade decide (em «Materiais…», curva plástica).</p>)}
+          : <p class="field-hint">O Et dos materiais de referência é aproximado (≈ E/100). Se a plasticidade for decisiva, use a curva do certificado em «Materiais…».</p>)}
         {m.source && <p class="muted">{m.source}</p>}
       </fieldset>}
       {section === "conditions" && <>
@@ -165,7 +165,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
           {"faces" in l && <RefList field={`load${i}`} label="Faces" accept={["face"]} refs={l.faces} onChange={(faces) => setLoad(i, { ...l, faces } as FemLoad)} />}
           {edgeLoad(l) && <>
             <RefList field={`loadEdge${i}`} label="Arestas" accept={["edge"]} refs={l.edges ?? []} onChange={(edges) => setLoad(i, { ...l, edges: edges.length ? edges : undefined })} />
-            {loadEdges(s, l).length > 0 && <p class="field-hint">{loadFaces(s, l).length ? "Escolha faces ou arestas, não as duas: retire as faces (ou as arestas) desta condição." : l.kind === "force" ? "Força total repartida pelo comprimento das arestas (CalculiX e code_aster)." : l.kind === "spring" ? "Rigidez total repartida pelo comprimento das arestas (CalculiX e code_aster)." : l.kind === "mass" ? "Massa total repartida pelo comprimento das arestas (CalculiX e code_aster)." : l.kind === "coupling" ? "Acoplamento rígido às linhas da malha das arestas (só CalculiX; o distribuído pede faces)." : "Apoio nas linhas da malha das arestas (CalculiX e code_aster): concentra tensões junto à aresta."}</p>}
+            {loadEdges(s, l).length > 0 && <p class="field-hint">{loadFaces(s, l).length ? "Escolha faces ou arestas, não as duas." : l.kind === "force" ? "Força total repartida pelas arestas. CalculiX e code_aster." : l.kind === "spring" ? "Rigidez total repartida pelas arestas. CalculiX e code_aster." : l.kind === "mass" ? "Massa total repartida pelas arestas. CalculiX e code_aster." : l.kind === "coupling" ? "Acoplamento rígido às arestas. Só CalculiX." : "Apoio nas arestas: as tensões junto a elas não são fiáveis. CalculiX e code_aster."}</p>}
           </>}
           {"faces" in l && (() => {
             const usable = (s.sets ?? []).filter((g) => setKind(g) === "face" || (setKind(g) === "edge" && edgeLoad(l)));
@@ -185,8 +185,8 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
           {l.kind === "displacement" && (s.analysis === "dynamic" || l.velocity) && <label class="check" title="Em dinâmica, ux/uy/uz passam a ser velocidades impostas (m/s) × amplitude; 0 continua a prender a direção"><input type="checkbox" checked={!!l.velocity} onChange={(e) => setLoad(i, { ...l, velocity: (e.currentTarget as HTMLInputElement).checked || undefined })} /> velocidade imposta (m/s)</label>}
           {l.kind === "displacement" && <CsysInput value={l.csys} onChange={(csys) => setLoad(i, { ...l, csys })} />}
           {l.kind === "force" && <><Vec3Input label="F" unit="N" value={l.f} onChange={(f) => setLoad(i, { ...l, f })} /><CsysInput rectOnly value={l.csys} onChange={(csys) => setLoad(i, { ...l, csys })} /></>}
-          {l.kind === "spring" && <><Vec3Input label="k" unit="N/mm" value={l.k} onChange={(k) => setLoad(i, { ...l, k })} /><p class="field-hint">Mola à terra: rigidez total por direção (global ou do referencial escolhido), repartida pela área das faces (ou comprimento das arestas). 0 = livre nessa direção. CalculiX e code_aster (linear, modal, dinâmica implícita).</p><CsysInput value={l.csys} onChange={(csys) => setLoad(i, { ...l, csys })} /></>}
-          {l.kind === "mass" && <><ExprInput label="m" unit="kg" value={l.m} onChange={(m) => setLoad(i, { ...l, m: m ?? 0 })} /><p class="field-hint">Massa concentrada (motor, lastro, equipamento): massa total repartida pela área das faces (ou comprimento das arestas). Sem rigidez; entra na gravidade, no modal e na dinâmica. CalculiX e code_aster (linear, modal, dinâmica implícita).</p></>}
+          {l.kind === "spring" && <><Vec3Input label="k" unit="N/mm" value={l.k} onChange={(k) => setLoad(i, { ...l, k })} /><p class="field-hint">Mola à terra: rigidez total por direção, repartida pelas faces ou arestas. 0 = livre. CalculiX e code_aster.</p><CsysInput value={l.csys} onChange={(csys) => setLoad(i, { ...l, csys })} /></>}
+          {l.kind === "mass" && <><ExprInput label="m" unit="kg" value={l.m} onChange={(m) => setLoad(i, { ...l, m: m ?? 0 })} /><p class="field-hint">Massa sem rigidez (motor, lastro), repartida pelas faces ou arestas. CalculiX e code_aster.</p></>}
           {l.kind === "coupling" && (
             <>
               <Select label="Tipo" value={l.mode} options={[["rigid", "Rígido (RBE2)"], ["distributing", "Distribuído (RBE3)"]]} onChange={(mode) => setLoad(i, { ...l, mode })} />
@@ -194,7 +194,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
               <PointPick field={`loadcp${i}`} onPick={(point) => setLoad(i, { ...l, point })} />
               <Vec3Input label="F" unit="N" value={l.f ?? [0, 0, 0]} onChange={(f) => setLoad(i, { ...l, f })} />
               <Vec3Input label="M" unit="N·mm" value={l.mo ?? [0, 0, 0]} onChange={(mo) => setLoad(i, { ...l, mo })} />
-              <p class="field-hint">{l.mode === "rigid" ? "Rígido (RBE2): as faces/arestas movem-se como um corpo rígido com o ponto — acrescenta rigidez (flange, veio, ligação aparafusada idealizada)." : "Distribuído (RBE3): a força e o momento no ponto são repartidos pelas faces sem lhes dar rigidez (carga de um equipamento num apoio)."} Só CalculiX (estrutural).</p>
+              <p class="field-hint">{l.mode === "rigid" ? "Rígido (RBE2): as faces movem-se com o ponto como um corpo rígido." : "Distribuído (RBE3): a carga do ponto reparte-se pelas faces, sem lhes dar rigidez."} Só CalculiX (estrutural).</p>
             </>
           )}
           {l.kind === "pointForce" && (
@@ -202,7 +202,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
               <Vec3Input label="Ponto" unit="mm" value={l.point} onChange={(point) => setLoad(i, { ...l, point })} />
               <PointPick field={`loadpt${i}`} onPick={(point) => setLoad(i, { ...l, point })} />
               <Vec3Input label="F" unit="N" value={l.f} onChange={(f) => setLoad(i, { ...l, f })} />
-              <p class="field-hint">Aplicada no nó da malha mais próximo: dá tensões locais irreais junto ao ponto (singularidade); a resposta global (flechas longe do ponto, reações) é válida.</p>
+              <p class="field-hint">Aplicada no nó mais próximo: as tensões junto ao ponto não são fiáveis; flechas e reações sim.</p>
             </>
           )}
           {(s.steps?.length ?? 0) > 1 && s.analysis === "static" && l.kind !== "spring" && l.kind !== "mass" && (
@@ -287,7 +287,7 @@ function StepsEditor({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>) => voi
         </div>
       ))}
       <button class="small" onClick={add}>{steps.length ? "+ passo" : "Dividir em passos"}</button>
-      <p class="field-hint">{steps.length ? "Em cada condição escolha os passos em que está ativa. O estado de um passo é o ponto de partida do seguinte; os resultados mostrados são os do último passo, com |u| e σ máximos de cada passo no resumo." : "Um só passo: todas as condições atuam em conjunto. Divida em passos para aplicar cargas em sequência (pré-esforço e depois serviço, por exemplo)."} Só CalculiX.</p>
+      <p class="field-hint">{steps.length ? "Em cada condição marque os passos em que atua. Cada passo parte do estado do anterior; o 3D mostra o último." : "Divida em passos para aplicar cargas em sequência (ex.: pré-esforço e depois serviço)."} Só CalculiX.</p>
     </fieldset>
   );
 }
@@ -343,7 +343,7 @@ function SetsBox({ s, up, assembly }: { s: FemStudy; up: (p: Partial<FemStudy>) 
         <button class="small" onClick={() => add("edge")}>+ arestas</button>
         {assembly && <button class="small" onClick={() => add("body")}>+ corpos</button>}
       </div>
-      <p class="field-hint">Um conjunto agrupa faces ou arestas com nome (ex.: «Apoios») e usa-se em várias condições; mudar o conjunto muda todas.{assembly ? " Um conjunto de corpos dá o mesmo material a vários corpos; o material escolhido num corpo em «Corpos e contacto» prevalece." : ""}</p>
+      <p class="field-hint">Faces ou arestas com nome, reutilizáveis em várias condições.{assembly ? " Num conjunto de corpos, o material do próprio corpo prevalece." : ""}</p>
     </details>
   );
 }
@@ -383,12 +383,18 @@ function DynamicEditor({ d, onChange }: { d: FemDynamic; onChange: (d: FemDynami
       }} />)}</div>
       <Field label="Instantes guardados"><input type="number" min="5" max="400" value={d.frames ?? 50} onChange={(e) => set({ frames: Number((e.target as HTMLInputElement).value) || 50 })} /></Field>
       <p class="field-hint">{d.scheme === "implicit"
-        ? "Implícita: vibrações e choques lentos; passo por omissão duração/200 (≈ 20 passos por período do modo mais alto que interessa)."
-        : "Explícita: impacto e ondas; passo em branco = o estável da malha (Courant), sem escalar massa. Use hexaedros lineares C3D8R; o custo cresce com elementos pequenos."} Corra primeiro a modal para conhecer f₁ e escolher a duração e o amortecimento.</p>
+        ? "Implícita: vibrações e choques lentos. Passo por omissão: duração/200."
+        : "Explícita: impacto e ondas. Passo em branco = o estável da malha; prefira hexaedros C3D8R."} Corra antes a análise modal para escolher a duração.</p>
     </fieldset>
   );
 }
 
+// uma linha por tipo de partição que não se explica sozinho pelo nome
+const PART_HINT = (c: NonNullable<SimMesh["partitions"]>[number]): string | undefined => ({
+  n: "Plano de normal n a uma distância d da origem.",
+  sketch: "As linhas do esboço, extrudidas através do sólido, cortam-no.",
+  cyl: "Anel à volta de um furo ou veio (coaxial com a face cilíndrica, se escolhida).",
+} as Partial<Record<string, string>>)[c.axis];
 const SEED_AT: [NonNullable<MeshSeed["biasAt"]>, string][] = [["start", "No início da aresta"], ["end", "No fim da aresta"], ["ends", "Nas duas pontas"], ["center", "No meio"], ["vertex", "Junto a um vértice"]];
 
 /**
@@ -418,7 +424,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
           {!thermal && <Select label="Integração" value={m.integration ?? (m.order === 2 ? "reduced" : "incompatible")} options={m.order === 2 ? [["reduced", "Reduzida (C3D20R)"], ["full", "Completa (C3D20)"]] : [["incompatible", "Modos incompatíveis (C3D8I)"], ["full", "Completa (C3D8)"], ["reduced", "Reduzida (C3D8R)"]]} onChange={(integration) => set({ integration })} />}
         </div>
       )}
-      {hex && <p class="field-hint">Estruturado: cada volume tem de ser um bloco (6 faces de 4 arestas) — divida a peça em blocos como no Femap/Abaqus. Subdivisão: qualquer forma, cada tetraedro passa a 4 hexaedros (qualidade inferior).{m.order === 1 && m.integration === "full" ? " C3D8 com integração completa bloqueia em flexão: prefira C3D8I." : ""}{m.order === 1 && m.integration === "reduced" ? " C3D8R precisa de várias camadas na espessura (modos de hourglass)." : ""}</p>}
+      {hex && <p class="field-hint">Estruturado: cada volume tem de ser um bloco de 6 faces (use partições). Subdivisão: qualquer forma, pior qualidade.{m.order === 1 && m.integration === "full" ? " Integração completa bloqueia em flexão: prefira C3D8I." : ""}{m.order === 1 && m.integration === "reduced" ? " C3D8R pede várias camadas na espessura." : ""}</p>}
       {!hex && m.order === 1 && !thermal && <p class="field-hint">Tetraedros lineares são demasiado rígidos em flexão: use quadráticos para tensões e deslocamentos.</p>}
       <fieldset class="checklist">
         <legend class="field-label">Seeds nas arestas</legend>
@@ -443,11 +449,11 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
           </div>
         ))}
         <button class="small" onClick={() => { set({ seeds: [...seeds, { edges: [], mode: "count", value: 10 }] }); store.set({ pickTarget: { field: `seed${seeds.length}`, accept: ["edge", "face"] } }); }}>+ seed</button>
-        <p class="field-hint">Com a seleção de arestas ligada, clique nas arestas no 3D e ajuste ao vivo: +/− ou Shift+roda mudam o n.º (ou o tamanho), B muda a distribuição. Uma face escolhida conta como as suas arestas. Nas malhas mapeadas o n.º de elementos passa às arestas opostas; a distribuição também, no mesmo sentido. Confira o resultado na pré-visualização.</p>
+        <p class="field-hint">Clique nas arestas no 3D: +/− ou Shift+roda mudam o número, B muda a distribuição. Uma face conta como as suas arestas.</p>
       </fieldset>
       <RefList field="mesh.mapped" label="Faces mapeadas (3 ou 4 arestas)" accept={["face"]} refs={m.mapped ?? []} onChange={(mapped) => set({ mapped })} />
       <Field label="Camadas na espessura (mín.)"><input type="number" min="0" max="20" step="1" value={m.layers ?? 0} onChange={(e) => set({ layers: Math.max(0, Math.round(Number((e.target as HTMLInputElement).value) || 0)) || undefined })} /></Field>
-      {(m.layers ?? 0) > 1 && <p class="field-hint">Arestas curtas (≤ 15 % da maior dimensão do volume) com pelo menos {m.layers} elementos — para chapas e paredes finas modeladas como sólido. Camadas completas em hexaedros; em tetraedros só nas arestas (use também tamanho ≤ espessura / camadas).</p>}
+      {(m.layers ?? 0) > 1 && <p class="field-hint">Pelo menos {m.layers} elementos na espessura de chapas e paredes finas. Em tetraedros, use também tamanho ≤ espessura / {m.layers}.</p>}
       <fieldset class="checklist">
         <legend class="field-label">Partições em blocos</legend>
         {(m.partitions ?? []).map((c, i) => {
@@ -478,6 +484,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
               {(["x", "y", "z"] as const).map((a, j) => <ExprInput key={`d${a}`} label={`d${a}`} unit="" value={(c.normal ?? [0, 0, 1])[j]} onChange={(v) => set({ partitions: (m.partitions ?? []).map((x, k) => (k === i ? { ...x, normal: (x.normal ?? [0, 0, 1]).map((w, q) => (q === j ? v ?? 0 : w)) as [Expr, Expr, Expr] } : x)) })} />)}
             </div>}
             {c.axis !== "cyl" && <RefList field={`mesh.partitions.${i}.onFace`} label={c.axis === "sketch" ? "Projetar só nesta face (opcional)" : "Só nesta face (opcional)"} accept={["face"]} single refs={c.onFace ? [c.onFace] : []} onChange={(r) => set({ partitions: (m.partitions ?? []).map((x, k) => (k === i ? { ...x, onFace: r[0] } : x)) })} />}
+            {PART_HINT(c) && <p class="field-hint">{PART_HINT(c)}</p>}
           </div>
           );
         })}
@@ -486,7 +493,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
           {st.partitionCheck.cuts ? `${pl(st.partitionCheck.cuts, "linha", "linhas")} de corte a violeta no 3D.` : "Nenhuma linha de corte: as partições não dividem o sólido."}
           {st.partitionCheck.warnings.map((w) => <span key={w} class="warn"><br />{w}</span>)}
         </p>}
-        {(m.partitions ?? []).length > 0 && <p class="field-hint">Planos cortam o sólido em blocos com faces partilhadas (malha conforme). Blocos de 6 faces com 4 arestas permitem hexaedros estruturados (ex.: um perfil em L cortado nos dois cantos). Num plano inclinado a normal não precisa de ser unitária e d é a distância à origem ao longo dela. "Plano de uma face" prolonga o plano de uma face plana do corpo para lá dos seus limites (como o Extend Face do Abaqus). "Plano de referência" usa um plano padrão, um plano de referência ou uma face plana. "Esboço extrudido" extrude o perfil fechado de um esboço pelo sólido todo e corta por essa superfície (como a Partition Cell › Extrude/Sweep do Abaqus). "Cilindro" corta por uma superfície cilíndrica de raio R ao longo do eixo de uma face cilíndrica (um anel à volta de um furo) ou, sem face, do eixo que passa em O com a direção d. "Só nesta face" limita o corte às linhas que o plano traça nessa face plana e varre-as pela espessura, na direção da normal da face: a face oposta recebe a mesma divisão e os elementos ficam direitos (bom skew), sem precisar de outra partição. Num esboço, "Projetar só nesta face" projeta as curvas do esboço na face plana e varre-as pela espessura (como a Split Line › Projection do SolidWorks). Cargas, apoios, seeds e refinamentos passam às sub-faces. Uma partição que falha é ignorada com um aviso e as outras aplicam-se. Suprimida: fica na lista com o mesmo número mas não corta (como suprimir uma feature); também se suprime ou apaga na árvore do estudo. Só sólidos.</p>}
+        {(m.partitions ?? []).length > 0 && <p class="field-hint">Cortam o sólido em blocos para permitir hexaedros estruturados (ex.: perfil em L cortado nos cantos). Cargas, apoios e refinamentos passam às sub-faces; uma partição que falha é ignorada com aviso.</p>}
       </fieldset>
       <fieldset class="checklist">
         <legend class="field-label">Edição de nós/elementos</legend>
@@ -505,7 +512,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
           );
         })}
         <button class="small" onClick={() => set({ edits: [...(m.edits ?? []), { kind: "move", at: [0, 0, 0], to: [0, 0, 0] }] })}>+ edição</button>
-        {(m.edits ?? []).length > 0 && <p class="field-hint">Aplicadas à malha gerada, pela ordem: mover o nó mais próximo do ponto (recusa se inverter um elemento) ou apagar o elemento que contém o ponto (com raio, todos os elementos cujo centro fica dentro). As faces de cargas e apoios que deixam de ser fronteira saem dos grupos. Como se localizam por coordenadas, sobrevivem a regenerar a mesma malha.</p>}
+        {(m.edits ?? []).length > 0 && <p class="field-hint">Aplicadas por ordem à malha gerada: mover o nó mais próximo ou apagar os elementos no ponto (ou no raio). Mantêm-se ao regenerar a malha.</p>}
       </fieldset>
       <fieldset class="checklist">
         <legend class="field-label">Refinamento local</legend>
