@@ -122,6 +122,8 @@ export interface State {
   mateEdit: { draft: Mate; isNew: boolean } | null;
   /** Componente cujas propriedades (posição, fixo) se editam. */
   componentEdit: string | null;
+  /** Seletor «Inserir componente» aberto (árvore da montagem; aberto também pelo comando da barra). */
+  insertMenu: boolean;
   /** Interferências calculadas (montagem ativa). */
   interference: InterferenceResponse | null;
   /** Painel lateral alternativo: BOM ou assistente. */
@@ -189,7 +191,7 @@ export const DOC_KEYS = [
 ] as const satisfies readonly (keyof State)[];
 export const SESSION_KEYS = [
   "edit", "sketch", "choosingPlane", "confirmed", "simFocus", "pickTarget", "selection", "selectedFeature", "hoverFeature",
-  "lastCommand", "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "drawingTool", "drawingSel",
+  "lastCommand", "mateEdit", "componentEdit", "insertMenu", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "drawingTool", "drawingSel",
   "advicePreview", "sketchTool", "sketchActive",
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [

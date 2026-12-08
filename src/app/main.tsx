@@ -317,7 +317,7 @@ function App() {
         <section class="view" style={kind === "drawing" ? { display: "none" } : undefined}>
           <div ref={host} class="viewport" />
           {!st.sketch && <HeadsUpToolbar />}
-          {kind === "assembly" && st.asmResult && !st.asmResult.instances.length && <div class="pick-banner">Insira componentes: ＋ Inserir componente (na árvore) ou separador Montagem</div>}
+          {kind === "assembly" && st.asmResult && !st.asmResult.instances.length && <div class="pick-banner">Montagem vazia: ＋ Inserir (separador Montagem ou árvore) para adicionar peças</div>}
           {st.analysis && !st.sketch && <AnalysisPanel />}
           {st.measuring && !st.sketch && kind === "part" && <MeasurePanel />}
           {st.sketch && <SketchEditor key={st.sketch.id} result={r} />}
