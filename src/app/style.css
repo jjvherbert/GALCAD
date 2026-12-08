@@ -263,7 +263,7 @@ table.plies tr.invalid td.ply-label { color: var(--bad); }
   .main { flex-direction: column; }
   .side { width: 100%; max-height: 42vh; border-right: 0; border-bottom: 1px solid var(--line); }
   .toolbar .cmd { min-width: 44px; }
-  .toolbar .cmd .lb, .sk-toolbar .lb { display: none; }
+  .toolbar .cmd .lb { display: none; }
   .toolbar .views { margin-left: 0; }
 }
 
@@ -793,8 +793,6 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .sk-toolbar > button { min-width: 34px; justify-content: center; border-color: transparent; background: transparent; padding: 4px 7px; border-radius: 8px; }
 .sk-toolbar > button:hover:not(:disabled) { background: var(--accent-soft); }
 .sk-toolbar > button.on { background: var(--accent-soft); border-color: var(--ws-accent, var(--accent)); font-weight: 600; }
-.sk-toolbar > button .lb { display: none; }
-.sk-toolbar > button.on .lb { display: inline; }
 .sk-toolbar > button .ic { font-size: 16px; }
 .sk-toolbar > .sep { margin: 0 6px; }
 @keyframes sk-bar-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
@@ -820,7 +818,6 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .sk-confirm .no { background: var(--panel); border-color: #dc2626; } .sk-confirm .no .ic { background: #dc2626; }
 .sk-confirm button:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(10, 36, 100, .26); }
 /* ecrã estreito: a barra de relações não cabe ao lado do ✓/✕ — desce para baixo deles */
-/* barra «criar feature» do esboço (C5): logo por baixo do ✓/✕ */
 @media (max-width: 720px) { .sk-relations { top: 92px; } }
 
 /* convergência da malha: gráficos, tabelas e exportações */

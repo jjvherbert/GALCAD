@@ -454,11 +454,14 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
     const next = how === "delete" ? deleteItems(data(), [id]) : { ...data(), constraints: draft.constraints.map((c) => (c.id === id ? { ...c, driven: true } : c)) };
     if (commit(next, how === "delete" ? "Apagar" : "Cota de referência")) setSel([]);
   };
+  // a ferramenta ativa tem opções próprias (tipo de cota, manter original, modo do chanfro, contorno no plano)?
+  const toolOpts = tool === "dim" || tool === "skmirror" || tool === "skchamfer" || (tool === "convert" && refGroups.some((g) => g.inPlane));
 
   return (
     <div class="sketch-editor">
-      {/* as ferramentas e as features a partir do esboço estão na aba «Esboço» do ribbon; aqui ficam as opções da ferramenta e a edição */}
-      <div class="sk-toolbar" role="toolbar" aria-label="Opções do esboço">
+      {/* as ferramentas e as features a partir do esboço estão na aba «Esboço» do ribbon; esta faixa só aparece
+          quando há algo a dizer: as opções da ferramenta ativa e as ações sobre a seleção (com texto, não só ícones) */}
+      {(toolOpts || sel.length > 0) && <div class="sk-toolbar" role="toolbar" aria-label="Opções do esboço">
         {tool === "dim" && (
           <select value={dimMode} onChange={(e) => setDimMode((e.target as HTMLSelectElement).value as DimMode)} title="Tipo de cota">
             <option value="auto">Automática</option>
@@ -473,11 +476,13 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
         {tool === "convert" && refGroups.some((g) => g.inPlane) && (
           <button title="Converter todas as arestas do modelo que estão no plano do esboço" onClick={() => convert(refGroups.filter((g) => g.inPlane))}>Contorno no plano</button>
         )}
-        <button title="Linha de construção (alternar)" disabled={!entitySel.length} onClick={() => { commit(toggleConstruction(data(), entitySel), "Construção"); }}>
-          <span class="ic">┄</span><span class="lb">Construção</span>
-        </button>
-        <button title="Apagar (Delete)" disabled={!sel.length} onClick={remove}><span class="ic">✕</span><span class="lb">Apagar</span></button>
-      </div>
+        {entitySel.length > 0 && (
+          <button title="Passar a seleção a linha de construção (ou de volta a geometria normal)" onClick={() => { commit(toggleConstruction(data(), entitySel), "Construção"); }}>
+            <span class="ic">┄</span><span class="lb">Construção</span>
+          </button>
+        )}
+        {sel.length > 0 && <button title="Apagar a seleção (Delete)" onClick={remove}><span class="lb">Apagar</span></button>}
+      </div>}
       <div ref={wrap} class={`sk-canvas ${entered ? "entered" : "entering"}`} onWheel={onWheel as never} onContextMenu={(e) => e.preventDefault()}>
         <div class="sk-confirm" role="group" aria-label="Terminar o esboço">
           <button class="ok" onClick={() => store.exitSketch(true)} title="Guardar o esboço e sair (como o ✓ do SolidWorks)"><span class="ic">✓</span><span>Sair do esboço</span></button>
