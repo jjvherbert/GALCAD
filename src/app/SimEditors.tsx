@@ -528,14 +528,16 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
 export function CfdEditor({ s, up, section }: { s: CfdStudy; up: (p: Partial<CfdStudy>) => void; section: SimSection }) {
   return (
     <>
-      {section === "study" && <div class="row">
-        <Select label="Solver" value={s.solver} options={[["openfoam", "OpenFOAM (simpleFoam + snappyHexMesh)"], ["su2", "SU2 (incompressível, malha Gmsh)"]]} onChange={(solver) => up({ solver })} />
-        <Select label="Regime" value={s.regime} options={[["internal", "Interno (o corpo é o fluido)"], ["external", "Externo (o corpo é um obstáculo)"]]} onChange={(regime) => up({ regime })} />
-      </div>}
+      {section === "study" && <>
+        <Select label="Solver" value={s.solver} options={[["openfoam", "OpenFOAM"], ["su2", "SU2"]]} onChange={(solver) => up({ solver })} />
+        <p class="field-hint">{s.solver === "openfoam" ? "simpleFoam, com malha snappyHexMesh." : "Incompressível, com malha Gmsh."}</p>
+        <Select label="Regime" value={s.regime} options={[["internal", "Interno"], ["external", "Externo"]]} onChange={(regime) => up({ regime })} />
+        <p class="field-hint">{s.regime === "internal" ? "O corpo é o volume de fluido (conduta, câmara)." : "O corpo é um obstáculo dentro de uma caixa de fluido."}</p>
+      </>}
       {section === "conditions" && <><div class="row">
-        <select aria-label="Fluido" value={SIM_FLUIDS.some((x) => x.name === s.fluid.name) ? s.fluid.name : ""} onChange={(e) => { const x = SIM_FLUIDS.find((y) => y.name === (e.target as HTMLSelectElement).value); if (x) up({ fluid: { ...x } }); }}>
+        <Field label="Fluido"><select aria-label="Fluido" value={SIM_FLUIDS.some((x) => x.name === s.fluid.name) ? s.fluid.name : ""} onChange={(e) => { const x = SIM_FLUIDS.find((y) => y.name === (e.target as HTMLSelectElement).value); if (x) up({ fluid: { ...x } }); }}>
           {SIM_FLUIDS.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
-        </select>
+        </select></Field>
         <Select label="Turbulência" value={s.turbulence} options={[["laminar", "Laminar"], ["kOmegaSST", "RANS k-ω SST"], ["kEpsilon", "RANS k-ε"]]} onChange={(turbulence) => up({ turbulence })} />
       </div>
       {s.regime === "internal" ? (
@@ -550,14 +552,15 @@ export function CfdEditor({ s, up, section }: { s: CfdStudy; up: (p: Partial<Cfd
           <Vec3Input label="U∞" unit="m/s" value={s.freestream?.velocity ?? [1, 0, 0]} onChange={(velocity) => up({ freestream: { ...s.freestream, velocity } })} />
           <div class="row3">
             {(["A montante", "A jusante", "Lados"] as const).map((l, k) => (
-              <Field key={l} label={`${l} (× dim.)`}><input type="number" min="0.5" step="0.5" value={(s.freestream?.domain ?? [3, 6, 2])[k]} onChange={(e) => { const d = [...(s.freestream?.domain ?? [3, 6, 2])] as [number, number, number]; d[k] = Number((e.target as HTMLInputElement).value) || 1; up({ freestream: { velocity: s.freestream?.velocity ?? [1, 0, 0], domain: d } }); }} /></Field>
+              <Field key={l} label={l}><input type="number" min="0.5" step="0.5" value={(s.freestream?.domain ?? [3, 6, 2])[k]} onChange={(e) => { const d = [...(s.freestream?.domain ?? [3, 6, 2])] as [number, number, number]; d[k] = Number((e.target as HTMLInputElement).value) || 1; up({ freestream: { velocity: s.freestream?.velocity ?? [1, 0, 0], domain: d } }); }} /></Field>
             ))}
           </div>
+          <p class="field-hint">Distâncias do domínio em múltiplos da maior dimensão do corpo.</p>
         </>
       )}
       </>}
       {section === "mesh" && <><div class="row">
-        <ExprInput label="Células de fundo" value={s.mesh.size} onChange={(size) => up({ mesh: { ...s.mesh, size: size ?? 5 } })} />
+        <ExprInput label="Tamanho das células" unit="mm" value={s.mesh.size} onChange={(size) => up({ mesh: { ...s.mesh, size: size ?? 5 } })} />
         <Field label="Iterações"><input type="number" min="10" value={s.iterations} onChange={(e) => up({ iterations: Number((e.target as HTMLInputElement).value) || 500 })} /></Field>
       </div>
       {s.solver === "openfoam" && (
