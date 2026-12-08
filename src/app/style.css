@@ -895,7 +895,7 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 /* Barra de passos (C1b): um botão por passo; a ≤600 px passa a seletor */
 .step-bar { margin: 0 0 10px; }
 .step-bar ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 2px; overflow-x: auto; }
-.step-bar li { flex: 1 1 0; min-width: 0; }
+.step-bar li { flex: 1 1 auto; }
 .step-dot { width: 100%; display: grid; justify-items: center; gap: 2px; padding: 4px 2px; border: 0; border-bottom: 2px solid var(--line); background: none; cursor: pointer; color: var(--muted); font-size: 10px; }
 .step-dot .n { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; display: grid; place-items: center; font-weight: 700; font-size: 10px; }
 .step-dot .lb { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

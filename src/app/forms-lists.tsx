@@ -38,7 +38,7 @@ export function RegionList({ sketch, value, onChange }: { sketch: string; value:
             </li>
           );
         })}
-        {!sel.length && <li class="muted">Todos os contornos fechados{view ? ` · ${pl(view.regionList.length, "região", "regiões")} no esboço` : ""}</li>}
+        {!sel.length && <li class="muted">{view ? `Todas (${pl(view.regionList.length, "região", "regiões")})` : "Todas as regiões fechadas"}</li>}
       </ul>
     </div>
   );

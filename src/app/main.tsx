@@ -67,7 +67,7 @@ function selectedKeys(): string[] {
   return keys;
 }
 
-const DIMMED_HINT = "Camada esbatida — abre «Apoios e cargas» ou liga «Ver tudo»";
+const DIMMED_HINT = "Camada esbatida — abre «Cargas e apoios» ou liga «Ver tudo»";
 
 function App() {
   // só os campos que o App lê ao renderizar (não `simProgress`, `agent`…, que mudam muito ou são de outros painéis)
@@ -111,7 +111,7 @@ function App() {
     v.onDoubleClick = (p) => {
       // espaços de simulação: duplo clique numa face com condição abre essa condição (nunca editar features às escuras)
       if (store.state.workspace === "fem" || store.state.workspace === "cfd") {
-        // camada esbatida (fora do passo «Apoios e cargas»): as suas entidades não se escolhem
+        // camada esbatida (fora do passo «Cargas e apoios»): as suas entidades não se escolhem
         if ((p.kind === "face" || p.kind === "edge") && v.dimmedCondition(p.kind, p.name)) { store.set({ message: DIMMED_HINT }); return; }
         conditionAtFace(p);
         return;

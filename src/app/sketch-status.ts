@@ -13,5 +13,5 @@ export interface SketchDefinition {
 
 export function sketchDefinition(v: SketchView | undefined): SketchDefinition {
   if (!v || !v.ok || !(v.dof > 0)) return { prefix: "", hint: "" };
-  return { prefix: "(-) ", hint: `Sub-definido: ${pl(v.dof, "grau de liberdade livre", "graus de liberdade livres")}` };
+  return { prefix: "(-) ", hint: `Por definir: ${pl(v.dof, "grau de liberdade livre", "graus de liberdade livres")}` };
 }

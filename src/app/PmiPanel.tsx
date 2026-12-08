@@ -39,7 +39,7 @@ export function PmiPanel() {
       {tab === "pmi" && <Annotations />}
       {tab === "views" && <Views />}
       {tab === "attrs" && <Attributes />}
-      <p class="field-hint">Indicações GPS (ISO 1101, 5459, 286, 21920) com as faces pelo nome topológico. O PMI documenta requisitos de projeto; não é inspeção, certificação nem decisão de uma autoridade ou de um organismo notificado.</p>
+      <p class="field-hint">Tolerâncias GPS (ISO 1101, 5459, 286, 21920) ligadas às faces. Documenta requisitos de projeto; não substitui inspeção nem certificação.</p>
     </div>
   );
 }
@@ -78,7 +78,7 @@ function Annotations() {
           </div>
         );
       })}
-      {!items.length && <p class="field-hint">Acrescente referências (A, B, C), cotas com tolerância ou ajustamento, quadros de tolerância geométrica, rugosidade e notas. Ficam ligados às faces e seguem as alterações do modelo; o STEP AP242 leva-os como PMI semântico.</p>}
+      {!items.length && <p class="field-hint">Sem anotações. Selecione uma face e acrescente uma referência, cota ou tolerância; seguem o modelo e vão no STEP AP242.</p>}
     </>
   );
 }

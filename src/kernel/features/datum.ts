@@ -79,7 +79,7 @@ export function sketch(ctx: Ctx, f0: SketchFeature & Feature, report: StepReport
   report.info = {
     title: "Esboço",
     rows: [
-      ["Estado", r.dof === 0 ? "Totalmente definido" : `Sub-definido (${pl(r.dof, "grau de liberdade", "graus de liberdade")})`],
+      ["Estado", r.dof === 0 ? "Totalmente definido" : `Por definir (${pl(r.dof, "grau de liberdade", "graus de liberdade")})`],
       ["Contornos fechados", String(profiles.regions.length)],
     ],
   };

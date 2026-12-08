@@ -169,13 +169,13 @@ export const COMMANDS: Command[] = [
   },
   // montagem
   ...(["coincident", "concentric", "parallel", "perpendicular", "distance", "angle", "tangent", "lock"] as const).map((k): Command => ({
-    id: `asm.mate.${k}`, label: `Mate: ${MATE_NAMES[k]}`, short: MATE_NAMES[k].charAt(0).toUpperCase() + MATE_NAMES[k].slice(1), group: "Montagem", icon: MATE_ICON[k], repeatable: true,
+    id: `asm.mate.${k}`, label: `Restrição: ${MATE_NAMES[k]}`, short: MATE_NAMES[k].charAt(0).toUpperCase() + MATE_NAMES[k].slice(1), group: "Montagem", icon: MATE_ICON[k], repeatable: true,
     run: () => { if (store.state.active.kind === "assembly" && !store.state.mateEdit) store.startMate(k); },
   })),
   { id: "galkeel.panel", label: "Galkeel: escantilhonamento de painéis (ISO 12215-5 pela galkeel-calculadora) e relatório", short: "Painéis Galkeel", group: "Automação", icon: "⚓", run: () => { if (store.state.active.kind === "part") store.set({ sidePanel: store.state.sidePanel === "galkeel" ? null : "galkeel", edit: null }); } },
   { id: "calc.panel", label: "Cálculos: atmosfera, asa finita, perfis NACA e XFOIL, colunas, placas", short: "Cálculos e perfis", group: "Automação", icon: "∫", run: () => { if (store.state.active.kind === "part") store.set({ sidePanel: store.state.sidePanel === "calc" ? null : "calc", edit: null }); } },
   { id: "script.panel", label: "Scripts: automação, estudos paramétricos e copiloto", short: "Scripts", group: "Automação", icon: "{}", run: () => { if (store.state.active.kind === "part") store.set({ sidePanel: store.state.sidePanel === "script" ? null : "script", edit: null }); } },
-  { id: "pmi.panel", label: "PMI: cotas, tolerâncias geométricas, referências, vistas de modelo e atributos", short: "Anotações PMI", group: "PMI", icon: "⌖", run: () => { if (store.state.active.kind === "part") store.set({ sidePanel: store.state.sidePanel === "pmi" ? null : "pmi", edit: null }); } },
+  { id: "pmi.panel", label: "Anotações PMI: cotas, tolerâncias e referências", short: "Anotações PMI", group: "PMI", icon: "⌖", run: () => { if (store.state.active.kind === "part") store.set({ sidePanel: store.state.sidePanel === "pmi" ? null : "pmi", edit: null }); } },
   { id: "sim.panel", label: "Simulação: estudos FEM/CFD, malha e solvers abertos", short: "Estudos", group: "Simulação", icon: "≋", run: () => setWorkspace("fem") },
   // espaços de trabalho (Fusion)
   ...WORKSPACES.map((w): Command => ({ id: `ws.${w.id}`, label: `Espaço de trabalho: ${w.label}`, short: w.label, group: "Vista", icon: w.icon, keys: [`Ctrl+Alt+${WORKSPACES.indexOf(w) + 1}`], run: () => setWorkspace(w.id) })),

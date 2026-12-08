@@ -29,7 +29,7 @@ async function main() {
     const tabs = await p.textContent(".doc-tabs");
     check("abas do projeto", /Base/.test(tabs) && /Cubo/.test(tabs) && /Montagem1/.test(tabs), tabs);
     await p.click(".doc-tab:has-text('Montagem1')");
-    await p.waitForFunction(() => /Totalmente definida|grau|Mates por resolver/.test(document.querySelector(".assembly-tree")?.textContent ?? ""), null, { timeout: 90000 });
+    await p.waitForFunction(() => /Totalmente definida|grau|Restrições por resolver/.test(document.querySelector(".assembly-tree")?.textContent ?? ""), null, { timeout: 90000 });
     await p.waitForTimeout(300);
     const tree = await p.textContent(".assembly-tree");
     check("árvore da montagem", /Base<1>/.test(tree) && /Cubo<2>/.test(tree) && /Coincidente3/.test(tree), tree.slice(0, 160));
@@ -48,8 +48,8 @@ async function main() {
 
     // mate novo pela interface: Cubo<2> com a face lateral alinhada à da base (plano padrão)
     await p.click("[role=tab]:has-text('Montagem')");
-    await p.click(".commands button[title^='Mate: paralelo']"); await settle();
-    check("painel de mate", !!(await p.$(".property-panel h2:has-text('Novo mate')")));
+    await p.click(".commands button[title^='Restrição: paralelo']"); await settle();
+    check("painel de restrição", !!(await p.$(".property-panel h2:has-text('Nova restrição')")));
     const sels = await p.$$(".property-panel .reflist select");
     await sels[0].selectOption("c1:YZ");
     await sels[1].selectOption("c3:YZ"); await settle();

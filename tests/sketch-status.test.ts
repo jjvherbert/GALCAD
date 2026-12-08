@@ -6,8 +6,8 @@ import type { SketchView } from "../src/kernel/protocol.ts";
 const view = (ok: boolean, dof: number) => ({ ok, dof } as SketchView);
 
 test("esboço sub-definido: «(-)» antes do nome e a dica com os graus de liberdade", () => {
-  assert.deepEqual(sketchDefinition(view(true, 1)), { prefix: "(-) ", hint: "Sub-definido: 1 grau de liberdade livre" });
-  assert.deepEqual(sketchDefinition(view(true, 3)), { prefix: "(-) ", hint: "Sub-definido: 3 graus de liberdade livres" });
+  assert.deepEqual(sketchDefinition(view(true, 1)), { prefix: "(-) ", hint: "Por definir: 1 grau de liberdade livre" });
+  assert.deepEqual(sketchDefinition(view(true, 3)), { prefix: "(-) ", hint: "Por definir: 3 graus de liberdade livres" });
 });
 
 test("totalmente definido, por resolver ou sem resultado: sem prefixo", () => {

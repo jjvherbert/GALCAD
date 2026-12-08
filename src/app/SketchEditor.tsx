@@ -443,9 +443,9 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   const preview = previewOf(ents, S, mouse, drawing);
 
   const status = !info ? "" : {
-    under: `Sub-definido · ${pl(info.dof, "grau de liberdade", "graus de liberdade")}`,
+    under: `Por definir · ${pl(info.dof, "grau de liberdade", "graus de liberdade")}`,
     defined: "Totalmente definido",
-    over: "Sobredefinido · há restrições a mais",
+    over: "Restrições a mais",
     unsolved: `Não resolve · ${info.message ?? "erro do solver"}`,
   }[state];
 
@@ -578,7 +578,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
         </svg>
         {problems.length > 0 && (
           <div class={`sk-problems ${state}`} role="region" aria-label="Restrições em conflito">
-            <div class="hd">{state === "over" ? "Sobredefinido: escolha a restrição a tirar" : "Não resolve: restrições em conflito"}</div>
+            <div class="hd">{state === "over" ? "Restrições a mais: escolha uma para tirar" : "Não resolve: restrições em conflito"}</div>
             {problems.map((id) => {
               const c = draft.constraints.find((k) => k.id === id);
               if (!c) return null;
