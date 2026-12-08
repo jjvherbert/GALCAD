@@ -94,7 +94,9 @@ export function recolor(s: ColorState, data: DOMStringMap) {
   });
   col.needsUpdate = true;
   data.highlightFaces = String(fhFaces);
-  data.previewFaces = String(pv ? s.mesh.faces.filter((f) => f.name.startsWith(pv)).length : 0);
+  const nPv = pv ? s.mesh.faces.filter((f) => f.name.startsWith(pv)).length : 0;
+  data.previewFaces = String(nPv);
+  applyGhost(s.faceMesh, s.mesh, nPv ? pv : null);
   const ecol = s.edgeLines.geometry.getAttribute("color") as THREE.BufferAttribute;
   const dev = a?.kind === "deviation" && a.data ? new Map(a.data.edges.map((x) => [x.name, x.deg])) : null;
   const cont = a?.kind === "continuity" && a.data ? new Map(a.data.edges.map((x) => [x.name, x.cls])) : null;
@@ -110,6 +112,35 @@ export function recolor(s: ColorState, data: DOMStringMap) {
     for (let v = e.start; v < e.start + e.count; v++) ecol.setXYZ(v, c.r, c.g, c.b);
   });
   ecol.needsUpdate = true;
+}
+
+// Pré-visualização «fantasma» (como no SolidWorks): as faces da feature em edição ficam
+// translúcidas, a deixar ver o corpo por trás; as cores por vértice (realce, hover) mantêm-se.
+const ghost = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.55, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+
+/** Dá às faces com o prefixo `pv` o material fantasma (grupos de geometria); sem `pv`, volta ao material único. */
+function applyGhost(m: THREE.Mesh, mesh: MeshData, pv: string | null) {
+  const g = m.geometry;
+  const isArr = Array.isArray(m.material);
+  const base = (isArr ? (m.material as THREE.Material[])[0] : m.material) as THREE.Material;
+  if (!pv) {
+    if (isArr) { m.material = base; g.clearGroups(); m.userData.ghostKey = undefined; }
+    return;
+  }
+  const key = `${pv}#${mesh.faces.length}`;
+  if (isArr && m.userData.ghostKey === key) return;
+  g.clearGroups();
+  // triângulos fora de qualquer face (lacunas) ficam com a base, para nada deixar de se desenhar
+  let at = 0;
+  for (const f of [...mesh.faces].sort((x, y) => x.start - y.start)) {
+    if (f.start > at) g.addGroup(at, f.start - at, 0);
+    g.addGroup(f.start, f.count, f.name.startsWith(pv) ? 1 : 0);
+    at = Math.max(at, f.start + f.count);
+  }
+  const n = g.index?.count ?? 0;
+  if (n > at) g.addGroup(at, n - at, 0);
+  m.material = [base, ghost];
+  m.userData.ghostKey = key;
 }
 
 /**
