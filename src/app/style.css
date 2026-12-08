@@ -409,7 +409,8 @@ button.mat-pick { border: 0; background: none; }
 /* os blocos do painel de desenho não encolhem (o fieldset «Vista de modelo» sobrepunha o «Formato» em 390 px) */
 .drawing-panel > * { flex-shrink: 0; }
 .drawing-panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 10px 0 4px; }
-.drawing-panel .tree { list-style: none; margin: 0; padding: 0; }
+/* a lista de vistas não estica (o `flex: 1` da árvore geral deixava um vazio grande por baixo) */
+.drawing-panel .tree { list-style: none; margin: 0; padding: 0; flex: none; min-height: 0; }
 .drawing-panel .feat { display: flex; gap: 6px; align-items: center; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
 .drawing-panel .feat.selected { background: var(--accent-soft); }
 .drawing-panel .feat.error .name { color: var(--bad); }

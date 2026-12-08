@@ -89,15 +89,14 @@ export function DrawingPanel({ d }: { d: DrawingDoc }) {
       <ul class="tree">
         {d.views.map((v) => (
           <li key={v.id} class={`feat ${sel?.id === v.id ? "selected" : ""} ${st.drawingResult?.views[v.id] && !st.drawingResult.views[v.id].ok ? "error" : ""}`} onClick={() => store.set({ drawingSel: { kind: "view", id: v.id } })} title={st.drawingResult?.views[v.id]?.error ?? ""}>
-            <span class="ic">▭</span><span class="name">{v.name}</span><span class="muted">{v.kind === "model" ? ORIENT.find((o) => o[0] === v.orientation)?.[1] : { projected: "projetada", section: "corte", detail: "pormenor", auxiliary: "auxiliar" }[v.kind]}</span>
+            <span class="ic">▭</span><span class="name">{v.name}</span><span class="muted">{v.kind === "model" ? ORIENT.find((o) => o[0] === v.orientation)?.[1] : { projected: "Projetada", section: "Corte", detail: "Pormenor", auxiliary: "Auxiliar" }[v.kind]}</span>
           </li>
         ))}
         {!d.views.length && <li class="muted">Sem vistas. Escolha o modelo e use "Colocar vista" ou "3 vistas + iso".</li>}
       </ul>
       {selView && <ViewProps d={d} v={selView} />}
       {selAnn && <AnnProps d={d} a={selAnn} res={st.drawingResult} />}
-      <h3>Anotações ({d.annotations.length})</h3>
-      <p class="field-hint">Arraste vistas e anotações; Delete apaga; roda = zoom; botão do meio (ou Shift+arrastar) = deslocar; F ou duplo clique = ajustar.</p>
+      <p class="field-hint">Na folha: arrastar move · Delete apaga · roda faz zoom · botão do meio desloca · F ajusta</p>
     </div>
   );
 }
