@@ -69,6 +69,7 @@ code { background: var(--panel2); padding: 0 4px; border-radius: 4px; }
 .statusbar { display: flex; align-items: center; height: 27px; box-sizing: border-box; gap: 12px; padding: 4px 10px; border-top: 1px solid var(--line); background: var(--panel); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .statusbar .busy::before { content: "⟳ "; }
 .statusbar .msg { color: var(--accent); }
+.statusbar .dirty { color: var(--warn); }
 .statusbar .stop { padding: 0 8px; font-size: 12px; line-height: 18px; border: 1px solid var(--bad); color: var(--bad); background: transparent; border-radius: 4px; cursor: pointer; }
 .statusbar .stop:hover { background: var(--bad); color: #fff; }
 

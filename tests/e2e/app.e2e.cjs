@@ -236,7 +236,7 @@ async function main() {
     await p.click(".feat:has-text('Casco1')");
     assert.match(await p.textContent(".side-info"), /Volume imerso ∇4,8\d m³/);
     await p.click(".feat:has-text('Casco1') .menu-btn");
-    await p.click(".tree-menu button:has-text('Rollback')");
+    await p.click(".tree-menu button:has-text('Recuar o modelo')");
     await settle();
     assert.ok(Math.abs((await volume()) - v160) < 0.01);
     await p.click(".rollback button:has-text('Avançar')");

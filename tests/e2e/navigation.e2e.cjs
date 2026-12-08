@@ -86,8 +86,8 @@ async function main() {
     // separador Referências
     await p.click(".tabs button:has-text('Referências')"); check("separador Referências", await p.locator(".commands button:has-text('Plano')").count() === 1);
     // Ctrl+B reconstruir / Ctrl+Q forçar
-    await p.keyboard.press("Control+q"); await settle(); check("Ctrl+Q força (0 da cache)", /\(0 da cache\)/.test(await p.textContent(".statusbar")), (await p.textContent(".statusbar")).slice(0, 50));
-    await p.keyboard.press("Control+b"); await settle(); check("Ctrl+B reconstrói (cache)", /\(3 da cache\)/.test(await p.textContent(".statusbar")), (await p.textContent(".statusbar")).slice(0, 50));
+    await p.keyboard.press("Control+q"); await settle(); check("Ctrl+Q força (0 da cache)", (await p.getAttribute(".statusbar [data-reused]", "data-reused")) === "0", await p.getAttribute(".statusbar [data-reused]", "title"));
+    await p.keyboard.press("Control+b"); await settle(); check("Ctrl+B reconstrói (cache)", (await p.getAttribute(".statusbar [data-reused]", "data-reused")) === "3", await p.getAttribute(".statusbar [data-reused]", "title"));
     // Espaço → orientação
     await p.keyboard.press("Space"); check("Espaço → orientação", await p.locator(".popup[aria-label='Orientação da vista']").count() === 1);
     await p.keyboard.press("Escape");
