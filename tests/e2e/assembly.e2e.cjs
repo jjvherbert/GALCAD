@@ -49,7 +49,7 @@ async function main() {
     // mate novo pela interface: Cubo<2> com a face lateral alinhada à da base (plano padrão)
     await p.click("[role=tab]:has-text('Montagem')");
     await p.click(".commands button[title^='Restrição: paralelo']"); await settle();
-    check("painel de mate", !!(await p.$(".property-panel h2:has-text('Novo mate')")));
+    check("painel de restrição", !!(await p.$(".property-panel h2:has-text('Nova restrição')")));
     const sels = await p.$$(".property-panel .reflist select");
     await sels[0].selectOption("c1:YZ");
     await sels[1].selectOption("c3:YZ"); await settle();
