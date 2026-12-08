@@ -405,6 +405,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
   const set = (p: Partial<SimMesh>) => onChange({ ...m, ...p });
   const hex = m.element === "hex";
   const seeds = m.seeds ?? [];
+  const local = m.local ?? [];
   const st = useStoreKeys("doc", "partitionCheck", "simFocus");
   const setSeed = (i: number, p: Partial<MeshSeed>) => set({ seeds: seeds.map((x, k) => (k === i ? { ...x, ...p } : x)) });
   return (
@@ -416,7 +417,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
       </div>
       <div class="row">
         <ExprInput label="Tamanho máx." unit="mm" value={m.size} onChange={(size) => set({ size: size ?? 5 })} />
-        <Field label="Curvatura (elem./volta)"><input type="number" min="0" max="60" value={m.curvature ?? 12} onChange={(e) => set({ curvature: Number((e.target as HTMLInputElement).value) || 0 })} /></Field>
+        <Field label="Elem. por volta"><input type="number" title="Elementos por volta completa em superfícies curvas (0 desliga)" min="0" max="60" value={m.curvature ?? 12} onChange={(e) => set({ curvature: Number((e.target as HTMLInputElement).value) || 0 })} /></Field>
       </div>
       {hex && (
         <div class="row">
@@ -426,36 +427,52 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
       )}
       {hex && <p class="field-hint">Estruturado: cada volume tem de ser um bloco de 6 faces (use partições). Subdivisão: qualquer forma, pior qualidade.{m.order === 1 && m.integration === "full" ? " Integração completa bloqueia em flexão: prefira C3D8I." : ""}{m.order === 1 && m.integration === "reduced" ? " C3D8R pede várias camadas na espessura." : ""}</p>}
       {!hex && m.order === 1 && !thermal && <p class="field-hint">Tetraedros lineares são demasiado rígidos em flexão: use quadráticos para tensões e deslocamentos.</p>}
-      <fieldset class="checklist">
-        <legend class="field-label">Seeds nas arestas</legend>
+      <fieldset class="checklist form mesh-local">
+        <legend class="field-label">Controlos locais</legend>
+        <div class="mesh-add">
+          <button class="small" title="Número ou tamanho dos elementos ao longo de arestas escolhidas" onClick={() => { set({ seeds: [...seeds, { edges: [], mode: "count", value: 10 }] }); store.set({ pickTarget: { field: `seed${seeds.length}`, accept: ["edge", "face"] } }); }}>+ seed</button>
+          <button class="small" title="Elementos mais pequenos em faces escolhidas" onClick={() => { set({ local: [...local, { faces: [], size: 1 }] }); store.set({ pickTarget: { field: `local${local.length}`, accept: ["face"] } }); }}>+ refinamento</button>
+          <button class="small" title="Cortar o sólido em blocos (para hexaedros estruturados)" onClick={() => set({ partitions: [...(m.partitions ?? []), { axis: "x", at: 0 }] })}>+ partição</button>
+          <button class="small" title="Mover um nó ou apagar elementos depois de gerar a malha" onClick={() => set({ edits: [...(m.edits ?? []), { kind: "move", at: [0, 0, 0], to: [0, 0, 0] }] })}>+ edição</button>
+        </div>
+        {!seeds.length && !local.length && !(m.partitions ?? []).length && !(m.edits ?? []).length && <p class="field-hint">Opcional. Seed: n.º de elementos numa aresta. Refinamento: elementos menores numa face.</p>}
         {seeds.map((sd, i) => (
-          <div class="kw-item" key={i}>
-            <div class="row">
-              <Select label="Por" value={sd.mode} options={[["count", "N.º de elementos"], ["size", "Tamanho (mm)"]]} onChange={(mode) => setSeed(i, { mode })} />
-              <ExprInput label={sd.mode === "count" ? "Elementos" : "Tamanho"} unit={sd.mode === "count" ? "" : "mm"} value={sd.value} onChange={(value) => setSeed(i, { value: value ?? 1 })} />
+          <div class="kw-item" key={`s${i}`}>
+            <div class="kw-head">
+              <span class="kw-title">Seed {i + 1}</span>
               <button class="icon" aria-label={`Retirar seed ${i + 1}`} onClick={() => set({ seeds: seeds.filter((_, k) => k !== i) })}>✕</button>
             </div>
             <div class="row">
-              <ExprInput label="Razão maior/menor" unit="" allowEmpty value={sd.bias} onChange={(bias) => setSeed(i, { bias })} />
-              <Select label="Elementos pequenos" value={sd.biasAt ?? "start"} options={SEED_AT} onChange={(biasAt) => { setSeed(i, { biasAt }); if (biasAt === "vertex" && !sd.biasPoint) store.set({ pickTarget: { field: `seedv${i}`, accept: ["edge", "face"] } }); }} />
+              <Select label="Por" value={sd.mode} options={[["count", "N.º de elementos"], ["size", "Tamanho (mm)"]]} onChange={(mode) => setSeed(i, { mode })} />
+              <ExprInput label={sd.mode === "count" ? "Elementos" : "Tamanho"} unit={sd.mode === "count" ? "" : "mm"} value={sd.value} onChange={(value) => setSeed(i, { value: value ?? 1 })} />
             </div>
-            {sd.biasAt === "vertex" && (
-              <div class="row">
-                <span class="field-hint">{sd.biasPoint ? `Vértice (${sd.biasPoint.join(", ")}) mm — em cada aresta, a ponta mais próxima` : "Clique perto do vértice, numa aresta"}</span>
-                <PointPick field={`seedv${i}`} edges label={sd.biasPoint ? "Mudar vértice" : "Escolher vértice"} onPick={(biasPoint) => setSeed(i, { biasPoint })} />
-              </div>
-            )}
             <RefList field={`seed${i}`} label="Arestas" accept={["edge", "face"]} refs={sd.edges} onChange={(edges) => setSeed(i, { edges })} />
+            <details class="seed-grad" open={sd.bias != null}>
+              <summary>Distribuição graduada</summary>
+              <div class="row">
+                <ExprInput label="Razão maior/menor" unit="" allowEmpty value={sd.bias} onChange={(bias) => setSeed(i, { bias })} />
+                <Select label="Elementos pequenos" value={sd.biasAt ?? "start"} options={SEED_AT} onChange={(biasAt) => { setSeed(i, { biasAt }); if (biasAt === "vertex" && !sd.biasPoint) store.set({ pickTarget: { field: `seedv${i}`, accept: ["edge", "face"] } }); }} />
+              </div>
+              {sd.biasAt === "vertex" && (
+                <div class="row">
+                  <span class="field-hint">{sd.biasPoint ? `Vértice (${sd.biasPoint.join(", ")}) mm — em cada aresta, a ponta mais próxima` : "Clique perto do vértice, numa aresta"}</span>
+                  <PointPick field={`seedv${i}`} edges label={sd.biasPoint ? "Mudar vértice" : "Escolher vértice"} onPick={(biasPoint) => setSeed(i, { biasPoint })} />
+                </div>
+              )}
+            </details>
           </div>
         ))}
-        <button class="small" onClick={() => { set({ seeds: [...seeds, { edges: [], mode: "count", value: 10 }] }); store.set({ pickTarget: { field: `seed${seeds.length}`, accept: ["edge", "face"] } }); }}>+ seed</button>
-        <p class="field-hint">Clique nas arestas no 3D: +/− ou Shift+roda mudam o número, B muda a distribuição. Uma face conta como as suas arestas.</p>
-      </fieldset>
-      <RefList field="mesh.mapped" label="Faces mapeadas (3 ou 4 arestas)" accept={["face"]} refs={m.mapped ?? []} onChange={(mapped) => set({ mapped })} />
-      <Field label="Camadas na espessura (mín.)"><input type="number" min="0" max="20" step="1" value={m.layers ?? 0} onChange={(e) => set({ layers: Math.max(0, Math.round(Number((e.target as HTMLInputElement).value) || 0)) || undefined })} /></Field>
-      {(m.layers ?? 0) > 1 && <p class="field-hint">Pelo menos {m.layers} elementos na espessura de chapas e paredes finas. Em tetraedros, use também tamanho ≤ espessura / {m.layers}.</p>}
-      <fieldset class="checklist">
-        <legend class="field-label">Partições em blocos</legend>
+        {seeds.length > 0 && <p class="field-hint">Clique nas arestas no 3D (uma face conta como as suas arestas). Teclas: +/− mudam o número, B a distribuição.</p>}
+        {local.map((l, i) => (
+          <div class="kw-item" key={`l${i}`}>
+            <div class="kw-head">
+              <span class="kw-title">Refinamento {i + 1}</span>
+              <button class="icon" aria-label={`Retirar refinamento ${i + 1}`} onClick={() => set({ local: local.filter((_, k) => k !== i) })}>✕</button>
+            </div>
+            <ExprInput label="Tamanho" unit="mm" value={l.size} onChange={(size) => set({ local: local.map((x, k) => (k === i ? { ...x, size: size ?? 1 } : x)) })} />
+            <RefList field={`local${i}`} label="Faces" accept={["face"]} refs={l.faces} onChange={(faces) => set({ local: local.map((x, k) => (k === i ? { ...x, faces } : x)) })} />
+          </div>
+        ))}
         {(m.partitions ?? []).map((c, i) => {
           const focus = st.simFocus?.kind === "partition" && st.simFocus.index === i;
           return (
@@ -488,45 +505,36 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
           </div>
           );
         })}
-        <button class="small" onClick={() => set({ partitions: [...(m.partitions ?? []), { axis: "x", at: 0 }] })}>+ partição</button>
         {(m.partitions ?? []).length > 0 && st.partitionCheck && <p class="field-hint partition-check" data-cuts={st.partitionCheck.cuts}>
           {st.partitionCheck.cuts ? `${pl(st.partitionCheck.cuts, "linha", "linhas")} de corte a violeta no 3D.` : "Nenhuma linha de corte: as partições não dividem o sólido."}
           {st.partitionCheck.warnings.map((w) => <span key={w} class="warn"><br />{w}</span>)}
         </p>}
         {(m.partitions ?? []).length > 0 && <p class="field-hint">Cortam o sólido em blocos para permitir hexaedros estruturados (ex.: perfil em L cortado nos cantos). Cargas, apoios e refinamentos passam às sub-faces; uma partição que falha é ignorada com aviso.</p>}
-      </fieldset>
-      <fieldset class="checklist">
-        <legend class="field-label">Edição de nós/elementos</legend>
         {(m.edits ?? []).map((ed, i) => {
           const upd = (x: MeshEditSpec) => set({ edits: (m.edits ?? []).map((y, k) => (k === i ? x : y)) });
           return (
-            <div class="kw-item" key={i}>
+            <div class="kw-item" key={`e${i}`}>
+              <div class="kw-head">
+                <span class="kw-title">Edição {i + 1}</span>
+                <button class="icon" aria-label={`Retirar edição ${i + 1}`} onClick={() => { const e = (m.edits ?? []).filter((_, k) => k !== i); set({ edits: e.length ? e : undefined }); }}>✕</button>
+              </div>
               <div class="row">
                 <Select label="Ação" value={ed.kind} options={[["move", "Mover nó"], ["delete", "Apagar elementos"]]} onChange={(kind) => upd(kind === "move" ? { kind, at: ed.at, to: ed.kind === "move" ? ed.to : [...ed.at] as [Expr, Expr, Expr] } : { kind, at: ed.at })} />
                 {ed.kind === "delete" && <ExprInput label="Raio (opcional)" unit="mm" allowEmpty value={ed.radius} onChange={(radius) => upd({ ...ed, radius })} />}
-                <button class="icon" aria-label={`Retirar edição ${i + 1}`} onClick={() => { const e = (m.edits ?? []).filter((_, k) => k !== i); set({ edits: e.length ? e : undefined }); }}>✕</button>
               </div>
               <Vec3Input label={ed.kind === "move" ? "Nó em" : "Centro"} unit="mm" value={ed.at} onChange={(at) => upd({ ...ed, at })} />
               {ed.kind === "move" && <Vec3Input label="Para" unit="mm" value={ed.to} onChange={(to) => upd({ ...ed, to })} />}
             </div>
           );
         })}
-        <button class="small" onClick={() => set({ edits: [...(m.edits ?? []), { kind: "move", at: [0, 0, 0], to: [0, 0, 0] }] })}>+ edição</button>
         {(m.edits ?? []).length > 0 && <p class="field-hint">Aplicadas por ordem à malha gerada: mover o nó mais próximo ou apagar os elementos no ponto (ou no raio). Mantêm-se ao regenerar a malha.</p>}
       </fieldset>
-      <fieldset class="checklist">
-        <legend class="field-label">Refinamento local</legend>
-        {(m.local ?? []).map((l, i) => (
-          <div class="kw-item" key={i}>
-            <div class="row">
-              <ExprInput label="Tamanho" unit="mm" value={l.size} onChange={(size) => set({ local: (m.local ?? []).map((x, k) => (k === i ? { ...x, size: size ?? 1 } : x)) })} />
-              <button class="icon" aria-label={`Retirar refinamento ${i + 1}`} onClick={() => set({ local: (m.local ?? []).filter((_, k) => k !== i) })}>✕</button>
-            </div>
-            <RefList field={`local${i}`} label="Faces" accept={["face"]} refs={l.faces} onChange={(faces) => set({ local: (m.local ?? []).map((x, k) => (k === i ? { ...x, faces } : x)) })} />
-          </div>
-        ))}
-        <button class="small" onClick={() => set({ local: [...(m.local ?? []), { faces: [], size: 1 }] })}>+ refinamento</button>
-      </fieldset>
+      <details class="sets-box mesh-adv" open={!!m.mapped?.length || (m.layers ?? 0) > 0}>
+        <summary>Avançado: faces mapeadas e camadas</summary>
+        <RefList field="mesh.mapped" label="Faces mapeadas (3 ou 4 arestas)" accept={["face"]} refs={m.mapped ?? []} onChange={(mapped) => set({ mapped })} />
+        <Field label="Camadas na espessura (mín.)"><input type="number" min="0" max="20" step="1" value={m.layers ?? 0} onChange={(e) => set({ layers: Math.max(0, Math.round(Number((e.target as HTMLInputElement).value) || 0)) || undefined })} /></Field>
+        {(m.layers ?? 0) > 1 && <p class="field-hint">Pelo menos {m.layers} elementos na espessura de chapas e paredes finas. Em tetraedros, use também tamanho ≤ espessura / {m.layers}.</p>}
+      </details>
     </>
   );
 }
