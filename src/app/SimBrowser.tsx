@@ -9,8 +9,7 @@ import { partitionLabel, partitionSummary } from "./partition-label.ts";
 import { useState } from "preact/hooks";
 import { type SimSection, store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
-import { CONDITION_COLORS, activeStudies, activeStudy, addStudy, deleteStudy, updateStudy } from "./sim-actions.ts";
-import { runCommand } from "./commands.ts";
+import { CONDITION_COLORS, activeStudies, activeStudy, deleteStudy, updateStudy } from "./sim-actions.ts";
 import { checkStudy, checkSummary } from "../sim/modelcheck.ts";
 import { loadEdges, loadFaces } from "../doc/study.ts";
 import { pl } from "../doc/plural.ts";
@@ -153,12 +152,7 @@ export function SimBrowser() {
           </div>
         );
       })}
-      {!studies.length && <p class="field-hint">Sem estudos {physics === "fem" ? "FEM" : "CFD"}. Crie um no separador «Estudo» ou aqui:</p>}
-      <div class="sim-new">
-        {physics === "fem"
-          ? <><button class="small" onClick={() => runCommand("sim.new.static")}>+ Estático</button><button class="small" onClick={() => runCommand("sim.new.modal")}>+ Modal</button><button class="small" onClick={() => runCommand("sim.new.dynamic")}>+ Dinâmico</button></>
-          : <><button class="small" onClick={() => addStudy("cfd", { regime: "internal" } as never)}>+ Interno</button>{!asm && <button class="small" onClick={() => addStudy("cfd", { regime: "external" } as never)}>+ Externo</button>}</>}
-      </div>
+      {!studies.length && <p class="field-hint">Sem estudos {physics === "fem" ? "FEM" : "CFD"}. Crie um no separador «Estudo» da barra.</p>}
     </div>
   );
 }

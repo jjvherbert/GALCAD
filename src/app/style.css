@@ -681,7 +681,6 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .sim-leaves li.off .lb, .kw-item.off > .row, .kw-item.off > .kw-head .kw-title { opacity: .5; }
 .sim-leaves li.off .lb { text-decoration: line-through; }
 .kw-item.off { border-style: dashed; }
-.sim-new { display: flex; gap: 4px; flex-wrap: wrap; }
 .section-panel { animation: rise .2s var(--ease) both; }
 .pm-head { display: flex; align-items: baseline; gap: 8px; padding: 2px 0 8px; margin-bottom: 8px; border-bottom: 2px solid var(--ws-accent); }
 .pm-title { font-size: 16px; font-weight: 700; color: var(--ws-accent); }
