@@ -50,9 +50,9 @@ async function main() {
     check("nota criada", /Nota/.test(await p.$eval(".sheet-svg", (e) => e.textContent)));
     await p.keyboard.press("Escape");
 
-    // exportações
+    // exportações (Ficheiro → Exportar desenho …: o único sítio de exportação)
     const exp = async (title) => {
-      const [dl] = await Promise.all([p.waitForEvent("download"), p.click(`[role=tab]:has-text('Esquema de vistas')`).then(() => p.click(`.commands button[title^='${title}']`))]);
+      const [dl] = await Promise.all([p.waitForEvent("download"), p.click("button:has-text('Ficheiro')").then(() => p.click(`.menu [role=menuitem]:has-text('${title.replace("Exportar", "Exportar desenho")}')`))]);
       const f = await dl.path();
       return fs.readFileSync(f);
     };
