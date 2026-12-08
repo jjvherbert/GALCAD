@@ -3,10 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { type DrawingDoc, type NewAnnotation } from "../doc/project.ts";
 import { renderDrawing, pickEdge, toView, holeLines, holeTableRows, type Layout } from "../drawing/render.ts";
 import { primToSvg } from "../drawing/svg.ts";
-import { addAnnotation, addView, deleteView, moveAnnotation, moveView, nextLetter, sideOf, smartDimension } from "../drawing/edit.ts";
+import { addAnnotation, addView, moveAnnotation, moveView, nextLetter, sideOf, smartDimension } from "../drawing/edit.ts";
 import { curvePoints } from "../drawing/geom2d.ts";
 import { type DrawingTool, store, useStoreKeys } from "./store.ts";
-import { DrawingPanel, rootAsmOf } from "./drawing-panel.tsx";
+import { DrawingPanel, removeView, rootAsmOf } from "./drawing-panel.tsx";
 import { Item, Popup } from "./Overlays.tsx";
 
 type P = [number, number];
@@ -200,8 +200,8 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
     const s = store.state.drawingSel;
     const doc = store.activeDrawing();
     if (!s || !doc) return false;
-    commit(s.kind === "view" ? deleteView(doc, s.id) : { ...doc, annotations: doc.annotations.filter((a) => a.id !== s.id) }, "Apagar");
-    store.set({ drawingSel: null });
+    if (s.kind === "view") removeView(doc, s.id, commit);
+    else { commit({ ...doc, annotations: doc.annotations.filter((a) => a.id !== s.id) }, "Apagar"); store.set({ drawingSel: null }); }
     return true;
   };
   // teclas: Esc cancela a ferramenta, Delete apaga a seleção
