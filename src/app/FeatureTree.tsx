@@ -7,7 +7,7 @@ import { sketchDefinition } from "./sketch-status.ts";
 import { FEATURE_ICONS as ICONS, absorbedSketches, dependents, featureLabel, folderOf, moveCheck, parentsAndChildren, sketchVisible, topLevelIds } from "../doc/features.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
-import { type Anchor, FloatingMenu, anchorOf } from "./FloatingMenu.tsx";
+import { type Anchor, FloatingMenu, anchorOf, pointAnchor } from "./FloatingMenu.tsx";
 import { inactivePluginFeature } from "./plugin-gate.ts";
 import { solidList } from "./solid-list.ts";
 import { NO_FILTER, type TreeFilter, filterActive, matchesFilter } from "./tree-filter.ts";
@@ -118,6 +118,8 @@ export function FeatureTree() {
         onMouseEnter={() => store.set({ hoverFeature: f.id })}
         onMouseLeave={() => store.set({ hoverFeature: null })}
         onDblClick={() => store.editFeature(f.id)}
+        // clique direito abre o mesmo menu do ⋯, no ponteiro (como na árvore do SolidWorks)
+        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); store.set({ selectedFeature: f.id }); setMenu({ id: f.id, anchor: pointAnchor(e.clientX, e.clientY) }); }}
         title={dropHere?.bad ? `Não pode ir para aqui: ${dropHere.bad}` : s?.error ?? [...(s?.warnings ?? []), def.hint].filter(Boolean).join("\n")}>
         {nest?.kids?.length ? (
           <button class="icon twisty" aria-expanded={nest.expanded} aria-label={`${nest.expanded ? "Recolher" : "Expandir"} ${f.name}`}
@@ -184,7 +186,9 @@ export function FeatureTree() {
     const worst = expanded ? null : states.includes("error") ? "error" : states.includes("warning") ? "warning" : null;
     const mid = `pasta:${p.id}`;
     return (
-      <li key={mid} class="feat folder" onMouseEnter={() => store.set({ hoverFeature: mid })} onMouseLeave={() => store.set({ hoverFeature: null })}>
+      <li key={mid} class="feat folder"
+        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: mid, anchor: pointAnchor(e.clientX, e.clientY) }); }}
+        onMouseEnter={() => store.set({ hoverFeature: mid })} onMouseLeave={() => store.set({ hoverFeature: null })}>
         <button class="icon twisty" aria-expanded={expanded} aria-label={`${expanded ? "Recolher" : "Expandir"} ${p.name}`}
           onClick={(e) => { e.stopPropagation(); const n = new Set(openFolders); if (expanded) n.delete(p.id); else n.add(p.id); setOpenFolders(n); }}>{expanded ? "▾" : "▸"}</button>
         <span class="ic" aria-hidden="true">📁</span>

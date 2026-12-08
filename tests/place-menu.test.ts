@@ -31,3 +31,9 @@ test("sem espaço nem em cima nem em baixo: lado com mais espaço, com scroll, s
   // quando cabe, não há maxHeight
   assert.equal(placeMenu(btn(300, 100), 220, 200, 1440, 900).maxHeight, undefined);
 });
+
+test("clique direito: o menu abre a partir do ponteiro, para a direita (sem sair do ecrã)", async () => {
+  const { pointAnchor } = await import("../src/app/place-menu.ts");
+  assert.deepEqual(placeMenu(pointAnchor(30, 100), 220, 200, 1440, 900), { top: 102, left: 30, up: false });
+  assert.equal(placeMenu(pointAnchor(1400, 100), 220, 200, 1440, 900).left, 1440 - 220 - 4);
+});
