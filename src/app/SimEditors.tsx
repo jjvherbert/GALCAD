@@ -453,6 +453,7 @@ function SeedRow({ sd, i, onChange, onRemove }: { sd: MeshSeed; i: number; onCha
           {open && (
             <div class="menu seed-grad-pop" role="dialog" aria-label={`Distribuição da seed ${i + 1}`}>
               <ExprInput label="Razão maior/menor" unit="" allowEmpty value={sd.bias} onChange={(bias) => onChange({ bias })} />
+              <p class="field-hint">Vazio: todos iguais. 4: o maior é 4× o menor.</p>
               <Select label="Elementos pequenos" value={sd.biasAt ?? "start"} options={SEED_AT} onChange={(biasAt) => { onChange({ biasAt }); if (biasAt === "vertex" && !sd.biasPoint) store.set({ pickTarget: { field: vfield, accept: ["edge", "face"] } }); }} />
               {sd.biasAt === "vertex" && (
                 <>
