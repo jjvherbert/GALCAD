@@ -131,7 +131,7 @@ export function SimBrowser() {
                     onInput={(e) => updateStudy(s.id, { name: (e.target as HTMLInputElement).value })}
                     onBlur={() => setRenaming(null)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" || e.key === "Escape") setRenaming(null); }} />
                 : <b title="Duplo clique para renomear" onDblClick={(e) => { e.stopPropagation(); setRenaming(s.id); }}>{s.name}</b>}
-              <button class="icon" title="Apagar estudo" aria-label={`Apagar ${s.name}`} onClick={(e) => { e.stopPropagation(); if (confirm(`Apagar o estudo «${s.name}»?`)) deleteStudy(s.id); }}>✕</button>
+              <button class="icon del-study" title="Apagar este estudo" aria-label={`Apagar ${s.name}`} onClick={(e) => { e.stopPropagation(); if (confirm(`Apagar o estudo «${s.name}»?`)) deleteStudy(s.id); }}>🗑</button>
             </div>
             {on && (
               <ul class="sim-nodes">
