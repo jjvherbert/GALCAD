@@ -295,7 +295,7 @@ function App() {
               <>
                 <FeatureTree />
                 <div class="side-info">
-                  <button class="small" onClick={() => setShowProps(true)}>Propriedades da peça…</button>
+                  <button class="small" title="Número, descrição, material e acabamento — usados na lista de materiais e na legenda do desenho" onClick={() => setShowProps(true)}>Dados da peça…</button>
                   {selFeature && <StatusBlock status={r?.status[selFeature.id]} title={selFeature.name} />}
                   <MassBlock mass={r?.mass ?? null} density={density} onDensity={setDensity} />
                   {!r?.mass && st.doc.features.length > 0 && <p class="muted">Sem corpo sólido.</p>}

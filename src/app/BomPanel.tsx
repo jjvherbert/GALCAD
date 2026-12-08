@@ -78,7 +78,7 @@ export function BomPanel() {
           </tbody>
         </table>
       </div>
-      <p class="field-hint">Número, descrição e material vêm das propriedades de cada peça (abra a peça → Propriedades da peça). Massas: volume × massa volúmica.</p>
+      <p class="field-hint">Número, descrição e material vêm das propriedades de cada peça (abra a peça → Dados da peça). Massas: volume × massa volúmica.</p>
 
       <h3>Assistente de BOM</h3>
       <p class="field-hint">Sugestões para validar, uma a uma — nada muda sem "Aceitar". As designações de normalizados vêm da geometria e de tabelas nominais: confirme na norma/catálogo.</p>
