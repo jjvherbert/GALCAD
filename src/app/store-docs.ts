@@ -108,7 +108,7 @@ export function renameDocument(s: Store, ref: DocRef, name: string) {
 }
 
 export function setPartProperties(s: Store, props: PartProperties) {
-  commitDoc(s, "part", { ...s.state.doc, properties: props }, "Propriedades");
+  commitDoc(s, "part", { ...s.state.doc, properties: props }, "Dados da peça");
 }
 
 /** Liga/desliga uma análise; a curvatura é calculada no núcleo (exata, por vértice). */

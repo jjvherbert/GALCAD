@@ -1,4 +1,4 @@
-// Propriedades da peça (BOM e legenda): número, descrição, material, massa volúmica, acabamento, fornecedor.
+// Dados da peça (BOM e legenda): número, descrição, material, massa volúmica, acabamento, fornecedor.
 import { useState } from "preact/hooks";
 import type { PartProperties } from "../doc/project.ts";
 import { DEFAULT_DENSITY } from "../doc/project.ts";
@@ -25,8 +25,8 @@ export function PartPropertiesDialog({ onClose }: { onClose: () => void }) {
   };
   return (
     <div class="modal-back" onClick={onClose}>
-      <div class="modal props" role="dialog" aria-modal="true" aria-label="Propriedades da peça" onClick={(e) => e.stopPropagation()}>
-        <h2>Propriedades da peça — {st.doc.name}</h2>
+      <div class="modal props" role="dialog" aria-modal="true" aria-label="Dados da peça" onClick={(e) => e.stopPropagation()}>
+        <h2>Dados da peça — {st.doc.name}</h2>
         {field("number", "Número / referência")}
         {field("description", "Descrição")}
         <label class="row"><span>Material</span>
@@ -40,15 +40,16 @@ export function PartPropertiesDialog({ onClose }: { onClose: () => void }) {
         <label class="row"><span>Massa volúmica (g/cm³)</span><input type="number" step="0.01" value={p.density ?? DEFAULT_DENSITY} onInput={(e) => setP({ ...p, density: Number((e.target as HTMLInputElement).value) || DEFAULT_DENSITY })} /></label>
         {field("finish", "Acabamento")}
         {field("supplier", "Fornecedor")}
-        <h3>Propriedades personalizadas</h3>
+        <h3>Campos personalizados</h3>
+        <p class="field-hint">Cada campo aparece como uma coluna na lista de materiais.</p>
         {custom.map(([k, v], i) => (
           <div class="row" key={i}>
-            <input aria-label="Nome da propriedade" value={k} onInput={(e) => setCustom(custom.map((x, j) => (j === i ? [(e.target as HTMLInputElement).value, x[1]] : x)))} />
+            <input aria-label="Nome do campo" value={k} onInput={(e) => setCustom(custom.map((x, j) => (j === i ? [(e.target as HTMLInputElement).value, x[1]] : x)))} />
             <input aria-label="Valor" value={v} onInput={(e) => setCustom(custom.map((x, j) => (j === i ? [x[0], (e.target as HTMLInputElement).value] : x)))} />
             <button class="icon" aria-label="Retirar" onClick={() => setCustom(custom.filter((_, j) => j !== i))}>✕</button>
           </div>
         ))}
-        <button class="small" onClick={() => setCustom([...custom, ["", ""]])}>+ propriedade</button>
+        <button class="small" onClick={() => setCustom([...custom, ["", ""]])}>+ campo</button>
         <p class="muted">A massa volúmica dos materiais da lista é um valor típico de referência; confirme com a ficha do fornecedor.</p>
         <div class="actions"><button class="primary" onClick={save}>Guardar</button><button onClick={onClose}>Cancelar</button></div>
       </div>
