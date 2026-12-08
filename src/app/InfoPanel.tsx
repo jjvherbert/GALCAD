@@ -27,7 +27,8 @@ export function StatusBlock({ status, title }: { status?: FeatureStatus; title?:
 
 /** `density` null: massa por peça (montagem: a massa total vem das densidades de cada peça). */
 export function MassBlock({ mass, density, onDensity, totalMass }: { mass: MassProps | null; density: number | null; onDensity: (d: number) => void; totalMass?: number }) {
-  if (!mass) return <p class="muted">Ainda não há corpo.</p>;
+  // sem corpo: a árvore já diz por onde começar; só se avisa quando há features mas nenhuma dá sólido
+  if (!mass) return null;
   const size = mass.bbox.max.map((v, i) => v - mass.bbox.min[i]);
   return (
     <div class="info">

@@ -298,6 +298,7 @@ function App() {
                   <button class="small" onClick={() => setShowProps(true)}>Propriedades da peça…</button>
                   {selFeature && <StatusBlock status={r?.status[selFeature.id]} title={selFeature.name} />}
                   <MassBlock mass={r?.mass ?? null} density={density} onDensity={setDensity} />
+                  {!r?.mass && st.doc.features.length > 0 && <p class="muted">Sem corpo sólido.</p>}
                   {r?.checks?.length ? (
                     <p class={r.checks.every((c) => c.ok) ? "muted" : "error-text"} role="status" aria-label="Verificações">
                       Verificações: {r.checks.filter((c) => c.ok).length}/{r.checks.length} cumpridas

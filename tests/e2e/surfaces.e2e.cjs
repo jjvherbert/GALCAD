@@ -27,7 +27,7 @@ async function main() {
 
     const info = () => p.textContent(".side-info");
     check("corpos de superfície listados", /Corpos de superfície \(2\)/.test(await info()), (await info()).slice(0, 160));
-    check("sem corpo sólido", /Ainda não há corpo/.test(await info()));
+    check("sem corpo sólido", /Sem corpo sólido/.test(await info()));
 
     await p.click("[role=tab]:has-text('Superfícies')");
     const tabText = await p.textContent(".commands");
