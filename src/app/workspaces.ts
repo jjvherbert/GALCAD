@@ -74,6 +74,7 @@ const DESIGN_TABS: Tab[] = [
 
 const ASM_TABS: Tab[] = [
   { id: "assembly", label: "Montagem", groups: [
+    { title: "Componentes", ids: ["asm.insert"] },
     { title: "Mates", ids: ["asm.mate.coincident", "asm.mate.concentric", "asm.mate.parallel", "asm.mate.perpendicular", "asm.mate.distance", "asm.mate.angle", "asm.mate.tangent", "asm.mate.lock"] },
     { title: "BOM", ids: ["asm.bom"] },
     { title: "Desenho", ids: ["dr.create2d"] },

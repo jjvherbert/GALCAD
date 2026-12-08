@@ -1,6 +1,6 @@
 // Interface da montagem: árvore (componentes e mates), painel de mate e painel de componente.
 import { partKey } from "../doc/knowledge.ts";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect } from "preact/hooks";
 import type { Component, Mate, MateKind, MateRef } from "../doc/project.ts";
 import type { StdAxis, StdPlane } from "../doc/types.ts";
 import { store, useStoreKeys } from "./store.ts";
@@ -29,10 +29,11 @@ export function refLabel(r: MateRef): string {
 
 /** Árvore da montagem (FeatureManager da montagem). */
 export function AssemblyTree() {
-  const st = useStoreKeys("asmResult", "project", "componentEdit", "interference", "active");
+  const st = useStoreKeys("asmResult", "project", "componentEdit", "interference", "active", "insertMenu");
   const a = store.activeAssembly();
-  const [menu, setMenu] = useState(false);
   if (!a) return null;
+  const menu = st.insertMenu;
+  const setMenu = (v: boolean) => store.set({ insertMenu: v });
   const r = st.asmResult;
   const p = st.project;
   const srcName = (c: Component) => (c.ref.kind === "part" ? p.parts : p.assemblies).find((x) => x.id === c.ref.id)?.name ?? "?";
@@ -48,6 +49,7 @@ export function AssemblyTree() {
           <div class="menu" role="menu" onClick={() => setMenu(false)}>
             {p.parts.map((x) => <button role="menuitem" key={x.id} onClick={() => store.insertComponent({ kind: "part", id: x.id })}>▮ {x.name}</button>)}
             {p.assemblies.filter((x) => x.id !== a.id).map((x) => <button role="menuitem" key={x.id} onClick={() => store.insertComponent({ kind: "assembly", id: x.id })}>⧉ {x.name}</button>)}
+            {!p.parts.length && p.assemblies.length < 2 && <span class="muted">Sem peças no projeto para inserir.</span>}
           </div>
         )}
       </div>
