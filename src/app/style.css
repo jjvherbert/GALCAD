@@ -608,7 +608,6 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 /* ecrãs estreitos: a 1.ª linha fica só com ícones e os separadores passam para uma linha própria */
 @media (max-width: 768px) {
   .toolbar .brand b, .toolbar .ws-lb, .toolbar .tb-lb { display: none; }
-  .ws-switch .ws-button { min-width: 0; }
   .toolbar > .tb-row:first-child .tabs { flex: 1 1 100%; margin-left: 0; }
   /* o botão Ficheiro fica à direita: o menu abre alinhado pela direita para não sair do ecrã */
   .toolbar .dropdown:not(.ws-switch) > .menu { left: auto; right: 0; transform-origin: top right; }
@@ -618,6 +617,9 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .ws-switch .ws-button { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font-weight: 700; letter-spacing: .06em; min-width: 168px; }
 .ws-switch .ws-ic { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--ws-accent); color: #fff; font-size: 13px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25); }
 .ws-switch .ws-car { margin-left: auto; opacity: .7; }
+/* estreito: só o ícone e a seta (o nome fica na dica); tem de vir depois do min-width base */
+@media (max-width: 768px) { .ws-switch .ws-button { min-width: 0; gap: 4px; padding: 4px 6px; } }
+@media (max-width: 480px) { .toolbar > .tb-row:first-child { gap: 4px; } }
 .toolbar .menu { color: var(--text); }
 .toolbar .menu button { color: inherit; }
 .toolbar .menu kbd { background: var(--panel2); color: var(--muted); border-color: var(--line); }

@@ -63,7 +63,7 @@ export function Toolbar() {
       <div class="tb-row">
         <div class="brand" title="GALCAD — Galkeel"><img src={logo} alt="" /><b>GALCAD</b></div>
         <div class="dropdown ws-switch">
-          <button class="ws-button" aria-label="Espaço de trabalho" aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu(menu === "ws" ? null : "ws"); }} disabled={busy}>
+          <button class="ws-button" aria-label="Espaço de trabalho" title={`Espaço de trabalho: ${ws.label}`} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu(menu === "ws" ? null : "ws"); }} disabled={busy}>
             <span class="ws-ic">{ws.icon}</span><span class="ws-lb">{ws.label.toUpperCase()}</span><span class="ws-car">▾</span>
           </button>
           {menu === "ws" && (
