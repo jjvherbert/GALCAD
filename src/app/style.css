@@ -664,6 +664,8 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .sim-study.on { border-color: var(--ws-accent); box-shadow: 0 2px 10px rgba(10, 36, 100, .08); }
 .sim-study-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; background: var(--panel2); }
 .sim-study-head b { flex: 1; }
+/* apagar o estudo: um caixote (não um ✕ igual ao do separador do documento logo acima), e só ao passar o rato */
+@media (hover: hover) { .sim-study-head .del-study { opacity: 0; } .sim-study-head:hover .del-study, .sim-study-head .del-study:focus-visible { opacity: 1; } }
 .sim-nodes, .sim-leaves { list-style: none; margin: 0; padding: 0; }
 .sim-nodes { padding: 4px; animation: rise .2s var(--ease) both; }
 .sim-node { display: grid; grid-template-columns: 22px 1fr; grid-template-rows: auto auto; width: 100%; text-align: left; border: 1px solid transparent; background: none; padding: 4px 6px; border-radius: 8px; position: relative; }

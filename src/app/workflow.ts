@@ -307,7 +307,7 @@ export type StudyTypeId = "static" | "nonlinear" | "modal" | "buckling" | "therm
 export interface StudyType { id: StudyTypeId; label: string; description: string; disabled?: string }
 
 export const STUDY_TYPES: StudyType[] = [
-  { id: "static", label: "Estático linear", description: "Tensões e deslocamentos sob cargas constantes; material elástico, pequenos deslocamentos." },
+  { id: "static", label: "Estático linear", description: "Tensões e deslocamentos sob cargas constantes, em regime elástico." },
   { id: "nonlinear", label: "Estático não linear", description: "Grandes deslocamentos e/ou plasticidade, em incrementos de carga." },
   { id: "modal", label: "Modal", description: "Frequências próprias e modos de vibração." },
   { id: "buckling", label: "Encurvadura linear", description: "Carga crítica e modo de encurvadura." },
