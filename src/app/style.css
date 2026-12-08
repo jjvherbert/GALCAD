@@ -57,7 +57,7 @@ code { background: var(--panel2); padding: 0 4px; border-radius: 4px; }
 .toolbar .cmd .lb { font-size: 11px; }
 .toolbar .views { margin-left: auto; align-items: center; }
 .dropdown { position: relative; display: flex; }
-.menu { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); padding: 4px; display: flex; flex-direction: column; }
+.menu { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 220px; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); padding: 4px; display: flex; flex-direction: column; }
 .menu button { border: 0; text-align: left; background: none; padding: 6px 8px; white-space: nowrap; }
 .menu button:hover:not(:disabled) { background: var(--accent-soft); }
 
@@ -605,6 +605,8 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
   .toolbar .brand b, .toolbar .ws-lb, .toolbar .tb-lb { display: none; }
   .ws-switch .ws-button { min-width: 0; }
   .toolbar > .tb-row:first-child .tabs { flex: 1 1 100%; margin-left: 0; }
+  /* o botão Ficheiro fica à direita: o menu abre alinhado pela direita para não sair do ecrã */
+  .toolbar .dropdown:not(.ws-switch) > .menu { left: auto; right: 0; transform-origin: top right; }
 }
 
 /* seletor de espaço de trabalho (Fusion) */
