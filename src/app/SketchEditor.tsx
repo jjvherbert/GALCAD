@@ -459,31 +459,31 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
 
   return (
     <div class="sketch-editor">
-      {/* as ferramentas e as features a partir do esboço estão na aba «Esboço» do ribbon; esta faixa só aparece
-          quando há algo a dizer: as opções da ferramenta ativa e as ações sobre a seleção (com texto, não só ícones) */}
-      {(toolOpts || sel.length > 0) && <div class="sk-toolbar" role="toolbar" aria-label="Opções do esboço">
-        {tool === "dim" && (
-          <select value={dimMode} onChange={(e) => setDimMode((e.target as HTMLSelectElement).value as DimMode)} title="Tipo de cota">
-            <option value="auto">Automática</option>
-            <option value="horizontal">Horizontal</option>
-            <option value="vertical">Vertical</option>
-          </select>
-        )}
-        {tool === "skmirror" && (
-          <label class="sk-opt" title="Desmarcado: apaga as entidades originais e fica só a cópia espelhada"><input type="checkbox" checked={mirrorKeep} onChange={(e) => setMirrorKeep((e.target as HTMLInputElement).checked)} /> Manter original</label>
-        )}
-        {tool === "skchamfer" && <ChamferModeSelect mode={chamferMode} onChange={(m) => { setChamferMode(m); setPrompt(withChamferMode(prompt, m, lastValue.current)); }} />}
-        {tool === "convert" && refGroups.some((g) => g.inPlane) && (
-          <button title="Converter todas as arestas do modelo que estão no plano do esboço" onClick={() => convert(refGroups.filter((g) => g.inPlane))}>Contorno no plano</button>
-        )}
-        {entitySel.length > 0 && (
-          <button title="Passar a seleção a linha de construção (ou de volta a geometria normal)" onClick={() => { commit(toggleConstruction(data(), entitySel), "Construção"); }}>
-            <span class="ic">┄</span><span class="lb">Construção</span>
-          </button>
-        )}
-        {sel.length > 0 && <button title="Apagar a seleção (Delete)" onClick={remove}><span class="lb">Apagar</span></button>}
-      </div>}
       <div ref={wrap} class={`sk-canvas ${entered ? "entered" : "entering"}`} onWheel={onWheel as never} onContextMenu={(e) => e.preventDefault()}>
+        {/* as ferramentas e as features a partir do esboço estão na aba «Esboço» do ribbon; esta barra só aparece
+            quando há algo a dizer e flutua sobre o canvas (não o empurra, para o desenho não saltar): as opções da ferramenta ativa e as ações sobre a seleção (com texto, não só ícones) */}
+        {(toolOpts || sel.length > 0) && <div class="sk-toolbar" role="toolbar" aria-label="Opções do esboço">
+          {tool === "dim" && (
+            <select value={dimMode} onChange={(e) => setDimMode((e.target as HTMLSelectElement).value as DimMode)} title="Tipo de cota">
+              <option value="auto">Automática</option>
+              <option value="horizontal">Horizontal</option>
+              <option value="vertical">Vertical</option>
+            </select>
+          )}
+          {tool === "skmirror" && (
+            <label class="sk-opt" title="Desmarcado: apaga as entidades originais e fica só a cópia espelhada"><input type="checkbox" checked={mirrorKeep} onChange={(e) => setMirrorKeep((e.target as HTMLInputElement).checked)} /> Manter original</label>
+          )}
+          {tool === "skchamfer" && <ChamferModeSelect mode={chamferMode} onChange={(m) => { setChamferMode(m); setPrompt(withChamferMode(prompt, m, lastValue.current)); }} />}
+          {tool === "convert" && refGroups.some((g) => g.inPlane) && (
+            <button title="Converter todas as arestas do modelo que estão no plano do esboço" onClick={() => convert(refGroups.filter((g) => g.inPlane))}>Contorno no plano</button>
+          )}
+          {entitySel.length > 0 && (
+            <button title="Passar a seleção a linha de construção (ou de volta a geometria normal)" onClick={() => { commit(toggleConstruction(data(), entitySel), "Construção"); }}>
+              <span class="ic">┄</span><span class="lb">Construção</span>
+            </button>
+          )}
+          {sel.length > 0 && <button title="Apagar a seleção (Delete)" onClick={remove}><span class="lb">Apagar</span></button>}
+        </div>}
         <div class="sk-confirm" role="group" aria-label="Terminar o esboço">
           <button class="ok" onClick={() => store.exitSketch(true)} title="Guardar o esboço e sair (como o ✓ do SolidWorks)"><span class="ic">✓</span><span>Sair do esboço</span></button>
           <button class="no" onClick={() => store.exitSketch(false)} title="Descartar as alterações e sair"><span class="ic">✕</span><span>Cancelar</span></button>
