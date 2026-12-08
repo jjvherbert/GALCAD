@@ -99,9 +99,8 @@ const FEM_TABS: Tab[] = [
     { title: "Lista", ids: ["sim.section.conditions"] },
   ] },
   { id: "mesh", label: "Malha", groups: [
-    { title: "Elementos", ids: ["sim.mesh.tet", "sim.mesh.hex", "sim.mesh.order"] },
+    { title: "Elementos", ids: ["sim.mesh.tet", "sim.mesh.hex"] },
     { title: "Tamanho", ids: ["sim.mesh.finer", "sim.mesh.coarser"] },
-    { title: "Controlos", ids: ["sim.section.mesh"] },
     { title: "Verificar", ids: ["sim.mesh.preview"] },
     { title: "Convergência", ids: ["sim.section.convergence", "sim.convergence.run"] },
   ] },
