@@ -91,6 +91,22 @@ const FEATURE_GROUP: Partial<Record<FeatureType, Command["group"]>> = { sketch: 
 const MATE_NAMES = { coincident: "coincidente", concentric: "concêntrico", parallel: "paralelo", perpendicular: "perpendicular", distance: "distância", angle: "ângulo", tangent: "tangente", lock: "fixar" } as const;
 const MATE_ICON = { coincident: "⊼", concentric: "◎", parallel: "∥", perpendicular: "⟂", distance: "↔", angle: "∠", tangent: "◠", lock: "🔒" } as const;
 
+/**
+ * Features que, com um esboço aberto, nascem dele (como no SolidWorks: o separador Features continua
+ * à mão durante o esboço e «Extrusão» sai do esboço e extrude-o). Id do comando → tipo para `featureFromSketch`.
+ */
+export const FROM_SKETCH: ReadonlyMap<string, SketchFeatureKind> = new Map([
+  ["feature.extrude", "extrude"], ["feature.cut", "cut"], ["feature.revolve", "revolve"], ["feature.hole", "hole"],
+  ["feature.rib", "rib"], ["feature.surfaceExtrude", "surfaceExtrude"], ["feature.surfaceRevolve", "surfaceRevolve"],
+]);
+/** Com um esboço aberto (e nenhuma feature em edição), cria a feature a partir dele; devolve se o fez. */
+function fromOpenSketch(id: string): boolean {
+  const kind = FROM_SKETCH.get(id);
+  if (!kind || !store.state.sketch || store.state.edit) return false;
+  store.featureFromSketch(kind);
+  return true;
+}
+
 function featureCommand(type: FeatureType): Command {
   return {
     id: type === "sketch" ? "sketch.new" : `feature.${type}`,
@@ -99,7 +115,7 @@ function featureCommand(type: FeatureType): Command {
     group: FEATURE_GROUP[type] ?? (SURFACE_TYPES.includes(type) ? "Superfícies" : "Features"),
     icon: FEATURE_ICONS[type],
     repeatable: true,
-    run: () => { if (busy()) return; if (store.state.active.kind !== "part") { store.set({ message: "Abra uma peça para usar features" }); return; } store.startFeature(type); },
+    run: () => { if (fromOpenSketch(`feature.${type}`) || busy()) return; if (store.state.active.kind !== "part") { store.set({ message: "Abra uma peça para usar features" }); return; } store.startFeature(type); },
   };
 }
 
@@ -235,8 +251,9 @@ export const COMMANDS: Command[] = [
   { id: "dr.autoBalloon", label: "Balões automáticos", short: "Balões auto.", group: "Desenho", icon: "⑳", run: () => drawingAction("balloons") },
   ...(["pdf", "dxf", "svg"] as const).map((f): Command => ({ id: `dr.export.${f}`, label: `Exportar ${f.toUpperCase()}`, short: f.toUpperCase(), group: "Desenho", icon: "⇪", run: () => { if (store.state.active.kind === "drawing") exportDrawing(f); } })),
   { id: "analysis.off", label: "Desligar análise", short: "Desligar", group: "Avaliar", run: () => store.setAnalysis(null) },
-  { id: "feature.cut", label: "Corte extrudido", short: "Corte extrudido", group: "Features", icon: "▯", repeatable: true, run: () => { if (!busy() && store.state.active.kind === "part") { store.startFeature("extrude"); store.updateDraft({ op: "cut", end: { type: "throughAll" } } as never); } } },
-  // aba Esboço (como o CommandManager do SolidWorks): ferramentas, features a partir do esboço e saída.
+  { id: "feature.cut", label: "Corte extrudido", short: "Corte extrudido", group: "Features", icon: "▯", repeatable: true, run: () => { if (!fromOpenSketch("feature.cut") && !busy() && store.state.active.kind === "part") { store.startFeature("extrude"); store.updateDraft({ op: "cut", end: { type: "throughAll" } } as never); } } },
+  // aba Esboço (como o CommandManager do SolidWorks): ferramentas e saída. As `sk.<feature>` já não estão na
+  // fita (lá usa-se o separador Features, ver `FROM_SKETCH`), mas continuam na barra de atalhos (S).
   // Sem teclas aqui: os atalhos de letra do esboço continuam no editor.
   ...TOOLS.map((t): Command => ({ id: `sk.${t.id}`, label: `${t.label} (${t.key})`, short: t.label, group: "Esboço", icon: t.icon, run: () => inSketch(() => store.set({ sketchTool: t.id })) })),
   ...([["extrude", "Extrusão", "Sair do esboço e extrudir os seus contornos", "▮"], ["cut", "Corte", "Sair do esboço e cortar o sólido com os seus contornos", "▯"], ["revolve", "Revolução", "Sair do esboço e revolver os seus contornos", "◐"], ["hole", "Furo", "Sair do esboço e abrir furos nos seus pontos", "⊚"], ["rib", "Nervura", "Sair do esboço e criar uma nervura com a sua linha", "⊿"], ["surfaceExtrude", "Sup. extrudida", "Sair do esboço e extrudir as suas linhas como superfície", "⬒"], ["surfaceRevolve", "Sup. revolução", "Sair do esboço e revolver as suas linhas como superfície", "◑"]] as const)

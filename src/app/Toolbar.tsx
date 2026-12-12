@@ -1,11 +1,11 @@
 // Barra de comandos: marca, seletor do espaço de trabalho (como no Fusion), menu Ficheiro, ações rápidas
 // e os separadores do CommandManager (como no SolidWorks) do espaço de trabalho ativo.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { commandAvailable, commandById, runCommand } from "./commands.ts";
+import { FROM_SKETCH, commandAvailable, commandById, runCommand } from "./commands.ts";
 import { FeatureTip, HELP } from "./featurehelp.tsx";
 import { EXPORTS } from "./fileio.ts";
 import { store, useStoreKeys } from "./store.ts";
-import { SECTION_TAB, TAB_SECTION, WORKSPACES, openSimSection, setWorkspace, workspaceDef, workspaceTabs } from "./workspaces.ts";
+import { SECTION_TAB, TAB_SECTION, WORKSPACES, modelingAllowed, openSimSection, setWorkspace, workspaceDef, workspaceTabs } from "./workspaces.ts";
 import logo from "../../desktop/brand/splash-logo.png";
 
 
@@ -13,6 +13,10 @@ export function Toolbar() {
   // `project`: o histórico (desfazer/refazer) só muda quando o projeto muda
   const st = useStoreKeys("edit", "sketch", "sketchActive", "mateEdit", "workspace", "active", "result", "project", "settings", "simSection");
   const [tabs0, setTab] = useState<Record<string, string>>({});
+  // separador escolhido durante o esboço (por defeito o Esboço); volta ao normal ao abrir/fechar um esboço
+  const [skTab, setSkTab] = useState<string | null>(null);
+  const sketching = !!st.sketch;
+  useEffect(() => setSkTab(null), [sketching]);
   const [menu, setMenu] = useState<"file" | "ws" | null>(null);
   // um menu aberto fecha com Esc ou com um clique fora dele (no viewport, nos separadores, na árvore…)
   useEffect(() => {
@@ -41,12 +45,31 @@ export function Toolbar() {
     const key = c.keys?.[0];
     // `sk.*` agem sobre o esboço aberto: só ativos durante a edição do esboço, e marcam a ferramenta em uso
     const sk = id.startsWith("sk.");
-    const disabled = sk ? !st.sketch : busy && c.group !== "Editar" && c.group !== "Avaliar";
+    // com o esboço aberto, as features que partem dele (Extrusão, Corte, …) ficam ativas no separador Features
+    const fromSketch = sketching && !editing && FROM_SKETCH.has(id);
+    const disabled = sk ? !st.sketch : busy && !fromSketch && c.group !== "Editar" && c.group !== "Avaliar";
     const on = sk && !!st.sketch && (id === `sk.${st.sketchActive}` || (id === "sk.hole" && st.sketch.intent === "hole"));
     return (
       <button key={id} class={on ? "cmd on" : "cmd"} title={HELP[id] ? undefined : `${c.label}${key ? ` (${key})` : ""}`} aria-label={`${c.label}${key ? ` (${key})` : ""}`} aria-pressed={sk && st.sketch ? on : undefined} disabled={disabled} onMouseEnter={(e) => showTip(id, e.currentTarget)} onMouseLeave={hideTip} onFocus={(e) => showTip(id, e.currentTarget)} onBlur={hideTip} onClick={() => { hideTip(); runCommand(id); }}>
         <span class="ic">{c.icon ?? "•"}</span><span class="lb">{c.short}</span>
       </button>
+    );
+  };
+
+  // «Esboço» fixo à esquerda da fita (como no SolidWorks): cria um esboço e, com um aberto, sai dele;
+  // no esboço de centros de um furo, o passo seguinte é o próprio Furo
+  const sketchButton = () => {
+    if (!modelingAllowed(st.workspace, st.active.kind)) return null;
+    const id = !sketching ? "sketch.new" : st.sketch!.intent === "hole" ? "sk.hole" : "sk.exit";
+    const c = commandById.get(id);
+    if (!c) return null;
+    const key = c.keys?.[0];
+    return (
+      <div class="group sketch-fixed" aria-label="Esboço">
+        <button class={sketching ? "cmd on" : "cmd"} aria-pressed={sketching} aria-label={`${c.label}${key ? ` (${key})` : ""}`} title={HELP[id] ? undefined : c.label} disabled={editing} onMouseEnter={(e) => showTip(id, e.currentTarget)} onMouseLeave={hideTip} onFocus={(e) => showTip(id, e.currentTarget)} onBlur={hideTip} onClick={() => { hideTip(); runCommand(id); }}>
+          <span class="ic">{c.icon ?? "✎"}</span><span class="lb">{id === "sketch.new" ? "Esboço" : c.short}</span>
+        </button>
+      </div>
     );
   };
 
@@ -57,7 +80,7 @@ export function Toolbar() {
   // com um esboço aberto a aba Esboço passa à frente (como o SolidWorks ao editar um esboço);
   // na simulação o separador segue a secção ativa (o CFD não tem «Propriedades»: cai no último escolhido)
   const sim = st.workspace === "fem" || st.workspace === "cfd";
-  const current = (st.sketch ? tabs.find((t) => t.id === "sketch") : undefined) ?? (sim ? tabs.find((t) => t.id === SECTION_TAB[st.simSection]) : undefined) ?? tabs.find((t) => t.id === tabs0[key]) ?? (st.workspace === "fem" ? tabs.find((t) => t.id === "loads") : undefined) ?? tabs[0];
+  const current = (sketching ? tabs.find((t) => t.id === skTab) ?? tabs.find((t) => t.id === "sketch") : undefined) ?? (sim ? tabs.find((t) => t.id === SECTION_TAB[st.simSection]) : undefined) ?? tabs.find((t) => t.id === tabs0[key]) ?? (st.workspace === "fem" ? tabs.find((t) => t.id === "loads") : undefined) ?? tabs[0];
   return (
     <header class="toolbar" style={{ "--ws-accent": ws.accent }} onClick={() => menu && setMenu(null)}>
       <div class="tb-row">
@@ -100,11 +123,12 @@ export function Toolbar() {
         <button title="Definições (Ctrl+,)" aria-label="Definições" onClick={() => runCommand("edit.settings")}>⚙</button>
         <button title="Barra de atalhos (S)" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); store.set({ shortcutBar: { at: [r.left, r.bottom + 4] } }); }} aria-label="Comandos">🔍<span class="tb-lb"> Comandos <kbd>S</kbd></span></button>
         <nav class="tabs" role="tablist" aria-label="CommandManager">
-          {tabs.map((t) => <button key={t.id} role="tab" aria-selected={current.id === t.id} class={current.id === t.id ? "on" : ""} onClick={() => { setTab({ ...tabs0, [key]: t.id }); const sec = TAB_SECTION[t.id]; if (sim && sec) openSimSection(sec); }}>{t.label}</button>)}
+          {tabs.map((t) => <button key={t.id} role="tab" aria-selected={current.id === t.id} class={current.id === t.id ? "on" : ""} onClick={() => { if (sketching) { setSkTab(t.id); return; } setTab({ ...tabs0, [key]: t.id }); const sec = TAB_SECTION[t.id]; if (sim && sec) openSimSection(sec); }}>{t.label}</button>)}
         </nav>
       </div>
       {/* a chave refaz o painel a cada mudança: os grupos entram com a animação de transição */}
       <div class="tb-row commands" role="tabpanel" key={`${key}:${current.id}`}>
+        {sketchButton()}
         {current.groups.map((g) => (
           <div class="group" key={g.title} aria-label={g.title}>{g.ids.map(cmdButton)}</div>
         ))}
