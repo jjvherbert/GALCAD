@@ -51,7 +51,7 @@ A app faz muita coisa. O que falta é **um modelo mental único**. Os problemas 
 - **P3 — A pré-visualização é visivelmente provisória.** O corpo original fica intacto. A ferramenta aparece como volume translúcido com arestas: amarelo para adicionar, vermelho para remover. Há setas de arrasto para as cotas principais.
 - **P4 — Um sítio por coisa.** Cada ação tem uma entrada principal; o menu de contexto pode repeti-la como atalho. Proibido repetir o mesmo bloco em dois painéis.
 - **P5 — Erros só depois de agir.** Enquanto falta uma entrada, mostrar o que falta em tom neutro («Escolhe a 2.ª referência»). O vermelho fica para quando o utilizador fez algo inválido.
-- **P6 — Nada de parágrafos explicativos.** A explicação vai para uma dica (tooltip) ou para a documentação. No painel ficam rótulos curtos, unidades e valores.
+- **P6 — Texto explicativo só quando é útil, curto e direto.** Fica a explicação que ajuda a decidir ou evita um erro (uma ou duas frases, linguagem de projetista). Corta-se o que repete o rótulo, enche ou soa a texto gerado. O que só interessa a quem pergunta vai para uma dica (tooltip).
 - **P7 — Vocabulário único.** O mesmo objeto tem o mesmo nome na fita, na árvore, no painel, na legenda e na barra de estado. Fica uma tabela de termos em `src/app/` (ver U1-4).
 
 ## 4. Achados e correções por fluxo
@@ -129,7 +129,7 @@ O fluxo esperado por quem vem do Abaqus/ANSYS é linear: **Estudo → Material �
 | ID | Sev | Problema | Correção | Ficheiros | Esf |
 |---|---|---|---|---|---|
 | B1 | S2 | Ao abrir, a fita mostra dezenas de botões sem ponto de partida. | Ecrã inicial com «Nova peça», «Nova montagem», «Abrir», «Exemplos» e recentes. A fita aparece já com o separador certo. | `main.tsx`, `workspaces.ts` | M |
-| B2 | S3 | Painéis com parágrafos explicativos. | P6: passar para dicas; manter só rótulos. Fazer uma passagem por todos os painéis. | vários (`SimEditors.tsx`, `AssemblyUI.tsx`, `BomPanel.tsx`) | M |
+| B2 | S3 | Painéis com parágrafos explicativos longos ou redundantes. | P6: passagem por todos os painéis — manter e encurtar o que é útil, cortar o que repete o rótulo, passar o resto para dicas. | vários (`SimEditors.tsx`, `AssemblyUI.tsx`, `BomPanel.tsx`) | M |
 
 ### 4.7 Desenho 2D
 
@@ -152,7 +152,7 @@ Ordem pensada para tirar primeiro o que engana (S1) e o que é barato. Cada fati
 **U2 — Erros a tempo e textos (P)**
 
 1. P1, P7, M1, S7: estados neutros (P5).
-2. SE3, S5 (só rótulos), B2: jargão e parágrafos.
+2. SE3, S5 (só rótulos), B2: jargão e textos (encurtar; não apagar o que é útil).
 
 **U3 — Simulação: navegação e painéis (M)**
 
