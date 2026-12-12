@@ -341,7 +341,7 @@ function App() {
           <span class="muted" title={hover.name}>
             {hover.kind === "plane" ? hover.name
               : hover.kind === "face" ? `Face ${SURF[hover.type] ?? hover.type} · ${describeName(st.doc, hover.name)}`
-              : `Aresta ${CURVE[hover.type] ?? hover.type} · ${describeName(st.doc, hover.name).replace(/^Aresta: /, "")}`}
+              : `Aresta ${CURVE[hover.type] ?? hover.type} · ${describeName(st.doc, hover.name).replace("Aresta: ", "")}`}
             {hover.kind !== "plane" && vp.current?.dimmedCondition(hover.kind, hover.name) ? ` · ${DIMMED_HINT}` : ""}
           </span>
         )}
