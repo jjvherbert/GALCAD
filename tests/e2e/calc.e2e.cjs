@@ -43,7 +43,7 @@ async function main() {
     await p.evaluate((t) => { localStorage.clear(); localStorage.setItem("cad-prototipo:autosave", t); }, fs.readFileSync(path.join(__dirname, "fixtures/calc.cadp.json"), "utf8"));
     await p.reload();
     await p.locator(".statusbar:has-text('Reconstruído')").waitFor({ timeout: 90000 });
-    await p.locator("[role=tab]:has-text('Automação')").click();
+    await p.locator("[role=tab]:has-text('Parâmetros')").click();
     await p.locator(".commands button[title^='Cálculos']").click();
     const panel = p.locator(".calc-panel");
     await panel.waitFor();

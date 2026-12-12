@@ -108,6 +108,7 @@ export function Toolbar() {
               <button role="menuitem" onClick={() => runCommand("file.save")}>Guardar projeto <kbd>Ctrl+S</kbd></button>
               <button role="menuitem" onClick={() => runCommand("file.import")}>Importar STEP/STL…</button>
               <hr />
+              {st.active.kind !== "drawing" && <><button role="menuitem" onClick={() => runCommand("dr.create2d")}>Criar desenho 2D</button><hr /></>}
               {/* um só sítio para exportar: num desenho, os formatos da folha; senão, os do modelo 3D */}
               {st.active.kind === "drawing"
                 ? (["pdf", "dxf", "svg"] as const).map((f) => <button role="menuitem" key={f} onClick={() => runCommand(`dr.export.${f}`)}>Exportar desenho {f.toUpperCase()}</button>)
