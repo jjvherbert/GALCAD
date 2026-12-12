@@ -156,6 +156,8 @@ export interface State {
   /** Simulação: estudo e secção do modelo em edição (árvore do modelo → painel à direita). */
   simStudy: string | null;
   simSection: SimSection;
+  /** Estudo cujo «Calcular» a verificação bloqueou: só então o que falta aparece como erro (antes, em tom neutro). */
+  simTried: string | null;
   /** Cálculo em curso no agente e opções do estudo de convergência (partilhadas pela barra e pelo painel). */
   simBusy: "run" | "mesh" | null;
   /** Progresso do trabalho em curso no agente: segundos decorridos e cauda do registo do solver. */
@@ -191,7 +193,7 @@ export const DOC_KEYS = [
 ] as const satisfies readonly (keyof State)[];
 export const SESSION_KEYS = [
   "edit", "sketch", "choosingPlane", "confirmed", "simFocus", "pickTarget", "selection", "selectedFeature", "hoverFeature",
-  "lastCommand", "mateEdit", "componentEdit", "insertMenu", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "drawingTool", "drawingSel",
+  "lastCommand", "mateEdit", "componentEdit", "insertMenu", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "simTried", "drawingTool", "drawingSel",
   "advicePreview", "sketchTool", "sketchActive",
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [

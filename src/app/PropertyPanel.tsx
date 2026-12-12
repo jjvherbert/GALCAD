@@ -19,15 +19,14 @@ export function PropertyPanel() {
   // feature nova sem referências: ativar logo a seleção no 3D (como no SolidWorks)
   useEffect(() => {
     if (!e.isNew) return;
-    if ((f.type === "fillet" || f.type === "chamfer") && !f.refs.length) store.set({ pickTarget: { field: "refs", accept: ["edge", "face"] } });
-    if ((f.type === "shell" || f.type === "draft" || f.type === "offsetSurface" || f.type === "deleteFace") && !f.faces.length) store.set({ pickTarget: { field: "faces", accept: ["face"] } });
-    if ((f.type === "fill" || f.type === "ruled" || f.type === "extrapolate") && !f.edges.length) store.set({ pickTarget: { field: "edges", accept: ["edge"] } });
-    if ((f.type === "untrim" || f.type === "replaceFace") && !f.faces.length) store.set({ pickTarget: { field: "faces", accept: ["face"] } });
+    const p = pendingPick(f);
+    if (p) store.set({ pickTarget: { field: p.field, accept: p.accept } });
     // esboço com contornos sobrepostos: pedir logo as regiões (como no SolidWorks)
     if ((f.type === "extrude" || f.type === "revolve") && f.sketch && st.result?.sketches[f.sketch]?.profiles.errors.length) store.set({ pickTarget: { field: "regions", accept: ["region"] } });
   }, [e.id]);
 
   const Ui = featureUi(f.type);
+  const pending = pendingPick(f);
 
   return (
     <div class="property-panel">
@@ -43,7 +42,23 @@ export function PropertyPanel() {
       <HelpCard h={helpForFeature(f)} />
       <Field label="Nome"><input value={f.name} onInput={(ev) => up({ name: (ev.target as HTMLInputElement).value })} /></Field>
       <Ui f={f} up={up} before={before} />
-      <StatusBlock status={status} title={FEATURE_LABELS[f.type]} />
+      {/* ainda sem referências: o erro do núcleo é só «falta escolher», que o seletor acima já pede */}
+      {!pending && <StatusBlock status={status} title={FEATURE_LABELS[f.type]} />}
     </div>
   );
+}
+
+type Pending = { field: string; accept: ("edge" | "face")[] };
+
+/** Referências obrigatórias ainda vazias: o que escolher no modelo. */
+function pendingPick(f: Feature): Pending | null {
+  switch (f.type) {
+    case "fillet": case "chamfer":
+      return f.refs.length ? null : { field: "refs", accept: ["edge", "face"] };
+    case "shell": case "draft": case "offsetSurface": case "deleteFace": case "untrim": case "replaceFace":
+      return f.faces.length ? null : { field: "faces", accept: ["face"] };
+    case "fill": case "ruled": case "extrapolate":
+      return f.edges.length ? null : { field: "edges", accept: ["edge"] };
+    default: return null;
+  }
 }

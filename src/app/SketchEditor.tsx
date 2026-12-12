@@ -442,7 +442,9 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
 
   const preview = previewOf(ents, S, mouse, drawing);
 
-  const status = !info ? "" : {
+  // sem geometria própria (só referências externas) o solver diz "definido": aqui diz-se o que é
+  const empty = !Object.values(draft.entities).some((e) => !("ext" in e && e.ext));
+  const status = empty ? "Vazio" : !info ? "" : {
     under: `Por definir · ${pl(info.dof, "grau de liberdade", "graus de liberdade")}`,
     defined: "Totalmente definido",
     over: "Restrições a mais",
@@ -635,7 +637,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
         })()}
       </div>
       <div class="sk-status">
-        <span class={`state ${state}`}>{status}</span>
+        <span class={`state ${empty ? "empty" : state}`}>{status}</span>
         {constraintSel.length > 0 && <span>{pl(constraintSel.length, "restrição selecionada", "restrições selecionadas")}</span>}
         {mouse && <span class="muted">x {fmt(mouse[0])} · y {fmt(mouse[1])} mm</span>}
         {msg && <span class="msg">{msg}</span>}
