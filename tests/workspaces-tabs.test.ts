@@ -92,10 +92,20 @@ test("os gestos por omissão de cada espaço correm nesse espaço", () => {
 });
 
 // A barra de cima não repete a fita: o semáforo 🚦 (Reconstruir) vive só na barra de cima,
-// as Variáveis só em Conhecimento.
-test("Reconstruir não se repete na fita; Variáveis ficam em Conhecimento", () => {
+// as Variáveis só em Parâmetros.
+test("Reconstruir não se repete na fita; Variáveis ficam em Parâmetros", () => {
   for (const ws of ["design", "fem", "cfd", "drawing"] as const) for (const kind of ["part", "assembly"] as const)
     for (const t of workspaceTabs(ws, kind)) for (const gr of t.groups) assert.ok(!gr.ids.includes("edit.rebuild"), `${ws}/${kind} ${t.id}`);
-  const kw = workspaceTabs("design", "part").find((t) => t.id === "knowledge")!.groups.flatMap((gr) => gr.ids);
-  assert.ok(kw.includes("edit.variables"));
+  const params = workspaceTabs("design", "part").find((t) => t.id === "params")!.groups.flatMap((gr) => gr.ids);
+  for (const id of ["edit.variables", "kw.panel", "pmi.panel", "feature.external", "script.panel"]) assert.ok(params.includes(id), id);
+});
+
+// «Criar desenho 2D» e o STEP AP242 vivem só no menu Ficheiro, não na fita.
+test("Criar desenho 2D e AP242 só no menu Ficheiro", () => {
+  for (const ws of ["design", "fem", "cfd"] as const) for (const kind of ["part", "assembly"] as const)
+    for (const t of workspaceTabs(ws, kind)) for (const gr of t.groups)
+      for (const id of ["dr.create2d", "export.step242"]) assert.ok(!gr.ids.includes(id), `${ws}/${kind} ${t.id}: ${id}`);
+  assert.ok(commandInWorkspace("dr.create2d", "design", "part"));
+  assert.ok(commandInWorkspace("dr.create2d", "design", "assembly"));
+  assert.ok(!commandInWorkspace("dr.create2d", "drawing", "drawing"));
 });

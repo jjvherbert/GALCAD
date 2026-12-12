@@ -26,7 +26,7 @@ async function main() {
     await p.evaluate((t) => { localStorage.clear(); localStorage.setItem("cad-prototipo:autosave", t); }, fs.readFileSync(path.join(__dirname, "fixtures/pmi.cadp.json"), "utf8"));
     await p.reload(); await settle();
 
-    await p.click("[role=tab]:has-text('PMI')");
+    await p.click("[role=tab]:has-text('Parâmetros')");
     await p.click(".commands button[title^='Anotações PMI']");
     await p.waitForSelector(".pmi-panel");
     await p.waitForFunction(() => /todas válidas/.test(document.querySelector(".pmi-panel")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});

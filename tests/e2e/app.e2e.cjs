@@ -60,10 +60,10 @@ async function main() {
     const volume = async () => num((await p.textContent(".side-info")).match(/Volume\s*([\d\s,.]+)\s*cm³/)[1]);
     const states = () => p.$$eval(".feat:not(.origin):not(.solids):not(.solid)", (els) => els.map((e) => e.className.replace("feat", "").replace("selected", "").trim()));
     const step = (name) => console.log(`✓ ${name}`);
-    // as Variáveis vivem no separador Conhecimento; volta-se ao separador onde se estava (clique DOM, a caixa já está aberta)
+    // as Variáveis vivem no separador Parâmetros; volta-se ao separador onde se estava (clique DOM, a caixa já está aberta)
     const openVariables = async () => {
       const back = (await p.textContent(".tabs button.on")).trim();
-      await p.click(".tabs button:has-text('Conhecimento')");
+      await p.click(".tabs button:has-text('Parâmetros')");
       await p.click(".commands button:has-text('Variáveis')");
       await p.waitForSelector(".modal");
       await p.locator(`.tabs button:text-is('${back}')`).evaluate((b) => b.click());

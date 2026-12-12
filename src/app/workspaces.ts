@@ -35,7 +35,6 @@ const DESIGN_TABS: Tab[] = [
       { title: "Furos", ids: ["feature.hole"] },
       { title: "Acabamento", ids: ["feature.fillet", "feature.chamfer", "feature.shell", "feature.draft"] },
       { title: "Padrões", ids: ["feature.linearPattern", "feature.circularPattern", "feature.mirror"] },
-      { title: "Desenho", ids: ["dr.create2d"] },
     ],
   },
   {
@@ -63,9 +62,14 @@ const DESIGN_TABS: Tab[] = [
   },
   { id: "refs", label: "Referências", groups: [{ title: "Geometria de referência", ids: ["feature.plane", "feature.axis", "feature.csys"] }] },
   { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["evaluate.measure", "edit.forceRebuild"] }, { title: "Análise de superfícies", ids: ["analysis.zebra", "analysis.curvature", "analysis.draft", "analysis.deviation"] }] },
-  { id: "knowledge", label: "Conhecimento", groups: [{ title: "Knowledgeware", ids: ["kw.panel", "edit.variables"] }, { title: "Publicação", ids: ["feature.external"] }] },
-  { id: "pmi", label: "PMI", groups: [{ title: "PMI 3D e atributos", ids: ["pmi.panel"] }, { title: "Exportar", ids: ["export.step242"] }] },
-  { id: "automation", label: "Automação", groups: [{ title: "Scripts", ids: ["script.panel"] }, { title: "Análise integrada", ids: ["galkeel.panel", "calc.panel"] }] },
+  // tudo o que não é geometria num só separador: variáveis e regras, PMI, referências entre peças e automação.
+  // «Criar desenho 2D» e o STEP AP242 estão no menu Ficheiro (um só sítio para criar e exportar).
+  { id: "params", label: "Parâmetros", groups: [
+    { title: "Variáveis e regras", ids: ["edit.variables", "kw.panel"] },
+    { title: "PMI", ids: ["pmi.panel"] },
+    { title: "Publicação", ids: ["feature.external"] },
+    { title: "Automação", ids: ["script.panel", "galkeel.panel", "calc.panel"] },
+  ] },
   { id: "modules", label: "Módulos", groups: [{ title: "Módulos", get ids() { return activePlugins(store.state.settings.plugins).flatMap((p) => Object.keys(p.kinds).map((k) => `plugin.${p.id}.${k}`)); } }] },
 ];
 
@@ -74,7 +78,6 @@ const ASM_TABS: Tab[] = [
     { title: "Componentes", ids: ["asm.insert"] },
     { title: "Restrições", ids: ["asm.mate.coincident", "asm.mate.concentric", "asm.mate.parallel", "asm.mate.perpendicular", "asm.mate.distance", "asm.mate.angle", "asm.mate.tangent", "asm.mate.lock"] },
     { title: "BOM", ids: ["asm.bom"] },
-    { title: "Desenho", ids: ["dr.create2d"] },
   ] },
   { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["edit.forceRebuild", "asm.interference"] }] },
 ];
@@ -152,6 +155,7 @@ export function commandInWorkspace(id: string, ws: Workspace, kind: DocKind): bo
   // separador Features — fora dos separadores, mas continuam no teclado e na barra de atalhos
   if (id === "sketch.new" || id.startsWith("sk.")) return modelingAllowed(ws, kind);
   if (/^(view|edit|ws|file|export|ui)\./.test(id) || id === "sim.panel") return true;
+  if (id === "dr.create2d") return kind !== "drawing"; // menu Ficheiro, a partir de uma peça ou montagem
   if (id.startsWith("sim.add.")) return ws === "fem" && kind !== "drawing";
   if (id.startsWith("sim.new.cfd")) return ws === "cfd" && kind !== "drawing";
   if (id.startsWith("sim.new.")) return ws === "fem" && kind !== "drawing";

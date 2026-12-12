@@ -29,7 +29,7 @@ async function main() {
     await p.reload(); await settle();
     const vol0 = await p.textContent(".side-info");
 
-    await p.click("[role=tab]:has-text('Automação')");
+    await p.click("[role=tab]:has-text('Parâmetros')");
     await p.click(".commands button[title^='Scripts']");
     await p.waitForSelector(".script-panel");
     await p.selectOption(".script-panel select[aria-label='Scripts guardados e exemplos']", { label: "Varrimento paramétrico (massa e dimensões)" });
@@ -64,7 +64,7 @@ async function main() {
       await p.fill(".sim-panel label.field:has-text('Endereço') input", `http://127.0.0.1:${AGENT}`); await p.press(".sim-panel label.field:has-text('Endereço') input", "Tab");
       await p.fill(".sim-panel input[type=password]", TOKEN);
       await p.click(".ws-button"); await p.click(".ws-menu button:has-text('Design')");
-      await p.click("[role=tab]:has-text('Automação')");
+      await p.click("[role=tab]:has-text('Parâmetros')");
       await p.click(".commands button[title^='Scripts']");
       await p.selectOption(".script-panel select[aria-label='Scripts guardados e exemplos']", { label: "Simulações em série + superfície de resposta" });
       await p.click(".script-panel button:has-text('Correr script')");
