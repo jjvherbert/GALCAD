@@ -66,7 +66,7 @@ export function Toolbar() {
     const key = c.keys?.[0];
     return (
       <div class="group sketch-fixed" aria-label="Esboço">
-        <button class={sketching ? "cmd on" : "cmd"} aria-pressed={sketching} aria-label={`${c.label}${key ? ` (${key})` : ""}`} title={HELP[id] ? undefined : c.label} disabled={editing} onMouseEnter={(e) => showTip(id, e.currentTarget)} onMouseLeave={hideTip} onFocus={(e) => showTip(id, e.currentTarget)} onBlur={hideTip} onClick={() => { hideTip(); runCommand(id); }}>
+        <button class={sketching ? "cmd on" : "cmd"} aria-pressed={sketching} aria-label={`${c.label}${key ? ` (${key})` : ""}`} title={HELP[id] ? undefined : `${c.label}${key ? ` (${key})` : ""}`} disabled={editing} onMouseEnter={(e) => showTip(id, e.currentTarget)} onMouseLeave={hideTip} onFocus={(e) => showTip(id, e.currentTarget)} onBlur={hideTip} onClick={() => { hideTip(); runCommand(id); }}>
           <span class="ic">{c.icon ?? "✎"}</span><span class="lb">{id === "sketch.new" ? "Esboço" : c.short}</span>
         </button>
       </div>
@@ -118,8 +118,8 @@ export function Toolbar() {
         {/* com um esboço aberto, ↶/↷ desfazem o esboço (uma só pilha visível, como no SolidWorks) */}
         <button title={`Desfazer ${undo.undoLabel ?? ""} (Ctrl+Z)`} aria-label="Desfazer" disabled={editing || !undo.canUndo} onClick={() => runCommand("edit.undo")}>↶</button>
         <button title={`Refazer ${undo.redoLabel ?? ""} (Ctrl+Y)`} aria-label="Refazer" disabled={editing || !undo.canRedo} onClick={() => runCommand("edit.redo")}>↷</button>
-        {/* semáforo de reconstrução só onde se modela (como no SolidWorks); Ctrl+B funciona em todo o lado */}
-        {st.workspace === "design" && st.active.kind !== "drawing" && <button title="Reconstruir (Ctrl+B)" aria-label="Reconstruir" onClick={() => runCommand("edit.rebuild")}>🚦</button>}
+        {/* botão de reconstrução só onde se modela (como no SolidWorks); Ctrl+B funciona em todo o lado */}
+        {st.workspace === "design" && st.active.kind !== "drawing" && <button title="Reconstruir o modelo (Ctrl+B)" aria-label="Reconstruir" onClick={() => runCommand("edit.rebuild")}>⟳</button>}
         <button title="Definições (Ctrl+,)" aria-label="Definições" onClick={() => runCommand("edit.settings")}>⚙</button>
         <button title="Barra de atalhos (S)" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); store.set({ shortcutBar: { at: [r.left, r.bottom + 4] } }); }} aria-label="Comandos">🔍<span class="tb-lb"> Comandos <kbd>S</kbd></span></button>
         <nav class="tabs" role="tablist" aria-label="CommandManager">

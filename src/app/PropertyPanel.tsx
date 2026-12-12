@@ -33,10 +33,11 @@ export function PropertyPanel() {
     <div class="property-panel">
       <header>
         {/* o rótulo de um tipo de plugin é um nome próprio (género variável): sem «Nova» */}
-        <h2>{e.isNew && f.type !== "plugin" ? `Nova ${featureLabel(f).toLowerCase()}` : featureLabel(f)}</h2>
+        <h2>{e.isNew && f.type !== "plugin" ? `Nova ${featureLabel(f).toLowerCase()}` : `A editar: ${f.name || featureLabel(f)}`}</h2>
+        {/* a fita fica inativa durante a edição: estes são os únicos dois caminhos de saída */}
         <div class="actions">
-          <button class="primary" onClick={() => store.confirmEdit()} disabled={st.busy && !st.result} title="Confirmar (Enter)">✓ OK</button>
-          <button onClick={() => store.cancelEdit()} title="Cancelar (Esc)">✕</button>
+          <button class="primary" onClick={() => store.confirmEdit()} disabled={st.busy && !st.result} title="Aceitar e reconstruir (Enter)">✓ Aceitar <kbd>Enter</kbd></button>
+          <button onClick={() => store.cancelEdit()} title="Cancelar e repor (Esc)">✕ Cancelar <kbd>Esc</kbd></button>
         </div>
       </header>
       <HelpCard h={helpForFeature(f)} />
