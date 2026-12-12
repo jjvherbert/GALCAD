@@ -38,7 +38,7 @@ async function main() {
     await page.goto(`${URL}/host-e2e.html`);
     const p = page.frameLocator("#cad");
     await p.locator(".statusbar:has-text('Reconstruído')").waitFor({ timeout: 90000 });
-    await p.locator("[role=tab]:has-text('Automação')").click();
+    await p.locator("[role=tab]:has-text('Parâmetros')").click();
     await p.locator(".commands button[title^='Galkeel']").click();
     await p.locator(".galkeel-panel").waitFor();
     check("painel com o registo e o painel do casco", (await p.locator(".galkeel-panel input[aria-label='Nome do painel 1']").inputValue()) === "Fundo AV" && /galkeel-calculadora/.test(await p.locator(".galkeel-panel").textContent()));
@@ -54,7 +54,7 @@ async function main() {
       await p.locator(".sim-panel label.field:has-text('Endereço') input").press("Tab");
       await p.locator(".sim-panel input[type=password]").fill(TOKEN);
       await p.locator(".ws-button").click(); await p.locator(".ws-menu button:has-text('Design')").click();
-      await p.locator("[role=tab]:has-text('Automação')").click();
+      await p.locator("[role=tab]:has-text('Parâmetros')").click();
       await p.locator(".commands button[title^='Galkeel']").click();
       await p.locator(".galkeel-panel button:has-text('Verificar com FEM')").click();
       await p.locator(".galkeel-panel table.data td:has-text('/80.8')").waitFor({ timeout: 300000 });

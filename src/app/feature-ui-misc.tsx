@@ -165,7 +165,7 @@ export const MISC_UI: { readonly [K in MiscUiType]: FeatureUi<K> } = {
             {pubs.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.ref.kind === "feature" ? "feature" : p.ref.kind === "body" ? "corpo" : p.ref.kind === "face" ? "face" : "aresta"})</option>)}
           </select>
         </Field>
-        {src && !pubs.length && <p class="field-hint">Publique primeiro a geometria na peça de origem (Conhecimento → Publicações).</p>}
+        {src && !pubs.length && <p class="field-hint">Publique primeiro a geometria na peça de origem (Parâmetros › Regras e configs. › Publicações).</p>}
         <p class="muted">Estado: {f.mode === "frozen" ? "congelada (não acompanha a origem)" : "ligada (atualiza com a origem)"}</p>
         <div class="row">
           {f.mode === "linked"
