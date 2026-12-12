@@ -190,7 +190,7 @@ export function femTopo(ctx: Ctx, s: FemStudy, report: StepReport): FemTopo {
       if (!out.size) throw new Error(`${what}: nenhuma partição corta a face "${nf.name}"`);
       return [...out].sort((a, b) => a - b);
     },
-    note: p.used ? `Partições: ${pl(p.used, "ferramenta divide", "ferramentas dividem")} o sólido em ${pl(p.solids.length, "bloco", "blocos")} com faces de corte partilhadas (malha conforme); cargas, apoios e seeds passam às sub-faces e sub-arestas` : undefined,
+    note: p.used ? `Partições: ${pl(p.used, "ferramenta divide", "ferramentas dividem")} o sólido em ${pl(p.solids.length, "bloco", "blocos")} com faces de corte partilhadas (malha conforme); cargas, apoios e divisões passam às sub-faces e sub-arestas` : undefined,
   };
 }
 
@@ -398,7 +398,7 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
   for (const l of local) for (const t of groups[l.group]) localSize.set(t, Math.min(l.size, localSize.get(t) ?? Infinity));
   const plan = element === "hex" || s.mesh.seeds?.length || s.mesh.mapped?.length || (s.mesh.layers ?? 0) > 1 ? meshPlan({
     solids: geo.solids, faces: geo.faces, edges: geo.edges, size, localSize, element, hexMethod: s.mesh.hexMethod ?? "auto", names: geo.names,
-    seeds: (s.mesh.seeds ?? []).map((sd, i) => ({ tags: geo.edgeTags(sd.edges, `Seed ${i + 1}`), mode: sd.mode, value: evalParam(sd.value, sc, `Seed ${i + 1}`), bias: sd.bias === undefined || sd.bias === "" ? 1 : evalParam(sd.bias, sc, `Seed ${i + 1}: razão`), biasAt: sd.biasAt ?? "start", biasPoint: sd.biasPoint })),
+    seeds: (s.mesh.seeds ?? []).map((sd, i) => ({ tags: geo.edgeTags(sd.edges, `Divisões ${i + 1}`), mode: sd.mode, value: evalParam(sd.value, sc, `Divisões ${i + 1}`), bias: sd.bias === undefined || sd.bias === "" ? 1 : evalParam(sd.bias, sc, `Divisões ${i + 1}: razão`), biasAt: sd.biasAt ?? "start", biasPoint: sd.biasPoint })),
     mapped: s.mesh.mapped?.length ? tags(s.mesh.mapped, "Faces mapeadas") : [], layers: s.mesh.layers,
   }) : undefined;
   report.warnings.push(...(plan?.warnings ?? []));
@@ -565,10 +565,10 @@ export function studyPlan(ctx: Ctx, s: FemStudy): StudyPlan {
     if (v > 0) for (const t of topo.faceTags(l.faces, `Refinamento ${i + 1}`)) localSize.set(t, Math.min(v, localSize.get(t) ?? Infinity));
   }, undefined));
   const seeds = (s.mesh.seeds ?? []).flatMap((sd, i) => tryDo(() => {
-    const value = evalParam(sd.value, sc, `Seed ${i + 1}`);
-    const bias = sd.bias === undefined || sd.bias === "" ? 1 : evalParam(sd.bias, sc, `Seed ${i + 1}: razão`);
-    if (!(value > 0) || !(bias >= 1)) throw new Error(`Seed ${i + 1}: valor positivo e razão ≥ 1`);
-    return [{ tags: edgeTags(sd.edges, `Seed ${i + 1}`), mode: sd.mode, value, bias, biasAt: sd.biasAt ?? "start" as const, biasPoint: sd.biasPoint }];
+    const value = evalParam(sd.value, sc, `Divisões ${i + 1}`);
+    const bias = sd.bias === undefined || sd.bias === "" ? 1 : evalParam(sd.bias, sc, `Divisões ${i + 1}: razão`);
+    if (!(value > 0) || !(bias >= 1)) throw new Error(`Divisões ${i + 1}: valor positivo e razão ≥ 1`);
+    return [{ tags: edgeTags(sd.edges, `Divisões ${i + 1}`), mode: sd.mode, value, bias, biasAt: sd.biasAt ?? "start" as const, biasPoint: sd.biasPoint }];
   }, []));
   const mapped = s.mesh.mapped?.length ? tryDo(() => topo.faceTags(s.mesh.mapped!, "Faces mapeadas"), []) : [];
   const input: PlanInput = { solids: topo.solids.length ? topo.solids : [solid], faces: allFaces, edges: allEdges, size, localSize, element: s.mesh.element ?? "tet", hexMethod: s.mesh.hexMethod ?? "auto", seeds, mapped, layers: s.mesh.layers };

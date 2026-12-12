@@ -106,8 +106,8 @@ export function meshPlan(p: PlanInput): MeshPlan {
   // seeds do utilizador por aresta (a última seed numa aresta prevalece)
   const seedOf = new Map<number, { n: number; seed: PlanSeed }>();
   for (const sd of p.seeds) {
-    if (!(sd.value > 0)) throw new Error("Seed: o valor tem de ser positivo");
-    if (!(sd.bias >= 1)) throw new Error("Seed: a razão de distribuição tem de ser ≥ 1 (maior / menor elemento)");
+    if (!(sd.value > 0)) throw new Error("Divisões: o valor tem de ser positivo");
+    if (!(sd.bias >= 1)) throw new Error("Divisões: a razão de distribuição tem de ser ≥ 1 (maior / menor elemento)");
     for (const t of sd.tags) seedOf.set(t, { n: sd.mode === "count" ? Math.max(1, Math.round(sd.value)) : Math.max(1, Math.ceil(edgeInfo(t).length / sd.value - 1e-9)), seed: sd });
   }
   // tamanho efetivo de uma aresta: o menor entre o global e os locais das faces que a contêm
@@ -150,7 +150,7 @@ export function meshPlan(p: PlanInput): MeshPlan {
   for (const members of classes.values()) {
     const seeded = members.filter((t) => seedOf.has(t));
     const ns = [...new Set(seeded.map((t) => seedOf.get(t)!.n))];
-    if (ns.length > 1) warnings.push(`Seeds incompatíveis nas arestas opostas ${seeded.join(", ")} (${ns.join(" vs ")} elementos): usado o maior — numa malha mapeada as arestas opostas têm o mesmo n.º de elementos`);
+    if (ns.length > 1) warnings.push(`Divisões incompatíveis nas arestas opostas ${seeded.join(", ")} (${ns.join(" vs ")} elementos): usado o maior — numa malha mapeada as arestas opostas têm o mesmo n.º de elementos`);
     const n = seeded.length ? Math.max(...ns) : Math.max(...members.map((t) => atLeast(t, want(t))));
     // distribuição: a das seeds; as arestas sem seed seguem a primeira seed com distribuição, no mesmo sentido geométrico
     const ref = seeded.find((t) => seedOf.get(t)!.seed.bias !== 1);
@@ -180,6 +180,6 @@ export function meshPlan(p: PlanInput): MeshPlan {
   if (tri) notes.push(`${pl(tri, "face mapeada triangular", "faces mapeadas triangulares")}: as 3 arestas com o mesmo n.º de elementos${p.element === "hex" ? ", triângulos no canto degenerado" : ""}`);
   if (thinCount) notes.push(`${pl(thinCount, "aresta", "arestas")} na espessura com ≥ ${layers} elementos${p.element === "tet" ? " (em tetraedros só nas arestas; o interior das faces segue o tamanho global — para camadas reais usar hexaedros ou tamanho ≤ espessura / camadas)" : ""}`);
   const user = curves.filter((c) => c.user).length;
-  if (user) notes.push(pl(user, "aresta com seed", "arestas com seed"));
+  if (user) notes.push(pl(user, "aresta com divisões", "arestas com divisões"));
   return { hexMethod: method, volumes: volumes.length ? volumes : undefined, surfaces: surfaces.size ? [...surfaces].sort((a, b) => a - b) : undefined, curves: curves.length ? curves : undefined, warnings, notes, blocks: hexable };
 }

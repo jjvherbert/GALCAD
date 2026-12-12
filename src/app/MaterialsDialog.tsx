@@ -13,9 +13,9 @@ const FIELDS: [Exclude<Key, "name" | "source" | "curve">, string, string, number
   ["nu", "Coeficiente de Poisson ν", "", 1, true],
   ["density", "Massa volúmica ρ", "g/cm³", 1, true],
   ["alpha", "Dilatação térmica α", "10⁻⁶/K", 1e-6, false],
-  ["k", "Condutividade k", "W/(m·K)", 1, false],
+  ["k", "Condutividade", "W/(m·K)", 1, false],
   ["yield", "Tensão de cedência", "MPa", 1, false],
-  ["tangent", "Módulo tangente Et", "MPa", 1, false],
+  ["tangent", "Módulo tangente", "MPa", 1, false],
 ];
 
 const fmt = (v: number | undefined, scale = 1) => (v === undefined ? "" : String(Number((v / scale).toPrecision(10))));
@@ -157,7 +157,7 @@ export function MaterialsDialog() {
                   <textarea rows={4} value={draft.curve} onInput={set("curve")} placeholder={"opcional, ex.:\n235; 0\n270; 0,01\n320; 0,05"} spellcheck={false} />
                 </label>
                 <label class="row"><span>Fonte / notas</span><input value={draft.source} onInput={set("source")} placeholder="ex.: ficha técnica do fornecedor" /></label>
-                <p class="muted">* obrigatório. Sem k não há análise térmica; sem cedência não há fator de segurança nem plasticidade. Para endurecimento use Et (bilinear) ou a curva (multilinear), não os dois.</p>
+                <p class="muted">* obrigatório. Sem condutividade não há análise térmica; sem cedência não há fator de segurança nem plasticidade. Para endurecimento use o módulo tangente (bilinear) ou a curva (multilinear), não os dois.</p>
                 {!!errors.length && <ul class="mat-errors" role="alert">{errors.map((x) => <li key={x}>{x}</li>)}</ul>}
                 <div class="actions"><span class="grow" />
                   {dirty && <button onClick={() => { setDraft(initial.current); setErrors([]); }}>Repor</button>}
