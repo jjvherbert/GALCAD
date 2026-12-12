@@ -3,6 +3,7 @@ import { useEffect } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { BodyOp, CadDocument, Expr, TopoRef } from "../doc/types.ts";
 import { evalExpr } from "../doc/expr.ts";
+import { topoLabel } from "../doc/topo-label.ts";
 import { type Pick, pickHandlers, store, useStoreKeys } from "./store.ts";
 
 /** Operações booleanas de um corpo novo sobre o existente. */
@@ -71,43 +72,11 @@ export function Check({ label, value, onChange }: { label: string; value: boolea
   );
 }
 
-/** Nome legível de um nome topológico. */
+/** Nome legível de um nome topológico; na montagem ativa, o prefixo de componente vira o nome do componente. */
 export function describeName(doc: CadDocument, name: string): string {
-  const fname = (id: string) => doc.features.find((f) => f.id === id)?.name ?? id;
-  const edge = /^\{(.*)\}(#\d+)?$/.exec(name);
-  if (edge) {
-    const parts = splitTop(edge[1]).map((p) => describeName(doc, p));
-    return `Aresta: ${parts.join(" / ")}`;
-  }
-  const m = /^(f\d+):(.*)$/.exec(name);
-  if (!m) return name;
-  const [, fid, rest] = m;
-  const inst = /^i(\d+):(.*)$/.exec(rest);
-  if (inst) return `${describeName(doc, inst[2])} (instância ${inst[1]} de ${fname(fid)})`;
-  const role = rest.replace(/~\d+$/, "");
-  const label =
-    role.startsWith("side:") ? `lateral ${role.slice(5)}` :
-    role.startsWith("end:") ? "topo" :
-    role.startsWith("start:") ? "base" :
-    role.startsWith("fil") ? "filete" :
-    role.startsWith("ch") ? "chanfro" :
-    role.startsWith("in:") ? "interior" :
-    role.startsWith("rib") ? "nervura" :
-    role.startsWith("imp") ? `importada ${role.slice(3)}` :
-    /^p\d+:/.test(role) ? `furo ${role.split(":")[1]}` : role;
-  return `${fname(fid)} · ${label}${/~\d+$/.test(rest) ? " (parte)" : ""}`;
-}
-
-function splitTop(s: string): string[] {
-  const out: string[] = [];
-  let d = 0, cur = "";
-  for (const ch of s) {
-    if (ch === "{") d++;
-    if (ch === "}") d--;
-    if (ch === "&" && d === 0) { out.push(cur); cur = ""; } else cur += ch;
-  }
-  out.push(cur);
-  return out;
+  const { project, active } = store.state;
+  const assembly = active.kind === "assembly" ? project.assemblies.find((a) => a.id === active.id) : undefined;
+  return topoLabel(doc, name, { project, assembly });
 }
 
 /** Regista o handler de um campo de seleção no 3D; o campo fica ativo quando é o `pickTarget`. */
