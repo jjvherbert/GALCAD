@@ -4,6 +4,7 @@ import { THERMAL_LOADS, STRUCT_LOADS, loadEdges, loadFaces } from "../doc/study.
 import { type ConvergenceConfig, DEFAULT_CONVERGENCE, type StoredConvergence, type FemLoad, type FemStudy, type SimMesh, type Study, newCfdStudy, newFemStudy } from "../doc/study.ts";
 import type { AssemblyDoc } from "../doc/project.ts";
 import { checkStudy } from "../sim/modelcheck.ts";
+import { CONDITION_TERMS, type ConditionKind } from "../sim/terms.ts";
 import { store } from "./store.ts";
 import { type GeomSnapshot, assemblySnapshot, geomRev, markDonePatch, partSnapshot, stepIssues, touchUser, validate } from "./workflow.ts";
 import { allMaterials } from "./material-library.ts";
@@ -267,11 +268,8 @@ export function patchMesh(f: (m: SimMesh) => Partial<SimMesh>) {
   store.set({ simStudy: s.id, simSection: "mesh" });
 }
 
-/** Cores das condições no 3D (apoios em azul, cargas em âmbar/vermelho, térmicas em laranja/ciano; CFD: entrada verde, saída vermelha). */
-export const CONDITION_COLORS: Record<FemLoad["kind"] | "inlet" | "outlet", number> = {
-  fixed: 0x2563eb, pointForce: 0xf59e0b, symmetry: 0x7c3aed, displacement: 0x0891b2, force: 0xf59e0b, pressure: 0xdc2626, gravity: 0xf59e0b, spring: 0x059669, mass: 0x9333ea, coupling: 0xdb2777,
-  temperature: 0xef4444, convection: 0x06b6d4, heatFlux: 0xf97316, thermalField: 0xea580c, inlet: 0x16a34a, outlet: 0xdc2626,
-};
+/** Cores das condições no 3D (definidas em `sim/terms.ts`). */
+export const CONDITION_COLORS = Object.fromEntries(Object.entries(CONDITION_TERMS).map(([k, t]) => [k, t.color])) as Record<ConditionKind, number>;
 
 /** Faces (nome no 3D) e arestas (`edge:nome`) → cor da condição, para o estudo ativo do espaço FEM/CFD. */
 export function conditionFaceColors(): Map<string, number> | null {

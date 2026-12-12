@@ -81,7 +81,7 @@ async function main() {
     await p.click(".tabs button:has-text('Cargas e apoios')");
     await p.waitForSelector(`${P} .pm-title:has-text('Cargas e apoios')`);
     const panel = await p.textContent(P);
-    check("separador abre a secção (cargas no painel)", /Encastramento/.test(panel) && /Força total/.test(panel) && /Encastrar/.test(await p.textContent(".tb-row.commands")), panel.slice(0, 200));
+    check("separador abre a secção (cargas no painel)", /Encastramento/.test(panel) && /Força/.test(panel) && /Encastrar/.test(await p.textContent(".tb-row.commands")), panel.slice(0, 200));
     // C1c: a vista 3D mostra o passo atual (o resto esbatido); «Ver tudo» repõe; trocar de secção não cria geometrias
     const vds = () => p.$eval(".viewport", (e) => ({ layers: e.dataset.sectionLayers, dim: e.dataset.dim, geoms: Number(e.dataset.geoms) }));
     let v = await vds();

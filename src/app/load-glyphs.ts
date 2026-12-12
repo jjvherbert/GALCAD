@@ -3,6 +3,7 @@
 import { type FemStudy, loadEdges, loadFaces } from "../doc/study.ts";
 import { evalExpr, type Scope } from "../doc/expr.ts";
 import { csysAxes, csysToGlobal, type V3 } from "../sim/case.ts";
+import { conditionColor } from "../sim/terms.ts";
 
 export type GlyphKind = "force" | "pointForce" | "coupling" | "pressure" | "gravity";
 
@@ -25,10 +26,6 @@ export interface LoadGlyph {
   /** Comprimento relativo da seta (0.25..1) face à maior carga da mesma grandeza. */
   scale: number;
 }
-
-/** Cores por carga (com uma só carga usa-se a cor do tipo, a mesma das faces). */
-export const GLYPH_PALETTE = [0xf59e0b, 0x7c3aed, 0x0891b2, 0x16a34a, 0xdb2777, 0x92400e, 0x2563eb, 0x65a30d];
-const TYPE_COLOR: Record<GlyphKind, number> = { force: 0xf59e0b, pointForce: 0xf59e0b, coupling: 0xdb2777, pressure: 0xdc2626, gravity: 0xf59e0b };
 
 /** Grandeza física (as setas só se comparam dentro da mesma). */
 export const glyphQuantity = (k: GlyphKind) => (k === "pressure" ? "p" : k === "gravity" ? "g" : "f");
@@ -87,9 +84,9 @@ export function loadGlyphs(s: FemStudy, scope: Scope, key: (name: string) => str
   const shown = out.filter((g) => g.mag > 0 && Number.isFinite(g.mag));
   const max = new Map<string, number>();
   for (const g of shown) max.set(glyphQuantity(g.kind), Math.max(max.get(glyphQuantity(g.kind)) ?? 0, g.mag));
-  return shown.map((g, i) => ({
+  return shown.map((g) => ({
     ...g,
-    color: shown.length === 1 ? TYPE_COLOR[g.kind] : GLYPH_PALETTE[i % GLYPH_PALETTE.length],
+    color: conditionColor(g.kind),
     scale: Math.max(0.25, g.mag / max.get(glyphQuantity(g.kind))!),
   }));
 }
@@ -102,5 +99,3 @@ export function glyphMagnitude(g: Pick<LoadGlyph, "kind" | "mag" | "p">): string
   if (g.kind === "gravity") return `${fmt(g.mag / 1000)} m/s²`;
   return `${fmt(g.mag)} N`;
 }
-
-export const GLYPH_LABELS: Record<GlyphKind, string> = { force: "Força", pointForce: "Força pontual", coupling: "Acoplamento", pressure: "Pressão", gravity: "Gravidade" };

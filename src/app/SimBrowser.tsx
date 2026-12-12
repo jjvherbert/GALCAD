@@ -2,7 +2,7 @@
 // Info do Femap: estudos e, em cada um, as secções do modelo (estudo, material, cargas e apoios,
 // contacto, malha, sondas, resolver, resultados) com um resumo e o estado. Clicar abre a secção no
 // painel à direita; o 3D mostra o resultado do estudo escolhido.
-import type { CfdStudy, FemLoad, FemStudy, Study } from "../doc/study.ts";
+import type { CfdStudy, FemStudy, Study } from "../doc/study.ts";
 import type { CadDocument } from "../doc/types.ts";
 import { deletePartition, focusPartition, setPartitionSuppressed } from "./partition-actions.ts";
 import { partitionLabel, partitionSummary } from "./partition-label.ts";
@@ -11,6 +11,7 @@ import { type SimSection, store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
 import { CONDITION_COLORS, activeStudies, activeStudy, deleteStudy, updateStudy } from "./sim-actions.ts";
 import { checkStudy, checkSummary } from "../sim/modelcheck.ts";
+import { conditionName } from "../sim/terms.ts";
 import { loadEdges, loadFaces } from "../doc/study.ts";
 import { pl } from "../doc/plural.ts";
 import { type StepInfo, type StepState } from "./workflow.ts";
@@ -19,10 +20,6 @@ import { activeStepStates } from "./workflow-actions.ts";
 const BADGE: Record<StepState, string> = { "por fazer": "todo", "em curso": "doing", "concluído": "done", "desatualizado": "stale" };
 const BADGE_MARK: Record<StepState, string> = { "por fazer": "", "em curso": "…", "concluído": "✓", "desatualizado": "↻" };
 
-const LOAD_SHORT: Record<FemLoad["kind"], string> = {
-  fixed: "Encastramento", displacement: "Deslocamento", symmetry: "Simetria", pointForce: "Força pontual", force: "Força", pressure: "Pressão", gravity: "Gravidade", spring: "Mola", mass: "Massa", coupling: "Acoplamento",
-  temperature: "Temperatura", convection: "Convecção", heatFlux: "Fluxo de calor", thermalField: "Campo de temperatura",
-};
 const ANALYSIS: Record<FemStudy["analysis"], string> = { static: "Estática", modal: "Modal", buckling: "Encurvadura", dynamic: "Dinâmica", thermal: "Térmica" };
 const SOLVER: Record<string, string> = { calculix: "CalculiX", code_aster: "code_aster", openradioss: "OpenRadioss", openfoam: "OpenFOAM", su2: "SU2" };
 
@@ -44,7 +41,7 @@ function femNodes(s: FemStudy, asm: boolean, hasResult: boolean, doc: Pick<CadDo
       state: structural && !supports && s.analysis !== "modal" ? "warn" : loads.length ? "ok" : "todo",
       children: loads.map((l) => {
         const edges = loadEdges(s, l).length;
-        return { label: LOAD_SHORT[l.kind], detail: edges ? pl(edges, "aresta", "arestas") : "faces" in l ? pl(loadFaces(s, l).length, "face", "faces") : "", color: CONDITION_COLORS[l.kind], edges: edges > 0 };
+        return { label: conditionName(l.kind), detail: edges ? pl(edges, "aresta", "arestas") : "faces" in l ? pl(loadFaces(s, l).length, "face", "faces") : "", color: CONDITION_COLORS[l.kind], edges: edges > 0 };
       }),
     },
     ...(asm ? [{ section: "contact" as const, icon: "⧉", label: "Contacto", detail: ({ bonded: "colado", friction: `atrito μ = ${s.contact?.mu ?? 0.3}`, none: "sem ligação" } as Record<string, string>)[s.contact?.mode ?? "bonded"], state: "ok" as const }] : []),
@@ -75,7 +72,7 @@ function cfdNodes(s: CfdStudy, hasResult: boolean): Node[] {
     { section: "study", icon: "⚙", label: "Estudo", detail: `${s.regime === "internal" ? "Interno" : "Externo"} · ${SOLVER[s.solver]} · ${s.turbulence === "laminar" ? "laminar" : s.turbulence}`, state: "ok" },
     {
       section: "conditions", icon: "⇉", label: "Fluido e fronteiras", detail: s.fluid.name, state: s.regime === "internal" && !(s.inlet?.faces.length && s.outlet?.faces.length) ? "warn" : "ok",
-      children: s.regime === "internal" ? [{ label: "Entrada", detail: pl(s.inlet?.faces.length ?? 0, "face", "faces"), color: CONDITION_COLORS.inlet }, { label: "Saída", detail: pl(s.outlet?.faces.length ?? 0, "face", "faces"), color: CONDITION_COLORS.outlet }] : [],
+      children: s.regime === "internal" ? [{ label: conditionName("inlet"), detail: pl(s.inlet?.faces.length ?? 0, "face", "faces"), color: CONDITION_COLORS.inlet }, { label: conditionName("outlet"), detail: pl(s.outlet?.faces.length ?? 0, "face", "faces"), color: CONDITION_COLORS.outlet }] : [],
     },
     { section: "mesh", icon: "▦", label: "Malha", detail: `${s.mesh.size} mm`, state: "ok" },
     convNode(s),

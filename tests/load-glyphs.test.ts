@@ -1,7 +1,7 @@
 // Setas das cargas na vista 3D (C1c): avaliação, escala relativa e cores por carga.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { glyphMagnitude, GLYPH_PALETTE, loadGlyphs } from "../src/app/load-glyphs.ts";
+import { glyphMagnitude, loadGlyphs } from "../src/app/load-glyphs.ts";
 import type { FemLoad, FemStudy } from "../src/doc/study.ts";
 
 const face = (name: string) => ({ kind: "face" as const, name });
@@ -31,7 +31,7 @@ test("forças avaliam variáveis e escalam pela maior da mesma grandeza", () => 
   assert.equal(g[0].scale, 1);
   assert.equal(g[1].scale, 0.25);
   assert.equal(g[2].scale, 1, "a pressão compara-se só com pressões");
-  assert.deepEqual(g.map((x) => x.color), GLYPH_PALETTE.slice(0, 3));
+  assert.deepEqual(g.map((x) => x.color), [0xf59e0b, 0xf59e0b, 0xdc2626], "a cor é a do tipo, a mesma das faces");
   assert.equal(glyphMagnitude(g[0]), "1000 N");
 });
 

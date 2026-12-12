@@ -2,7 +2,8 @@
 import { useStoreKeys } from "./store.ts";
 import { sectionView } from "./workflow.ts";
 import { loadGlyphSpecs } from "./sim-actions.ts";
-import { GLYPH_LABELS, glyphMagnitude } from "./load-glyphs.ts";
+import { glyphMagnitude } from "./load-glyphs.ts";
+import { conditionName } from "../sim/terms.ts";
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 
@@ -20,7 +21,7 @@ export function LoadLegend() {
         {glyphs.map((g) => (
           <li key={g.index} data-load={g.index}>
             <i style={{ background: hex(g.color) }} aria-hidden="true" />
-            <span>C{g.index + 1} {GLYPH_LABELS[g.kind]}</span>
+            <span>C{g.index + 1} {conditionName(g.kind)}</span>
             <span class="load-legend-v">{glyphMagnitude(g)}</span>
           </li>
         ))}
