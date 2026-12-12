@@ -163,10 +163,10 @@ export function MatePanel() {
   return (
     <div class="property-panel">
       <header>
-        <h2>{e.isNew ? "Nova restrição" : m.name}</h2>
+        <h2>{e.isNew ? "Nova restrição" : `A editar: ${m.name}`}</h2>
         <div class="actions">
-          <button class="primary" onClick={() => store.confirmMate()} title="Confirmar">✓ OK</button>
-          <button onClick={() => store.cancelMate()} title="Cancelar (Esc)">✕</button>
+          <button class="primary" onClick={() => store.confirmMate()} title="Aceitar a restrição">✓ Aceitar</button>
+          <button onClick={() => store.cancelMate()} title="Cancelar (Esc)">✕ Cancelar <kbd>Esc</kbd></button>
         </div>
       </header>
       <Field label="Nome"><input value={m.name} onInput={(ev) => up({ name: (ev.target as HTMLInputElement).value })} /></Field>
@@ -201,7 +201,7 @@ export function ComponentPanel() {
     <div class="property-panel">
       <header>
         <h2>{c.name}</h2>
-        <div class="actions"><button class="primary" onClick={() => store.set({ componentEdit: null })}>✓ OK</button></div>
+        <div class="actions"><button class="primary" onClick={() => store.set({ componentEdit: null })} title="Fechar (as alterações já estão aplicadas)">✓ Fechar</button></div>
       </header>
       <Field label="Nome"><input value={c.name} onChange={(ev) => set({ name: (ev.target as HTMLInputElement).value })} /></Field>
       <Check label="Fixo (não se move com as restrições)" value={c.fixed ?? idx === 0} onChange={(fixed) => set({ fixed })} />

@@ -91,7 +91,7 @@ test("os gestos por omissão de cada espaço correm nesse espaço", () => {
   }
 });
 
-// A barra de cima não repete a fita: o semáforo 🚦 (Reconstruir) vive só na barra de cima,
+// A barra de cima não repete a fita: o botão ⟳ (Reconstruir) vive só na barra de cima,
 // as Variáveis só em Parâmetros.
 test("Reconstruir não se repete na fita; Variáveis ficam em Parâmetros", () => {
   for (const ws of ["design", "fem", "cfd", "drawing"] as const) for (const kind of ["part", "assembly"] as const)

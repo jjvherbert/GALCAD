@@ -133,7 +133,7 @@ async function main() {
 
     await p.fill(".property-panel .expr input", "15");
     await settle();
-    await p.click(".property-panel button:has-text('OK')");
+    await p.click(".property-panel button:has-text('Aceitar')");
     await settle();
     assert.ok(Math.abs((await volume()) - 108) < 0.01);
     step("extrusão: 108 cm³");
@@ -160,7 +160,7 @@ async function main() {
     await field("Rosca").selectOption("M8");
     await field("Fim").selectOption("blind");
     await settle();
-    await p.click(".property-panel button:has-text('OK')");
+    await p.click(".property-panel button:has-text('Aceitar')");
     await settle();
     const drill = 2 * (Math.PI * 3.4 ** 2 * 10 + (Math.PI * 3.4 ** 2 * (3.4 / Math.tan((59 * Math.PI) / 180))) / 3) / 1000;
     assert.ok(Math.abs((await volume()) - (108 - drill)) < 0.01, `volume com furos ${await volume()}`);
@@ -172,7 +172,7 @@ async function main() {
     await p.mouse.click(vb.x + vb.width / 2, vb.y + vb.height / 2 - 40);
     await p.fill(".property-panel .expr input", "2");
     await settle();
-    await p.click(".property-panel button:has-text('OK')");
+    await p.click(".property-panel button:has-text('Aceitar')");
     await settle();
     assert.ok((await states()).every((s) => s === "ok"), (await states()).join());
     const vBefore = await volume();
@@ -231,7 +231,7 @@ async function main() {
     await p.click(".commands button:has-text('Casco')");
     await p.locator(".property-panel label.field:has(.field-label:text-is('Operação')) select").selectOption("new");
     await settle();
-    await p.click(".property-panel button:has-text('OK')");
+    await p.click(".property-panel button:has-text('Aceitar')");
     await settle();
     await p.click(".feat:has-text('Casco1')");
     assert.match(await p.textContent(".side-info"), /Volume imerso ∇4,8\d m³/);
@@ -284,7 +284,7 @@ async function main() {
     await p.click("button.cmd:has-text('Extrusão')");
     await p.fill(".property-panel .expr input", "20");
     await settle();
-    await p.click(".property-panel button:has-text('OK')");
+    await p.click(".property-panel button:has-text('Aceitar')");
     await settle();
     await p.mouse.click(vb.x + vb.width / 2, vb.y + vb.height / 2 - 40);
     await p.click("button.cmd:has-text('Esboço')");
@@ -305,7 +305,7 @@ async function main() {
     await p.click("button.cmd:has-text('Extrusão')");
     await p.fill(".property-panel .expr input", "5");
     await settle();
-    await p.click(".property-panel button:has-text('OK')");
+    await p.click(".property-panel button:has-text('Aceitar')");
     await settle();
     assert.ok(Math.abs((await volume()) - 127.5) < 0.01, `moldura ${await volume()}`);
     await openVariables();

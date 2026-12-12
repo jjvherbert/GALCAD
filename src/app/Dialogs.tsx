@@ -95,8 +95,8 @@ export function PlaneChooser() {
       <header>
         <h2>Novo esboço</h2>
         <div class="actions">
-          <button class="primary" onClick={() => begin(plane)} title="Começar o esboço no plano escolhido">✓ Começar</button>
-          <button onClick={() => store.set({ choosingPlane: false, pickTarget: null })} title="Cancelar (Esc)">✕</button>
+          <button class="primary" onClick={() => begin(plane)} title="Começar o esboço no plano escolhido (Enter)">✓ Começar <kbd>Enter</kbd></button>
+          <button onClick={() => store.set({ choosingPlane: false, pickTarget: null })} title="Cancelar (Esc)">✕ Cancelar <kbd>Esc</kbd></button>
         </div>
       </header>
       <p class="muted">Clique num plano ou numa face plana do modelo, ou carregue em 1, 2 ou 3 (Enter = Planta).</p>
