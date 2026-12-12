@@ -41,6 +41,18 @@ async function main() {
     const mass = Number(info.match(/Massa \(densidade de cada peça\)\s*([\d\s,.]+)\s*g/)[1].replace(/\s/g, "").replace(",", "."));
     check("massa com a densidade de cada peça", Math.abs(mass - (120 * 7.85 + 16 * 2.7)) < 0.1, String(mass));
 
+    // mate escolhido no 3D: cada clique numa face tem de identificar o componente dono da face
+    await p.click("[role=tab]:has-text('Montagem')");
+    await p.click(".commands button[title^='Restrição: coincidente']"); await settle();
+    const cv = await p.locator(".viewport canvas, canvas").first().boundingBox();
+    for (const [fx, fy] of [[0.45, 0.5], [0.58, 0.45]]) {
+      await p.mouse.move(cv.x + cv.width * fx, cv.y + cv.height * fy); await p.waitForTimeout(300);
+      await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(500);
+    }
+    const mp = await p.textContent(".property-panel");
+    check("mate escolhido no 3D", (mp.match(/<\d+> · (face|aresta)/g) ?? []).length === 2, mp.replace(/\s+/g, " ").slice(0, 200));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+
     await p.click("[role=tab]:has-text('Avaliar')");
     await p.click(".commands button[title^='Deteção de interferências']");
     await p.waitForFunction(() => /interferência|Sem interferências/.test(document.querySelector(".statusbar")?.textContent ?? ""), null, { timeout: 60000 });
