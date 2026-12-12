@@ -201,6 +201,7 @@ table.plies tr.invalid td.ply-label { color: var(--bad); }
 .sk-status .state.defined { color: var(--sk-def); }
 .sk-status .state.over { color: var(--bad); }
 .sk-status .state.unsolved { color: var(--sk-unsolved); }
+.sk-status .state.empty { color: var(--muted); font-weight: 400; }
 /* painel de conflitos: o que tirar quando o esboço está sobredefinido */
 .sk-problems { position: absolute; z-index: 5; left: 8px; bottom: 8px; max-width: min(360px, calc(100% - 16px)); max-height: 40%; overflow: auto; padding: 6px; background: var(--panel); border: 1px solid var(--bad); border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.15); font-size: 12px; animation: sk-bar-in-up .25s var(--ease) both; }
 .sk-problems.unsolved { border-color: var(--sk-unsolved); }
@@ -780,6 +781,7 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .chk button:hover { border-color: var(--ws-accent, #018a8a); transform: translateX(2px); }
 .chk-ic { flex: none; width: 16px; text-align: center; }
 .chk-erro button { border-left: 4px solid var(--bad); } .chk-erro .chk-ic { color: var(--bad); }
+.chk-erro.todo button { border-left-color: var(--muted); } .chk-erro.todo .chk-ic { color: var(--muted); }
 .chk-aviso button { border-left: 4px solid #f59e0b; } .chk-aviso .chk-ic { color: #d97706; }
 .chk-info button { border-left: 4px solid #5b8def; } .chk-info .chk-ic { color: #2563eb; }
 .verdicts { gap: 6px; margin: 6px 0; flex-wrap: nowrap; }

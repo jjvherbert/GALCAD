@@ -3,10 +3,9 @@
 import { THERMAL_LOADS, STRUCT_LOADS, loadEdges, loadFaces } from "../doc/study.ts";
 import { type ConvergenceConfig, DEFAULT_CONVERGENCE, type StoredConvergence, type FemLoad, type FemStudy, type SimMesh, type Study, newCfdStudy, newFemStudy } from "../doc/study.ts";
 import type { AssemblyDoc } from "../doc/project.ts";
-import { checkStudy } from "../sim/modelcheck.ts";
 import { CONDITION_TERMS, type ConditionKind } from "../sim/terms.ts";
 import { store } from "./store.ts";
-import { type GeomSnapshot, assemblySnapshot, geomRev, markDonePatch, partSnapshot, stepIssues, touchUser, validate } from "./workflow.ts";
+import { type GeomSnapshot, assemblySnapshot, geomRev, markDonePatch, partSnapshot, stepIssues, touchUser, blockingCheck } from "./workflow.ts";
 import { allMaterials } from "./material-library.ts";
 import { type LoadGlyph, loadGlyphs } from "./load-glyphs.ts";
 import { type ProbeMarker, probeMarkers } from "./probe-markers.ts";
@@ -104,8 +103,8 @@ export async function runActiveStudy(meshOnly = false, o: { live?: boolean } = {
     // a verificação do modelo apanha antes do solver o que o impede de correr (erros bloqueiam; avisos não);
     // no FEM, sem apoios ou sem cargas (quando o tipo os exige) também bloqueia
     const asm = !!store.activeAssembly();
-    const err = s.physics === "fem" ? validate(s, "todos", asm).find((i) => i.level === "erro") : checkStudy(s, asm).find((i) => i.level === "erro");
-    if (err) { store.set({ error: `${err.text} — ver «Verificação do modelo»`, simSection: "check" }); return { ok: false, skipped: true }; }
+    const err = blockingCheck(s, asm).find((i) => i.level === "erro");
+    if (err) { store.set({ error: `${err.text} — ver «Verificação do modelo»`, simSection: "check", simTried: s.id }); return { ok: false, skipped: true }; }
   }
   const doc = store.activeAssembly()?.id ?? st.doc.id;
   // o cálculo completo guarda com que geometria/materiais/malha foi feito: a malha ao vivo não o troca por uma malha só

@@ -222,9 +222,12 @@ export function checkStudy(s: Study, assembly = false): CheckItem[] {
 
 export const countLevel = (items: CheckItem[], level: CheckLevel) => items.filter((i) => i.level === level).length;
 
-/** Resumo curto para a árvore: «2 erros · 1 aviso» ou «sem problemas». */
-export function checkSummary(items: CheckItem[]): string {
+/**
+ * Resumo curto para a árvore: «2 erros · 1 aviso» ou «sem problemas». Antes de se tentar calcular
+ * (`tried` falso) o que bloqueia diz-se «por completar»: é trabalho por fazer, não uma falha.
+ */
+export function checkSummary(items: CheckItem[], tried = true): string {
   const e = countLevel(items, "erro"), a = countLevel(items, "aviso");
   if (!e && !a) return "sem problemas";
-  return [e && `${e} erro${e > 1 ? "s" : ""}`, a && `${a} aviso${a > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
+  return [e && (tried ? `${e} erro${e > 1 ? "s" : ""}` : `${e} por completar`), a && `${a} aviso${a > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
 }

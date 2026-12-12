@@ -159,7 +159,10 @@ function restore(s: Store, d: unknown, message: string) {
   const project: CadProject = kind === "part" ? { ...p, parts: p.parts.map((x) => (x.id === doc.id ? doc : x)) }
     : kind === "assembly" ? { ...p, assemblies: p.assemblies.map((x) => (x.id === doc.id ? doc : x)) }
     : { ...p, drawings: p.drawings.map((x) => (x.id === doc.id ? doc : x)) };
-  s.set({ project, message, ...(kind === "part" ? { doc } : {}) });
+  // a seleção aponta para nomes da versão anterior: limpa-se para não ficar realce órfão
+  const sel = s.state.selectedFeature;
+  const keep = kind === "part" && sel && doc.features?.some((f) => f.id === sel);
+  s.set({ project, message, selection: [], selectedFeature: keep ? sel : null, ...(kind === "part" ? { doc } : {}) });
   autosave(s);
   s.rebuild(0);
 }

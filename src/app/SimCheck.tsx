@@ -1,8 +1,9 @@
 // Verificação do modelo do painel de simulação.
 import { type Study } from "../doc/study.ts";
-import { store } from "./store.ts";
+import { store, useStoreKeys } from "./store.ts";
 import { Fragment } from "preact";
-import { CAPABILITIES, checkStudy, solverVerdict, usedFeatures } from "../sim/modelcheck.ts";
+import { CAPABILITIES, solverVerdict, usedFeatures } from "../sim/modelcheck.ts";
+import { blockingCheck } from "./workflow.ts";
 
 const ICON = { erro: "✖", aviso: "⚠", info: "ℹ" } as const;
 const SUPPORT = { sim: ["✓", "sim", "Suportado"], parcial: ["◐", "parcial", "Suportado com restrições"], nao: ["✕", "nao", "Não suportado"] } as const;
@@ -11,17 +12,19 @@ const SOLVER_NAME = { calculix: "CalculiX", code_aster: "code_aster", openradios
 
 /** Verificação dos dados do modelo e matriz de compatibilidade por solver (como o Model Check do Abaqus). */
 export function CheckPanel({ s, assembly, up }: { s: Study; assembly: boolean; up: (p: Partial<Study>) => void }) {
-  const items = checkStudy(s, assembly);
+  const items = blockingCheck(s, assembly);
+  // antes de se tentar calcular, o que bloqueia é uma lista do que falta (tom neutro); a vermelho só depois
+  const tried = useStoreKeys("simTried").simTried === s.id;
   const fem = s.physics === "fem" ? s : null;
   const used = fem ? usedFeatures(fem) : [];
   return (
     <>
-      <p class="field-hint">Confere o modelo antes do solver: erros bloqueiam o cálculo, avisos não. Clique num item para ir à secção onde se corrige.</p>
+      <p class="field-hint">O que falta bloqueia o cálculo; os avisos não. Clique num item para ir à secção onde se corrige.</p>
       {items.length === 0 && <div class="kw-item ok"><b>✓ Sem problemas</b><p class="muted">Nada a assinalar nos dados do modelo (não substitui a verificação da malha e da convergência).</p></div>}
       <ul class="check-list">
         {items.map((i, k) => (
-          <li key={k} class={`chk chk-${i.level}`}>
-            <button onClick={() => store.set({ simSection: i.where === "sets" ? "conditions" : i.where })}><span class="chk-ic">{ICON[i.level]}</span><span>{i.text}</span></button>
+          <li key={k} class={`chk chk-${i.level}${i.level === "erro" && !tried ? " todo" : ""}`}>
+            <button onClick={() => store.set({ simSection: i.where === "sets" ? "conditions" : i.where })}><span class="chk-ic">{i.level === "erro" && !tried ? "○" : ICON[i.level]}</span><span>{i.text}</span></button>
           </li>
         ))}
       </ul>

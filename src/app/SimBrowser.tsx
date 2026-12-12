@@ -10,11 +10,11 @@ import { useState } from "preact/hooks";
 import { type SimSection, store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
 import { CONDITION_COLORS, activeStudies, activeStudy, deleteStudy, updateStudy } from "./sim-actions.ts";
-import { checkStudy, checkSummary } from "../sim/modelcheck.ts";
+import { checkSummary } from "../sim/modelcheck.ts";
 import { conditionName } from "../sim/terms.ts";
 import { loadEdges, loadFaces } from "../doc/study.ts";
 import { pl } from "../doc/plural.ts";
-import { type StepInfo, type StepState } from "./workflow.ts";
+import { type StepInfo, type StepState, blockingCheck } from "./workflow.ts";
 import { activeStepStates } from "./workflow-actions.ts";
 
 const BADGE: Record<StepState, string> = { "por fazer": "todo", "em curso": "doing", "concluído": "done", "desatualizado": "stale" };
@@ -26,7 +26,7 @@ const SOLVER: Record<string, string> = { calculix: "CalculiX", code_aster: "code
 interface Leaf { label: string; detail?: string; color?: number; edges?: boolean; partition?: number; off?: boolean }
 interface Node { section: SimSection; icon: string; label: string; detail: string; state?: "ok" | "warn" | "todo"; children?: Leaf[] }
 
-function femNodes(s: FemStudy, asm: boolean, hasResult: boolean, doc: Pick<CadDocument, "features">): Node[] {
+function femNodes(s: FemStudy, asm: boolean, hasResult: boolean, doc: Pick<CadDocument, "features">, tried: boolean): Node[] {
   const loads = s.loads;
   const supports = loads.filter((l) => l.kind === "fixed" || l.kind === "displacement").length;
   const structural = s.analysis !== "thermal";
@@ -38,7 +38,7 @@ function femNodes(s: FemStudy, asm: boolean, hasResult: boolean, doc: Pick<CadDo
     { section: "material", icon: "◧", label: "Material", detail: asm ? "por corpo" : s.material.name, state: "ok" },
     {
       section: "conditions", icon: "⤓", label: "Cargas e apoios", detail: pl(loads.length, "condição", "condições"),
-      state: structural && !supports && s.analysis !== "modal" ? "warn" : loads.length ? "ok" : "todo",
+      state: structural && !supports && s.analysis !== "modal" ? (tried ? "warn" : "todo") : loads.length ? "ok" : "todo",
       children: loads.map((l) => {
         const edges = loadEdges(s, l).length;
         return { label: conditionName(l.kind), detail: edges ? pl(edges, "aresta", "arestas") : "faces" in l ? pl(loadFaces(s, l).length, "face", "faces") : "", color: CONDITION_COLORS[l.kind], edges: edges > 0 };
@@ -50,7 +50,7 @@ function femNodes(s: FemStudy, asm: boolean, hasResult: boolean, doc: Pick<CadDo
     },
     convNode(s),
     { section: "probes", icon: "⌖", label: "Sondas", detail: `${s.probes?.length ?? 0}`, state: s.probes?.length ? "ok" : "todo" },
-    checkNode(s, asm),
+    checkNode(s, asm, tried),
     { section: "run", icon: "▶", label: "Resolver", detail: "agente local", state: "todo" },
     { section: "results", icon: "◑", label: "Resultados", detail: hasResult ? "calculado" : "por calcular", state: hasResult ? "ok" : "todo" },
   ];
@@ -62,12 +62,14 @@ function convNode(s: Study): Node {
   return { section: "convergence", icon: "⤳", label: "Convergência", detail: [c?.enabled ? `ligada · ${mode} · r ${c.ratio}` : runs ? "" : "desligada", runs ? pl(runs, "guardado", "guardados") : ""].filter(Boolean).join(" · "), state: runs ? "ok" : "todo" };
 }
 
-function checkNode(s: Study, asm: boolean): Node {
-  const items = checkStudy(s, asm);
-  return { section: "check", icon: "✔", label: "Verificação", detail: checkSummary(items), state: items.some((i) => i.level !== "info") ? "warn" : "ok" };
+function checkNode(s: Study, asm: boolean, tried: boolean): Node {
+  const items = blockingCheck(s, asm);
+  const blocked = items.some((i) => i.level === "erro");
+  // o que falta só é aviso depois de se tentar calcular; antes é um passo por fazer
+  return { section: "check", icon: "✔", label: "Verificação", detail: checkSummary(items, tried), state: blocked && !tried ? "todo" : items.some((i) => i.level !== "info") ? "warn" : "ok" };
 }
 
-function cfdNodes(s: CfdStudy, hasResult: boolean): Node[] {
+function cfdNodes(s: CfdStudy, hasResult: boolean, tried: boolean): Node[] {
   return [
     { section: "study", icon: "⚙", label: "Estudo", detail: `${s.regime === "internal" ? "Interno" : "Externo"} · ${SOLVER[s.solver]} · ${s.turbulence === "laminar" ? "laminar" : s.turbulence}`, state: "ok" },
     {
@@ -76,7 +78,7 @@ function cfdNodes(s: CfdStudy, hasResult: boolean): Node[] {
     },
     { section: "mesh", icon: "▦", label: "Malha", detail: `${s.mesh.size} mm`, state: "ok" },
     convNode(s),
-    checkNode(s, false),
+    checkNode(s, false, tried),
     { section: "run", icon: "▶", label: "Resolver", detail: `${s.iterations} iterações`, state: "todo" },
     { section: "results", icon: "◑", label: "Resultados", detail: hasResult ? "calculado" : "por calcular", state: hasResult ? "ok" : "todo" },
   ];
@@ -100,7 +102,7 @@ function PartitionLeaf({ s, c }: { s: Study; c: Leaf }) {
 
 export function SimBrowser() {
   // `project`/`active`/`simStudy`: lidos por `activeAssembly`/`activeStudy`
-  const st = useStoreKeys("workspace", "doc", "simResult", "simSection", "simStudy", "project", "active");
+  const st = useStoreKeys("workspace", "doc", "simResult", "simSection", "simStudy", "simTried", "project", "active");
   const [renaming, setRenaming] = useState<string | null>(null);
   const physics = st.workspace === "cfd" ? "cfd" : "fem";
   const asm = !!store.activeAssembly();
@@ -109,7 +111,8 @@ export function SimBrowser() {
   const docId = store.activeAssembly()?.id ?? st.doc.id;
   const nodesOf = (s: Study) => {
     const has = st.simResult?.studyId === s.id && st.simResult.doc === docId;
-    return s.physics === "fem" ? femNodes(s, asm, has, st.doc) : cfdNodes(s, has);
+    const tried = st.simTried === s.id;
+    return s.physics === "fem" ? femNodes(s, asm, has, st.doc, tried) : cfdNodes(s, has, tried);
   };
   // estado dos passos do fluxo guiado (C1a), só no nó principal de cada passo
   const stepsOf = (s: Study): StepInfo[] => (s.physics === "fem" ? activeStepStates(s) : []);

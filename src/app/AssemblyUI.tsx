@@ -160,6 +160,8 @@ export function MatePanel() {
     return () => removeEventListener("keydown", onKey);
   }, []);
   const needsValue = m.kind === "distance" || m.kind === "angle";
+  // referência ainda por escolher: é um passo do fluxo, não um erro
+  const missing = !m.a.component ? 1 : !m.b.component ? 2 : 0;
   return (
     <div class="property-panel">
       <header>
@@ -179,7 +181,7 @@ export function MatePanel() {
         <Select label="Alinhamento" value={m.align ?? "default"} options={[["default", "Automático (faces frente a frente; eixos livres)"], ["anti", "Anti-alinhado"], ["aligned", "Alinhado"]]}
           onChange={(v) => up({ align: v === "default" ? undefined : (v as "aligned" | "anti") })} />
       )}
-      {status && (status.ok ? <p class="ok">✓ Cumprido</p> : <p class="err" role="alert">✕ {status.error ?? `Não cumprido (resíduo ${fmt(status.residual, 4)})`}</p>)}
+      {missing ? <p class="muted">Escolha a referência {missing} no modelo.</p> : status && (status.ok ? <p class="ok">✓ Cumprido</p> : <p class="err" role="alert">✕ {status.error ?? `Não cumprido (resíduo ${fmt(status.residual, 4)})`}</p>)}
       <p class="field-hint">Faces planas dão planos; faces cilíndricas/cónicas e arestas circulares dão eixos (com raio, para tangente); arestas retas dão retas. O primeiro componente inserido fica fixo.</p>
     </div>
   );

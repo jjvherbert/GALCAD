@@ -6,10 +6,10 @@
 // Um passo concluído guarda a impressão digital dos seus dados, dos passos a montante de que
 // depende e da geometria. Muda os seus dados → «em curso»; muda algo a montante → «desatualizado».
 
-import { type FemStudy, type StepId, type StepStamp, type StudyWorkflow, STRUCT_LOADS, THERMAL_LOADS, newFemStudy } from "../doc/study.ts";
+import { type FemStudy, type Study, type StepId, type StepStamp, type StudyWorkflow, STRUCT_LOADS, THERMAL_LOADS, newFemStudy } from "../doc/study.ts";
 import type { AssemblyDoc } from "../doc/project.ts";
 import type { CadDocument } from "../doc/types.ts";
-import { type CheckLevel, type CheckWhere, checkStudy } from "../sim/modelcheck.ts";
+import { type CheckItem, type CheckLevel, type CheckWhere, checkStudy } from "../sim/modelcheck.ts";
 import type { SimSection } from "./store-state.ts";
 
 export type { StepId } from "../doc/study.ts";
@@ -260,23 +260,33 @@ const NO_LOADS = "Sem cargas: o resultado será nulo";
 
 const nonZero = (v: unknown) => (typeof v === "number" ? v !== 0 : typeof v === "string" ? v.trim() !== "" && v.trim() !== "0" : false);
 
+const RANK: Record<CheckLevel, number> = { erro: 0, aviso: 1, info: 2 };
+
 /**
- * Avisos e erros de um passo (o «Verificar» e o «Correr» recebem todos). Dois avisos da verificação
- * passam a bloquear: sem apoios numa estática ou encurvadura de uma peça, e sem cargas numa estática
- * ou dinâmica (salvo com velocidade inicial).
+ * A verificação do modelo com o nível com que conta para o «Calcular». No FEM dois avisos passam a
+ * bloquear: sem apoios numa estática ou encurvadura de uma peça, e sem cargas numa estática ou
+ * dinâmica (salvo com velocidade inicial). O painel e a árvore mostram esta lista, para não dizerem
+ * «aviso» do que afinal impede o cálculo.
  */
+export function blockingCheck(s: Study, assembly = false): CheckItem[] {
+  const items = checkStudy(s, assembly);
+  if (s.physics !== "fem") return items;
+  return items.map((c): CheckItem => {
+    if (c.text === NO_SUPPORTS && !assembly && (s.analysis === "static" || s.analysis === "buckling")) return { ...c, level: "erro" };
+    if (c.text === NO_LOADS && (s.analysis === "static" || (s.analysis === "dynamic" && !(s.dynamic?.v0 ?? []).some(nonZero)))) return { ...c, level: "erro" };
+    return c;
+  }).sort((a, b) => RANK[a.level] - RANK[b.level]);
+}
+
+/** Avisos e erros de um passo (o «Verificar» e o «Correr» recebem todos), com os níveis de `blockingCheck`. */
 export function validate(s: FemStudy, step: StepId | "todos", assembly = false): Issue[] {
   const all = step === "todos" || step === "verificar" || step === "correr";
   const out: Issue[] = [];
-  for (const c of checkStudy(s, assembly)) {
-    let level = c.level;
-    if (c.text === NO_SUPPORTS && !assembly && (s.analysis === "static" || s.analysis === "buckling")) level = "erro";
-    if (c.text === NO_LOADS && (s.analysis === "static" || (s.analysis === "dynamic" && !(s.dynamic?.v0 ?? []).some(nonZero)))) level = "erro";
+  for (const c of blockingCheck(s, assembly)) {
     const st = WHERE_STEP[c.where];
-    if (all || st === step) out.push({ level, text: c.text, step: st, section: STEP_SECTION[st] });
+    if (all || st === step) out.push({ level: c.level, text: c.text, step: st, section: STEP_SECTION[st] });
   }
-  const rank: Record<CheckLevel, number> = { erro: 0, aviso: 1, info: 2 };
-  return out.sort((a, b) => rank[a.level] - rank[b.level]);
+  return out;
 }
 
 /** Pode correr se a verificação completa não tiver erros (não exige os passos marcados). */
