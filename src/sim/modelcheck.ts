@@ -4,7 +4,8 @@
 // análise que o solver não faz, material impossível, apoios em falta). `erro` bloqueia o cálculo,
 // `aviso` não; os rótulos do que cada solver faz vêm do que os adaptadores deste repositório
 // implementam e estão verificados, não do que o solver em geral sabe fazer.
-import { type CfdStudy, type FemLoad, type FemStudy, type Study, loadEdges, loadFaces, plasticCurveErrors, setKind } from "../doc/study.ts";
+import { type CfdStudy, type FemStudy, type Study, loadEdges, loadFaces, plasticCurveErrors, setKind } from "../doc/study.ts";
+import { conditionName } from "./terms.ts";
 
 export type CheckLevel = "erro" | "aviso" | "info";
 /** Secção do modelo onde se corrige (as mesmas da árvore). */
@@ -15,10 +16,6 @@ export type Solver = FemStudy["solver"] | CfdStudy["solver"];
 export type Support = "sim" | "parcial" | "nao";
 export interface Capability { feature: string; group: string; calculix: Support; code_aster: Support; openradioss: Support; note?: string }
 
-const LOAD_LABEL: Record<FemLoad["kind"], string> = {
-  fixed: "Encastramento", displacement: "Deslocamento imposto", symmetry: "Simetria", pointForce: "Força pontual", force: "Força", pressure: "Pressão", gravity: "Gravidade",
-  temperature: "Temperatura", convection: "Convecção", heatFlux: "Fluxo de calor", spring: "Mola à terra", mass: "Massa pontual", coupling: "Acoplamento (RBE)", thermalField: "Campo de temperatura",
-};
 
 /**
  * O que cada solver faz neste software. `parcial` = faz com restrições (ver a nota). Fontes: adaptadores
@@ -125,7 +122,7 @@ function checkFem(s: FemStudy, assembly: boolean): CheckItem[] {
 
   // condições
   s.loads.forEach((l, i) => {
-    const name = `Condição ${i + 1} (${LOAD_LABEL[l.kind]})`;
+    const name = `Condição ${i + 1} (${conditionName(l.kind)})`;
     const nf = loadFaces(s, l).length, ne = loadEdges(s, l).length;
     if (ne && nf) add("erro", "conditions", `${name}: escolha faces ou arestas, não ambas`);
     else if (ne && s.solver === "openradioss") add("erro", "conditions", `${name}: o OpenRadioss não aceita condições em arestas — use faces`);
@@ -164,7 +161,7 @@ function checkFem(s: FemStudy, assembly: boolean): CheckItem[] {
     const ids = new Set(steps.map((x) => x.id));
     s.loads.forEach((l, i) => {
       if (!l.steps || l.kind === "spring" || l.kind === "mass" || l.kind === "thermalField") return;
-      const name = `Condição ${i + 1} (${LOAD_LABEL[l.kind]})`;
+      const name = `Condição ${i + 1} (${conditionName(l.kind)})`;
       if (!l.steps.some((id) => ids.has(id))) add("aviso", "conditions", `${name}: não está ativa em nenhum passo`);
     });
     steps.forEach((st, k) => {
