@@ -29,16 +29,14 @@ test("depois de calcular (secção Resultados) o separador passa a Resultados", 
   assert.equal(SECTION_TAB.run, "solve");
 });
 
-// Auditoria da UI: o mesmo comando não aparece em dois separadores do mesmo espaço de trabalho
-// (só «Novo esboço», atalho deliberado como no Fusion), e cada botão aponta para um comando que existe.
-const { commandById } = await import("../src/app/commands.ts");
-const SHORTCUTS = new Set(["sketch.new"]);
+// Auditoria da UI: o mesmo comando não aparece em dois separadores do mesmo espaço de trabalho,
+// e cada botão aponta para um comando que existe.
+const { commandById, FROM_SKETCH } = await import("../src/app/commands.ts");
 
 test("nenhum comando se repete entre separadores do mesmo espaço de trabalho", () => {
   for (const ws of ["design", "fem", "cfd", "drawing"] as const) for (const kind of ["part", "assembly"] as const) {
     const seen = new Map<string, string>();
     for (const t of workspaceTabs(ws, kind)) for (const gr of t.groups) for (const id of gr.ids) {
-      if (SHORTCUTS.has(id)) continue;
       assert.ok(!seen.has(id), `${ws}/${kind}: ${id} em ${seen.get(id)} e em ${t.id}/${gr.title}`);
       seen.set(id, `${t.id}/${gr.title}`);
     }
@@ -51,9 +49,16 @@ test("cada botão dos separadores aponta para um comando que existe", () => {
       assert.ok(commandById.has(id) || id.startsWith("plugin."), `${ws}/${kind} ${t.id}: ${id} não existe`);
 });
 
-test("o separador Esboço oferece as features que partem de um só esboço (não só extrusão/corte/revolução/furo)", () => {
+test("«Esboço» é o botão fixo da fita: não está em nenhum separador; o separador Esboço só tem desenho", () => {
+  for (const ws of ["design", "fem", "cfd", "drawing"] as const) for (const kind of ["part", "assembly"] as const)
+    for (const t of workspaceTabs(ws, kind)) for (const gr of t.groups) assert.ok(!gr.ids.includes("sketch.new"), `${ws}/${kind} ${t.id}`);
   const ids = workspaceTabs("design", "part").find((t) => t.id === "sketch")!.groups.flatMap((gr) => gr.ids);
-  for (const k of ["extrude", "cut", "revolve", "hole", "rib", "surfaceExtrude", "surfaceRevolve"]) assert.ok(ids.includes(`sk.${k}`), `falta sk.${k}`);
+  for (const k of ["extrude", "cut", "revolve", "hole", "rib", "surfaceExtrude", "surfaceRevolve", "exit", "cancel"]) assert.ok(!ids.includes(`sk.${k}`), `sk.${k} repete a fita`);
+});
+
+test("as features que partem de um esboço estão no separador Features/Superfícies (usam o esboço aberto)", () => {
+  const ids = new Set(workspaceTabs("design", "part").flatMap((t) => t.groups.flatMap((gr) => gr.ids)));
+  for (const id of FROM_SKETCH.keys()) assert.ok(ids.has(id), `falta ${id}`);
 });
 
 // Sobreposições (menu de contexto, barra S, gestos) seguem o espaço ativo: nada de «Esboço» ou
@@ -66,6 +71,10 @@ test("modelação só no Design de uma peça", () => {
   assert.ok(!modelingAllowed("design", "assembly"));
   for (const ws of ["fem", "cfd", "drawing"] as const) for (const id of ["sketch.new", "feature.fillet"])
     assert.ok(!commandInWorkspace(id, ws, "part"), `${id} em ${ws}`);
+  for (const id of ["sketch.new", "sk.line", "sk.exit"]) {
+    assert.ok(commandInWorkspace(id, "design", "part"), id);
+    assert.ok(!commandInWorkspace(id, "fem", "part") && !commandInWorkspace(id, "design", "assembly"), id);
+  }
 });
 
 test("vista em todo o lado; simulação só no seu espaço", () => {

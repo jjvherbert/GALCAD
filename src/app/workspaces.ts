@@ -31,7 +31,6 @@ const DESIGN_TABS: Tab[] = [
   {
     id: "features", label: "Features",
     groups: [
-      { title: "Esboço", ids: ["sketch.new"] },
       { title: "Sólidos", ids: ["feature.extrude", "feature.revolve", "feature.sweep", "feature.loft", "feature.rib", "feature.cut"] },
       { title: "Furos", ids: ["feature.hole"] },
       { title: "Acabamento", ids: ["feature.fillet", "feature.chamfer", "feature.shell", "feature.draft"] },
@@ -42,7 +41,6 @@ const DESIGN_TABS: Tab[] = [
   {
     id: "surfaces", label: "Superfícies",
     groups: [
-      { title: "Esboço", ids: ["sketch.new"] },
       { title: "Curvas", ids: ["feature.curve"] },
       { title: "Criar", ids: ["feature.surfaceExtrude", "feature.surfaceRevolve", "feature.surfaceSweep", "feature.surfaceLoft", "feature.boundary", "feature.fill", "feature.ruled", "feature.offsetSurface"] },
       { title: "Editar", ids: ["feature.trimSurface", "feature.untrim", "feature.knit", "feature.deleteFace"] },
@@ -52,15 +50,15 @@ const DESIGN_TABS: Tab[] = [
       { title: "Classe A", ids: ["analysis.continuity", "analysis.highlight", "analysis.combs"] },
     ],
   },
-  // aba própria do esboço (como o separador Sketch do SolidWorks): abre-se sozinha ao editar um esboço
+  // aba própria do esboço (como o separador Sketch do SolidWorks): abre-se sozinha ao editar um esboço.
+  // «Esboço» (criar/sair) é o botão fixo à esquerda da fita; as features usam-se no separador Features
+  // (com o esboço aberto, Extrusão/Corte/… partem dele) e as relações estão na barra do editor.
   {
     id: "sketch", label: "Esboço",
     groups: [
-      { title: "Esboço", ids: ["sketch.new", "sk.select"] },
-      { title: "Desenhar", ids: ["sk.line", "sk.rect", "sk.circle", "sk.arc", "sk.spline", "sk.point"] },
+      { title: "Desenhar", ids: ["sk.select", "sk.line", "sk.rect", "sk.circle", "sk.arc", "sk.spline", "sk.point"] },
       { title: "Cotas", ids: ["sk.dim"] },
       { title: "Modificar", ids: ["sk.trim", "sk.extend", "sk.skfillet", "sk.skchamfer", "sk.offset", "sk.convert", "sk.skmirror", "sk.skpattern"] },
-      { title: "Features do esboço", ids: ["sk.extrude", "sk.cut", "sk.revolve", "sk.hole", "sk.rib", "sk.surfaceExtrude", "sk.surfaceRevolve"] },
     ],
   },
   { id: "refs", label: "Referências", groups: [{ title: "Geometria de referência", ids: ["feature.plane", "feature.axis", "feature.csys"] }] },
@@ -150,9 +148,9 @@ export const gestureContext = (ws: Workspace): "3d" | "fem" => (ws === "fem" ? "
  * (Filtra pelo prefixo do id: este módulo não pode importar `commands.ts`, que já o importa a ele.)
  */
 export function commandInWorkspace(id: string, ws: Workspace, kind: DocKind): boolean {
-  if (id === "sketch.new") return modelingAllowed(ws, kind);
-  // sair/cancelar o esboço estão no canto ✓/✕ do editor (não no ribbon), mas continuam no teclado e na barra de atalhos
-  if (id === "sk.exit" || id === "sk.cancel") return modelingAllowed(ws, kind);
+  // «Esboço» é o botão fixo da fita; sair/cancelar estão no canto ✓/✕ do editor e as features do esboço no
+  // separador Features — fora dos separadores, mas continuam no teclado e na barra de atalhos
+  if (id === "sketch.new" || id.startsWith("sk.")) return modelingAllowed(ws, kind);
   if (/^(view|edit|ws|file|export|ui)\./.test(id) || id === "sim.panel") return true;
   if (id.startsWith("sim.add.")) return ws === "fem" && kind !== "drawing";
   if (id.startsWith("sim.new.cfd")) return ws === "cfd" && kind !== "drawing";
