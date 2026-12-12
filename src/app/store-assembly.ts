@@ -62,8 +62,15 @@ export function startMate(s: Store, kind: MateKind = "coincident") {
 
 /** Referência de mate a partir de uma seleção no 3D da montagem. */
 export function mateRefOf(p: Pick): MateRef | null {
-  if ((p.kind !== "face" && p.kind !== "edge") || !p.component) return null;
-  return { component: p.component, ref: { kind: p.kind, name: p.name, hint: p.hint } };
+  if (p.kind !== "face" && p.kind !== "edge") return null;
+  if (p.component) return { component: p.component, ref: { kind: p.kind, name: p.name, hint: p.hint } };
+  // no 3D da montagem os nomes vêm como "c1|f2…" (peça) ou "c1/c3|f2…" (subconjunto):
+  // o componente de topo é o primeiro segmento; o resto é a referência dentro dele ("f2…" ou "c3/f2…")
+  const bar = p.name.indexOf("|");
+  if (bar <= 0) return null;
+  const [component, ...inner] = p.name.slice(0, bar).split("/");
+  const local = p.name.slice(bar + 1);
+  return { component, ref: { kind: p.kind, name: [...inner, local].join("/"), hint: p.hint } };
 }
 
 export function editMate(s: Store, id: string) {
