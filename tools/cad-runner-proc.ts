@@ -1,6 +1,7 @@
 // Processos dos solvers do agente local: localização, execução, cancelamento e tempo limite (movido de cad-runner.ts).
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { constants, setPriority } from "node:os";
 import { join } from "node:path";
 
 export type Log = (s: string) => void;
@@ -111,6 +112,16 @@ export function cancelJob(reason: string): boolean {
 export class CancelledError extends Error {}
 export class TimeoutError extends Error {}
 
+/**
+ * O agente corre em segundo plano; no Windows, enquanto o browser desenha, o agendador deixa o solver
+ * quase parado (medido: CalculiX a 0,1 núcleo com 2/3 da máquina livre). Acima do normal resolve;
+ * noutros sistemas subir prioridade exige privilégios e falha sem consequência.
+ */
+export function raisePriority(pid: number | undefined) {
+  if (pid === undefined) return;
+  try { setPriority(pid, constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* sem permissão: fica normal */ }
+}
+
 export function run(cmd: string, args: string[], cwd: string, logFile: string, log: Log, env?: NodeJS.ProcessEnv & { PATH_PREPEND?: string }, opts: { timeoutSec?: number } = {}): Promise<void> {
   return new Promise((ok, fail) => {
     if (jobState.current?.cancelled) { fail(new CancelledError(jobState.current.cancelled)); return; }
@@ -123,6 +134,7 @@ export function run(cmd: string, args: string[], cwd: string, logFile: string, l
     const p = script
       ? spawn(`"${cmd}"`, args.map((a) => `"${a}"`), { cwd, env: withEnv(env), shell: true })
       : spawn(cmd, args, { cwd, env: withEnv(env) });
+    raisePriority(p.pid);
     const job = jobState.current;
     if (job) job.child = p;
     const take = (b: Buffer) => {
