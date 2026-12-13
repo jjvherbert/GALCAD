@@ -12,7 +12,7 @@ import { focusSelect } from "./forms-base.tsx";
 import { CONDITION_COLORS, activeStudies, activeStudy, deleteStudy, updateStudy } from "./sim-actions.ts";
 import { checkSummary } from "../sim/modelcheck.ts";
 import { conditionName } from "../sim/terms.ts";
-import { loadEdges, loadFaces } from "../doc/study.ts";
+import { loadEdges, loadTargetSummary } from "../doc/study.ts";
 import { pl } from "../doc/plural.ts";
 import { type StepInfo, type StepState, blockingCheck } from "./workflow.ts";
 import { activeStepStates } from "./workflow-actions.ts";
@@ -39,10 +39,7 @@ function femNodes(s: FemStudy, asm: boolean, hasResult: boolean, doc: Pick<CadDo
     {
       section: "conditions", icon: "⤓", label: "Cargas e apoios", detail: pl(loads.length, "condição", "condições"),
       state: structural && !supports && s.analysis !== "modal" ? (tried ? "warn" : "todo") : loads.length ? "ok" : "todo",
-      children: loads.map((l) => {
-        const edges = loadEdges(s, l).length;
-        return { label: conditionName(l.kind), detail: edges ? pl(edges, "aresta", "arestas") : "faces" in l ? pl(loadFaces(s, l).length, "face", "faces") : "", color: CONDITION_COLORS[l.kind], edges: edges > 0 };
-      }),
+      children: loads.map((l) => ({ label: conditionName(l.kind), detail: loadTargetSummary(s, l), color: CONDITION_COLORS[l.kind], edges: loadEdges(s, l).length > 0 })),
     },
     ...(asm ? [{ section: "contact" as const, icon: "⧉", label: "Contacto", detail: ({ bonded: "colado", friction: `atrito μ = ${s.contact?.mu ?? 0.3}`, none: "sem ligação" } as Record<string, string>)[s.contact?.mode ?? "bonded"], state: "ok" as const }] : []),
     { section: "mesh", icon: "▦", label: "Malha", detail: `${m.element === "hex" ? "hexaedros" : "tetraedros"} ${m.order === 2 ? "quadráticos" : "lineares"} · ${m.size} mm${seeds ? ` · ${pl(seeds, "divisão", "divisões")}` : ""}${parts ? ` · ${parts}` : ""}`, state: "ok",
@@ -143,7 +140,7 @@ export function SimBrowser() {
                       {n.state === "warn" && <span class="st" title="Falta informação">!</span>}
                     </button>
                     {n.children?.length ? (
-                      <ul class="sim-leaves">{n.children.map((c, k) => c.partition != null ? <PartitionLeaf key={`p${k}`} s={s} c={c} /> : <li key={k} title={`Duplo clique: escolher as ${c.edges ? "arestas" : "faces"} desta condição`} onClick={() => store.set({ simSection: n.section })} onDblClick={() => store.set({ simSection: n.section, pickTarget: n.section === "conditions" ? (c.edges ? { field: `loadEdge${k}`, accept: ["edge"] } : { field: `load${k}`, accept: ["face"] }) : null })}><span>{c.color !== undefined && <i class="sw" style={{ background: `#${c.color.toString(16).padStart(6, "0")}` }} />}{c.label}</span><span class="dt">{c.detail}</span></li>)}</ul>
+                      <ul class="sim-leaves">{n.children.map((c, k) => c.partition != null ? <PartitionLeaf key={`p${k}`} s={s} c={c} /> : <li key={k} title={`Duplo clique: escolher as ${c.edges ? "arestas" : "faces"} desta condição`} onClick={() => store.set({ simSection: n.section, ...(n.section === "conditions" ? { simFocus: { index: k, n: (store.state.simFocus?.n ?? 0) + 1, quiet: true } } : {}) })} onDblClick={() => store.set({ simSection: n.section, ...(n.section === "conditions" ? { simFocus: { index: k, n: (store.state.simFocus?.n ?? 0) + 1, quiet: true } } : {}), pickTarget: n.section === "conditions" ? (c.edges ? { field: `loadEdge${k}`, accept: ["edge"] } : { field: `load${k}`, accept: ["face"] }) : null })}><span>{c.color !== undefined && <i class="sw" style={{ background: `#${c.color.toString(16).padStart(6, "0")}` }} />}{c.label}</span><span class="dt">{c.detail}</span></li>)}</ul>
                     ) : null}
                   </li>
                 ); })}
