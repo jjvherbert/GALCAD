@@ -219,6 +219,8 @@ async function main() {
       await p.selectOption(`${P} label.field:has-text('Grandeza seguida') select`, "umax").catch(() => {});
       check("varrimento: 7 malhas previstas", /7 malhas previstas/.test(await p.textContent(`${P} .conv-plan`)));
       await p.click(`${P} button:has-text('Correr convergência')`);
+      // espera que arranque: antes disso não há progresso e o «erro» do texto (p. ex. «ferro») fazia parar logo
+      await p.waitForSelector(`${P} .sim-progress`, { timeout: 30000 }).catch(() => {});
       await p.waitForFunction(() => document.querySelectorAll(".sim-panel .conv-runs option").length >= 2 || (!document.querySelector(".sim-progress") && /erro|Erro|falh/.test(document.body.textContent ?? "")), null, { timeout: 900000 });
       const sw = (await p.textContent(`${P}`)).replace(/\s+/g, " ");
       const rows = await p.$$(`${P} table.conv-table:has(caption:has-text('Malhas e resultados')) tbody tr`);
