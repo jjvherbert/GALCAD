@@ -11,7 +11,7 @@ import { colourField, isMeshPreview, layerShown, toggleLayer } from "../sim/resu
 import { AssemblyBodies, CfdEditor, FemEditor } from "./SimEditors.tsx";
 import { CheckPanel } from "./SimCheck.tsx";
 import { MeshAdvicePanel } from "./MeshAdvice.tsx";
-import { type StepInfo, type StepState, type StudyTypeId, STUDY_TYPES, sectionStep, sectionView, stepIssues, stepShort, studyTypeDefaults, typeOf } from "./workflow.ts";
+import { type StepInfo, type StepState, type StudyTypeId, STUDY_TYPES, sectionStep, sectionView, stepIssues, stepShort, typeOf } from "./workflow.ts";
 import { activeStepStates, chooseStudyType, completeAndNext } from "./workflow-actions.ts";
 import { BEHAVIOUR, ConvergencePlot, JobProgress, num, pct, QualityReport, ResultExports, ResultProbe, SimLegend, SweepPlot, TimePlot } from "./SimResults.tsx";
 
@@ -48,7 +48,7 @@ export function SimPanel() {
         )}
       </div>
       {s?.physics === "fem" && <StepBar s={s} section={sec} />}
-      {physics === "fem" && sec === "study" && (!s || s.physics === "fem") && <StudyTypePicker s={s} />}
+      {s?.physics === "fem" && sec === "study" && <StudyTypeSelect s={s} />}
       {s && sec === "study" && <Field label="Nome"><input value={s.name} onChange={(e) => up({ name: (e.target as HTMLInputElement).value })} /></Field>}
       {s?.physics === "fem" && <FemEditor s={s} up={up} assembly={!!asm} section={sec} />}
       {s?.physics === "fem" && asm && sec === "contact" && <AssemblyBodies s={s} up={up} />}
@@ -59,10 +59,13 @@ export function SimPanel() {
       {s && sec === "check" && <CheckPanel s={s} assembly={!!asm} up={up} />}
       {s && (sec === "run" || sec === "results") && <RunBox s={s} doc={docId} part={sec} />}
       {s?.physics === "fem" && <StepFooter s={s} section={sec} assembly={!!asm} />}
-      {!s && (physics === "cfd" || (asm && sec === "study")) && <p class="field-hint">{asm
-        ? "Os estudos da montagem analisam vários corpos de uma vez: cada instância com o seu material e as faces planas coincidentes entre corpos coladas (contacto colado, *TIE no CalculiX). As faces das condições escolhem-se nos componentes."
-        : "Os estudos preparam o modelo de análise dentro do CAD: condições ligadas às faces pelo nome topológico, malha e ficheiros dos solvers abertos. Crie um estudo em «Novo estudo», no separador «Estudo» da barra."}</p>}
-      {!s && physics === "fem" && sec !== "study" && <p class="field-hint">Ainda sem estudo: escolha o tipo em «Novo estudo», no separador «Estudo» da barra.</p>}
+      {!s && <div class="sim-empty">
+        <p class="field-hint">{physics === "cfd"
+          ? "Sem estudo CFD. Crie um em «Novo estudo», no separador «Estudo» da barra."
+          : asm ? "Sem estudo da montagem. Cada instância leva o seu material; as faces planas coincidentes entre corpos ficam coladas."
+          : "Sem estudo FEM. Escolha o tipo para começar."}</p>
+        {physics === "fem" && <button type="button" class="primary" onClick={() => store.set({ showNewStudy: true })}>Novo estudo…</button>}
+      </div>}
     </div>
   );
 }
@@ -91,34 +94,10 @@ function StepBar({ s, section }: { s: FemStudy; section: SimSection }) {
   );
 }
 
-/** Ícone de cada tipo de estudo (traço simples, herda a cor). */
-const TYPE_ICON: Record<StudyTypeId, string> = {
-  static: "M3 17h14M6 17V8h8v9M10 3v5M8 6l2 2 2-2",
-  nonlinear: "M3 17C7 17 8 5 17 3M3 17h14",
-  modal: "M2 10c2-5 4-5 6 0s4 5 6 0 3-4 4-2",
-  buckling: "M10 2v2M10 18v-2M10 4c-4 4-4 8 0 12M7 2h6M7 18h6",
-  thermal: "M9 3v9a3 3 0 1 0 2 0V3zM14 6h3M14 9h2",
-  dynamic: "M2 14l4-8 4 8 4-8 4 8",
-  explicit: "M11 2L4 11h5l-1 7 7-9h-5z",
-  fatigue: "M2 10h3l2-5 3 10 2-5h6",
-};
-
-/** Escolha do tipo de estudo (C1a): cria o estudo ou muda o tipo do estudo aberto. */
-function StudyTypePicker({ s }: { s?: FemStudy }) {
-  const cur = s && typeOf(s);
-  return (
-    <fieldset class="study-types">
-      <legend class="field-label">{s ? "Tipo de estudo" : "Escolha o tipo de estudo para começar"}</legend>
-      {STUDY_TYPES.map((t) => (
-        <button key={t.id} type="button" class={`study-type${t.id === cur ? " on" : ""}`} aria-pressed={t.id === cur} disabled={!!t.disabled} title={t.disabled} onClick={() => chooseStudyType(t.id)}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d={TYPE_ICON[t.id]} /></svg>
-          <b>{t.label}</b>
-          <span>{t.disabled ?? t.description}</span>
-          {!t.disabled && <small>{studyTypeDefaults(t.id)}</small>}
-        </button>
-      ))}
-    </fieldset>
-  );
+/** Tipo do estudo aberto: mudá-lo repõe as predefinições do tipo (passo, saídas, solver). */
+function StudyTypeSelect({ s }: { s: FemStudy }) {
+  return <Select label="Tipo" value={typeOf(s)} options={STUDY_TYPES.filter((t) => !t.disabled).map((t) => [t.id, t.label] as [string, string])}
+    onChange={(id) => chooseStudyType(id as StudyTypeId)} />;
 }
 
 /** Rodapé do passo: o estado (com a razão), o primeiro erro ou aviso e «Concluir e seguir» (Ctrl+Enter). */

@@ -53,10 +53,11 @@ async function main() {
     check("espaço FEM: árvore e barra próprias", /Consola — estática/.test(await p.textContent(".sim-study.on")) && (await p.$$(".tabs button")).length === 6);
     // fluxo guiado (C1a): entra no primeiro passo por fazer (Estudo), com a escolha do tipo
     await p.waitForSelector(`${P} .pm-title:has-text('Estudo')`);
-    check("fluxo: entra no passo Estudo com o tipo escolhido", /Estático linear/.test(await p.textContent(`${P} .study-type.on`)) && await p.$eval(`${P} .study-type:has-text('Fadiga')`, (e) => e.disabled) && !!(await p.$(`${P} .step-chip.todo`)));
-    await p.click(`${P} .study-type.on`);
+    const tipo = `${P} label.field:has(.field-label:text-is('Tipo')) select`;
+    check("fluxo: entra no passo Estudo com o tipo escolhido", (await p.$eval(tipo, (e) => e.value)) === "static" && !(await p.$(`${tipo} option[value='fatigue']`)) && !!(await p.$(`${P} .step-chip.todo`)));
+    await p.click(`${P} .step-footer button:has-text('Concluir e seguir')`);
     await p.waitForSelector(`${P} .pm-title:has-text('Material')`);
-    check("fluxo: escolher o tipo conclui o Estudo e segue para o Material", !!(await p.$(".sim-node:has-text('Estudo') .step-badge.done")) && !!(await p.$(".sim-node:has-text('Material') .step-badge.todo")));
+    check("fluxo: concluir o Estudo segue para o Material e segue para o Material", !!(await p.$(".sim-node:has-text('Estudo') .step-badge.done")) && !!(await p.$(".sim-node:has-text('Material') .step-badge.todo")));
     await p.click(`${P} .step-footer button:has-text('Concluir e seguir')`);
     await p.waitForSelector(`${P} .pm-title:has-text('Cargas e apoios')`);
     check("fluxo: «Concluir e seguir» conclui o Material e abre Cargas e apoios", !!(await p.$(".sim-node:has-text('Material') .step-badge.done")));
@@ -228,7 +229,7 @@ async function main() {
       await convOn(false);
       // dinâmica implícita (carga em degrau): pico ≈ 2× a flecha estática e a resposta no tempo
       await node("Estudo");
-      await p.selectOption(`${P} label.field:has-text('Análise') select`, "dynamic");
+      await p.selectOption(`${P} label.field:has(.field-label:text-is('Tipo')) select`, "dynamic");
       await p.fill(`${P} label.field:has-text('Duração') input`, "0.0015"); await p.press(`${P} label.field:has-text('Duração') input`, "Tab");
       await calc();
       await p.waitForSelector(`${P} details.history svg.time-plot`, { timeout: 600000 });
@@ -238,7 +239,7 @@ async function main() {
       check("dinâmica: deformadas por instante", (await p.$$eval(`${P} label.field:has-text('Deformada') option`, (o) => o.length)) > 10);
       await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-dinamica.png") });
       await node("Estudo");
-      await p.selectOption(`${P} label.field:has-text('Análise') select`, "static");
+      await p.selectOption(`${P} label.field:has(.field-label:text-is('Tipo')) select`, "static");
       await p.click(".tabs button:has-text('Malha')");
       await p.selectOption(`${P} label.field:has(.field-label:text-is('Elementos')) select`, "tet");
       if (has("simpleFoam") || fs.existsSync("/usr/share/openfoam/etc/bashrc")) {

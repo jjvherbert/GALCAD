@@ -106,8 +106,6 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
           ? { solver, analysis: "dynamic", dynamic: { ...(s.dynamic ?? { duration: 0.001, load: "step" }), scheme: "explicit" }, mesh: { ...s.mesh, order: 1, element: s.mesh.element ?? "hex", integration: "reduced" } }
           : { solver })} />
       {s.solver === "openradioss" && <p class="field-hint">Explícito, para impacto e choque. O passo de tempo é o estável, calculado pelo solver.</p>}
-      <Select label="Análise" value={s.analysis} options={[["static", "Estática linear"], ["modal", "Modal (frequências próprias)"], ["buckling", "Encurvadura linear"], ["dynamic", "Dinâmica transitória"], ["thermal", "Térmica (regime permanente)"]]}
-        onChange={(analysis) => up({ analysis, loads: s.loads.filter((l) => (analysis === "thermal" ? THERM : STRUCT).includes(l.kind)) })} />
       {s.analysis === "static" && (
         <fieldset class="checklist">
           <legend class="field-label">Não linear</legend>

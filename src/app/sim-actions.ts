@@ -5,7 +5,7 @@ import { type ConvergenceConfig, DEFAULT_CONVERGENCE, type StoredConvergence, ty
 import type { AssemblyDoc } from "../doc/project.ts";
 import { CONDITION_TERMS, type ConditionKind } from "../sim/terms.ts";
 import { store } from "./store.ts";
-import { type GeomSnapshot, assemblySnapshot, geomRev, markDonePatch, partSnapshot, stepIssues, touchUser, blockingCheck } from "./workflow.ts";
+import { type GeomSnapshot, assemblySnapshot, geomRev, markDonePatch, partSnapshot, stepIssues, studyTypeLabel, touchUser, typeOf, blockingCheck } from "./workflow.ts";
 import { allMaterials } from "./material-library.ts";
 import { type LoadGlyph, loadGlyphs } from "./load-glyphs.ts";
 import { type ProbeMarker, probeMarkers } from "./probe-markers.ts";
@@ -58,6 +58,12 @@ export function currentGeom(): GeomSnapshot {
   return assemblySnapshot(asm, rev);
 }
 
+/** O N de um nome automático «<label> N» (0 se o nome não é desse tipo). */
+export function autoNumber(name: string, label: string): number {
+  const rest = name.startsWith(`${label} `) ? name.slice(label.length + 1) : "";
+  return /^\d+$/.test(rest) ? Number(rest) : 0;
+}
+
 /** Novo estudo FEM (com o tipo de análise) ou CFD (interno/externo); fica escolhido na árvore. */
 export function addStudy(kind: "fem" | "cfd", patch: Partial<Study> = {}): string {
   const st = store.state;
@@ -72,8 +78,12 @@ export function addStudy(kind: "fem" | "cfd", patch: Partial<Study> = {}): strin
       if (m) ns.material = { ...m };
     }
     if (asm) ns.contact = { mode: "bonded" };
-    const names = { static: "Estático", modal: "Modal", buckling: "Encurvadura", dynamic: "Dinâmico", thermal: "Térmico" } as const;
-    if (!("name" in patch)) ns.name = `${names[ns.analysis]} ${n}`;
+  }
+  // numeração por tipo: «Modal 1», «Modal 2», não o número interno do estudo
+  if (!("name" in patch)) {
+    const label = ns.physics === "fem" ? studyTypeLabel(typeOf(ns)) : ns.regime === "external" ? "CFD externo" : "CFD interno";
+    const k = studies.reduce((m, x) => Math.max(m, autoNumber(x.name, label)), 0) + 1;
+    ns.name = `${label} ${k}`;
   }
   saveStudies([...studies, ns], "Novo estudo");
   store.set({ simStudy: ns.id, simSection: "study", simResult: null });
