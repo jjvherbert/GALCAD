@@ -37,7 +37,9 @@ test("passos: interações só nas montagens; o seguinte avança e para no fim",
 
 test("estado: por fazer → concluído → em curso ao mudar os próprios dados", () => {
   const s0 = newFemStudy("e1", 1);
-  assert.equal(state(s0).material.state, "por fazer");
+  // o material vem atribuído: em curso (por confirmar), não «por fazer»
+  assert.equal(state(s0).material.state, "em curso");
+  assert.equal(state(s0).cargas.state, "por fazer");
   const s1 = done(s0, "material");
   assert.equal(state(s1).material.state, "concluído");
   const s2: FemStudy = { ...s1, material: { ...s1.material, E: 1000 } } as FemStudy;

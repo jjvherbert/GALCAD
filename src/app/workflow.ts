@@ -200,7 +200,8 @@ export interface StepInfo { id: StepId; label: string; section: SimSection; stat
 export function stepState(s: FemStudy, step: StepId, geom: GeomSnapshot, assembly = false): Omit<StepInfo, "id" | "label" | "section"> {
   const stamp = s.workflow?.done?.[step];
   if (!stamp) {
-    const touched = STEP_FIELDS[step].some((f) => s.workflow?.user?.includes(f));
+    // o material vem atribuído à partida: tem dados, falta só confirmá-lo
+    const touched = STEP_FIELDS[step].some((f) => s.workflow?.user?.includes(f)) || (step === "material" && !!s.material);
     return { state: touched ? "em curso" : "por fazer", reasons: [], reason: "" };
   }
   if (stamp.own !== ownHash(s, step)) return { state: "em curso", reasons: [], reason: "" };

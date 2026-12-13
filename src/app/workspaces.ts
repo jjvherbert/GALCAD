@@ -86,7 +86,7 @@ const ASM_TABS: Tab[] = [
  *  A faixa só tem ações; navegar entre secções faz-se na árvore do estudo (ou no separador, que abre a secção do módulo). */
 const FEM_TABS: Tab[] = [
   { id: "study", label: "Estudo", groups: [
-    { title: "Novo estudo", ids: ["sim.new.static", "sim.new.modal", "sim.new.buckling", "sim.new.dynamic", "sim.new.thermal"] },
+    { title: "Novo estudo", ids: ["sim.new"] },
   ] },
   { id: "property", label: "Propriedades", groups: [
     { title: "Material", ids: ["sim.materials"] },
@@ -152,6 +152,7 @@ export function commandInWorkspace(id: string, ws: Workspace, kind: DocKind): bo
   if (/^(view|edit|ws|file|export|ui)\./.test(id) || id === "sim.panel") return true;
   if (id === "dr.create2d") return kind !== "drawing"; // menu Ficheiro, a partir de uma peça ou montagem
   if (id.startsWith("sim.add.")) return ws === "fem" && kind !== "drawing";
+  if (id === "sim.new") return ws === "fem" && kind !== "drawing";
   if (id.startsWith("sim.new.cfd")) return ws === "cfd" && kind !== "drawing";
   if (id.startsWith("sim.new.")) return ws === "fem" && kind !== "drawing";
   if (id.startsWith("sim.")) return (ws === "fem" || ws === "cfd") && kind !== "drawing";

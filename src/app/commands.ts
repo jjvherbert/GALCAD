@@ -196,6 +196,7 @@ export const COMMANDS: Command[] = [
   // espaços de trabalho (Fusion)
   ...WORKSPACES.map((w): Command => ({ id: `ws.${w.id}`, label: `Espaço de trabalho: ${w.label}`, short: w.label, group: "Vista", icon: w.icon, keys: [`Ctrl+Alt+${WORKSPACES.indexOf(w) + 1}`], run: () => setWorkspace(w.id) })),
   // simulação: novos estudos, secções do modelo, malha, cálculo e resultados
+  { id: "sim.new", label: "Novo estudo FEM (escolher o tipo)", short: "Novo estudo…", group: "Simulação", icon: "＋", run: () => { if (store.state.workspace !== "fem") setWorkspace("fem"); store.set({ showNewStudy: true }); } },
   ...([["static", "Estático", "▤"], ["modal", "Modal", "∿"], ["buckling", "Encurvadura", "⌇"], ["dynamic", "Dinâmico", "⏱"], ["thermal", "Térmico", "♨"]] as const).map(([analysis, label, icon]): Command => ({
     id: `sim.new.${analysis}`, label: `Novo estudo ${label.toLowerCase()}`, short: label, group: "Simulação", icon,
     run: () => { if (store.state.workspace !== "fem") setWorkspace("fem"); addStudy("fem", { analysis, ...(analysis === "dynamic" ? { dynamic: { scheme: "implicit", duration: 0.01, load: "step" } } : {}) } as never); },

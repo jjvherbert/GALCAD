@@ -2,8 +2,8 @@
 // seguir para o próximo, ir para um passo. A lógica pura está em `workflow.ts`.
 import { type FemStudy, newFemStudy } from "../doc/study.ts";
 import { store } from "./store.ts";
-import { activeStudy, addStudy, currentGeom, markStepsDone, updateStudy } from "./sim-actions.ts";
-import { type StepId, type StepInfo, type StudyTypeId, STEP_SECTION, STUDY_TYPES, diffTypeChange, firstOpenStep, nextStep, sectionStep, stepIssues, stepStates, studyTypeLabel, studyTypePatch } from "./workflow.ts";
+import { activeStudies, activeStudy, addStudy, autoNumber, currentGeom, markStepsDone, updateStudy } from "./sim-actions.ts";
+import { type StepId, type StepInfo, type StudyTypeId, STEP_SECTION, STUDY_TYPES, diffTypeChange, firstOpenStep, nextStep, sectionStep, stepIssues, stepStates, studyTypeLabel, studyTypePatch, typeOf } from "./workflow.ts";
 
 /** O estudo FEM ativo (ou nada). */
 function fem(): FemStudy | undefined {
@@ -27,25 +27,33 @@ export function firstOpenSection(s: FemStudy) {
 }
 
 /**
- * Escolher o tipo de estudo: cria o estudo se ainda não há nenhum; senão aplica o patch do tipo,
- * a pedir confirmação quando muda o solver, a ordem da malha ou remove condições. Conclui o passo
- * «Estudo» e segue para o Material.
+ * Muda o tipo do estudo FEM aberto (seletor «Tipo» do passo Estudo): repõe as predefinições do tipo,
+ * pede confirmação se perder dados e fica no passo.
  */
 export function chooseStudyType(type: StudyTypeId): boolean {
   const t = STUDY_TYPES.find((x) => x.id === type);
-  if (!t || t.disabled) return false;
-  let s = fem();
-  if (!s) {
-    const id = addStudy("fem", studyTypePatch(newFemStudy("tmp", 0), type));
-    if (!id) return false;
-    s = fem();
-  } else {
-    const { patch, changes, destructive } = diffTypeChange(s, type);
-    if (destructive && !confirm(`Mudar o estudo para «${studyTypeLabel(type)}»?\n\n${changes.map((c) => `• ${c}`).join("\n")}`)) return false;
-    if (Object.keys(patch).length) updateStudy(s.id, patch);
+  const s = fem();
+  if (!t || t.disabled || !s) return false;
+  const { patch, changes, destructive } = diffTypeChange(s, type);
+  if (destructive && !confirm(`Mudar o estudo para «${studyTypeLabel(type)}»?\n\n${changes.map((c) => `• ${c}`).join("\n")}`)) return false;
+  // o nome automático («Modal 2») acompanha o tipo; um nome dado pelo utilizador fica
+  const was = typeOf(s);
+  if (type !== was && autoNumber(s.name, studyTypeLabel(was)) > 0) {
+    const label = studyTypeLabel(type);
+    patch.name = `${label} ${activeStudies().reduce((m, x) => Math.max(m, autoNumber(x.name, label)), 0) + 1}`;
   }
-  if (!s) return false;
+  if (Object.keys(patch).length) updateStudy(s.id, patch);
   markStepsDone(s.id, ["estudo"], "Tipo de estudo");
+  return true;
+}
+
+/** Novo estudo FEM do tipo escolhido (diálogo «Novo estudo»): conclui «Estudo» e segue. */
+export function newStudyOfType(type: StudyTypeId): boolean {
+  const t = STUDY_TYPES.find((x) => x.id === type);
+  if (!t || t.disabled) return false;
+  const id = addStudy("fem", studyTypePatch(newFemStudy("tmp", 0), type));
+  if (!id) return false;
+  markStepsDone(id, ["estudo"], "Tipo de estudo");
   goToStep(nextStep("estudo", !!store.activeAssembly()));
   return true;
 }
