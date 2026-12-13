@@ -82,43 +82,38 @@ const ASM_TABS: Tab[] = [
   { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["edit.forceRebuild", "asm.interference"] }] },
 ];
 
-/** Barra do FEM ao estilo do Abaqus/CAE: módulos por ordem de trabalho (Estudo → Propriedades → Interações → Cargas → Malha → Resolver → Resultados). */
+/** Barra do FEM ao estilo do Abaqus/CAE: módulos por ordem de trabalho (Estudo → Propriedades → Cargas → Malha → Resolver → Resultados).
+ *  A faixa só tem ações; navegar entre secções faz-se na árvore do estudo (ou no separador, que abre a secção do módulo). */
 const FEM_TABS: Tab[] = [
   { id: "study", label: "Estudo", groups: [
     { title: "Novo estudo", ids: ["sim.new.static", "sim.new.modal", "sim.new.buckling", "sim.new.dynamic", "sim.new.thermal"] },
-    { title: "Estudo", ids: ["sim.section.study"] },
   ] },
   { id: "property", label: "Propriedades", groups: [
-    { title: "Material", ids: ["sim.section.material", "sim.materials"] },
+    { title: "Material", ids: ["sim.materials"] },
     { title: "Biblioteca", ids: SIM_MATERIALS.map((_, i) => `sim.material.${i}`) },
   ] },
   { id: "loads", label: "Cargas e apoios", groups: [
     { title: "Apoios", ids: ["sim.add.fixed", "sim.add.displacement", "sim.add.symmetry", "sim.add.spring"] },
     { title: "Cargas", ids: ["sim.add.force", "sim.add.pointForce", "sim.add.pressure", "sim.add.gravity", "sim.add.mass"] },
     { title: "Térmicas", ids: ["sim.add.temperature", "sim.add.convection", "sim.add.heatFlux"] },
-    { title: "Interações", ids: ["sim.section.contact"] },
-    { title: "Lista", ids: ["sim.section.conditions"] },
   ] },
   { id: "mesh", label: "Malha", groups: [
-    { title: "Tamanho", ids: ["sim.mesh.finer", "sim.mesh.coarser"] },
-    { title: "Verificar", ids: ["sim.mesh.preview"] },
-    { title: "Convergência", ids: ["sim.section.convergence", "sim.convergence.run"] },
+    { title: "Malha", ids: ["sim.mesh.preview", "sim.mesh.finer", "sim.mesh.coarser"] },
+    { title: "Convergência", ids: ["sim.convergence.run"] },
   ] },
   { id: "solve", label: "Resolver", groups: [
-    { title: "Sondas", ids: ["sim.add.probe", "sim.section.probes"] },
-    { title: "Modelo", ids: ["sim.section.check"] },
-    { title: "Solver", ids: ["sim.section.run"] },
+    { title: "Sondas", ids: ["sim.add.probe"] },
     { title: "Calcular", ids: ["sim.run"] },
   ] },
-  { id: "results", label: "Resultados", groups: [{ title: "Resultados", ids: ["sim.section.results", "sim.toggleResult"] }] },
+  { id: "results", label: "Resultados", groups: [{ title: "Resultados", ids: ["sim.toggleResult"] }] },
 ];
 
+/** CFD: as condições editam-se no painel (sem ações na faixa), por isso não há separador «Condições». */
 const CFD_TABS: Tab[] = [
-  { id: "study", label: "Estudo", groups: [{ title: "Novo estudo", ids: ["sim.new.cfdInternal", "sim.new.cfdExternal"] }, { title: "Estudo", ids: ["sim.section.study"] }] },
-  { id: "loads", label: "Condições", groups: [{ title: "Fluido e fronteiras", ids: ["sim.section.conditions"] }] },
-  { id: "mesh", label: "Malha", groups: [{ title: "Malha", ids: ["sim.section.mesh"] }, { title: "Convergência", ids: ["sim.section.convergence", "sim.convergence.run"] }] },
-  { id: "solve", label: "Resolver", groups: [{ title: "Modelo", ids: ["sim.section.check"] }, { title: "Resolver", ids: ["sim.section.run", "sim.run"] }] },
-  { id: "results", label: "Resultados", groups: [{ title: "Resultados", ids: ["sim.section.results", "sim.toggleResult"] }] },
+  { id: "study", label: "Estudo", groups: [{ title: "Novo estudo", ids: ["sim.new.cfdInternal", "sim.new.cfdExternal"] }] },
+  { id: "mesh", label: "Malha", groups: [{ title: "Convergência", ids: ["sim.convergence.run"] }] },
+  { id: "solve", label: "Resolver", groups: [{ title: "Calcular", ids: ["sim.run"] }] },
+  { id: "results", label: "Resultados", groups: [{ title: "Resultados", ids: ["sim.toggleResult"] }] },
 ];
 
 /** Nos espaços de simulação, cada separador abre a secção do modelo correspondente (como os módulos do Abaqus/CAE). */
