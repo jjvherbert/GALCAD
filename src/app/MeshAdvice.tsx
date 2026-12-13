@@ -116,10 +116,10 @@ function SizeMap({ p, target }: { p: SeedPreview; target: number }) {
       <table class="info-table">
         <tbody>
           <tr><td>Aresta</td><td>elementos · tamanho obtido · razão</td></tr>
-          {worst.map((r) => <tr key={r.tag}><td>{r.tag}{r.kind === "user" ? " (seed)" : r.kind === "propagated" ? " (propagada)" : ""}</td><td>{r.n} · {n3(r.h)} mm · {r.ratio.toFixed(2)}</td></tr>)}
+          {worst.map((r) => <tr key={r.tag}><td>{r.tag}{r.kind === "user" ? " (divisões)" : r.kind === "propagated" ? " (propagada)" : ""}</td><td>{r.n} · {n3(r.h)} mm · {r.ratio.toFixed(2)}</td></tr>)}
         </tbody>
       </table>
-      <p class="field-hint">Por aresta, a partir do plano de seeds (não por elemento do Gmsh): razões abaixo de 1 vêm de refinamento local, seeds ou arestas curtas; acima de 1, de seeds grossas.</p>
+      <p class="field-hint">Por aresta, a partir do plano de divisões (não por elemento do Gmsh): razões abaixo de 1 vêm de refinamento local, divisões ou arestas curtas; acima de 1, de divisões grossas.</p>
     </details>
   );
 }

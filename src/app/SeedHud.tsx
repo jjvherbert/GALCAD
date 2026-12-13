@@ -32,8 +32,8 @@ export function SeedHud() {
   if (i == null || !sd) return null;
   const value = typeof sd.value === "number" ? sd.value : String(sd.value);
   return (
-    <div class="seed-hud" role="group" aria-label={`Seed ${i + 1}`}>
-      <b>Seed {i + 1}</b>
+    <div class="seed-hud" role="group" aria-label={`Divisões ${i + 1}`}>
+      <b>Divisões {i + 1}</b>
       <span class="seed-hud-n">
         <button class="icon" aria-label="Menos" title="Menos (−, Shift+roda)" onClick={() => stepSeed(sd.mode === "count" ? -1 : 1)}>−</button>
         <span>{sd.mode === "count" ? `${value} elem.` : `${value} mm`}</span>

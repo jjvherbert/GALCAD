@@ -182,7 +182,7 @@ export function MatePanel() {
           onChange={(v) => up({ align: v === "default" ? undefined : (v as "aligned" | "anti") })} />
       )}
       {missing ? <p class="muted">Escolha a referência {missing} no modelo.</p> : status && (status.ok ? <p class="ok">✓ Cumprido</p> : <p class="err" role="alert">✕ {status.error ?? `Não cumprido (resíduo ${fmt(status.residual, 4)})`}</p>)}
-      <p class="field-hint">Faces planas dão planos; faces cilíndricas/cónicas e arestas circulares dão eixos (com raio, para tangente); arestas retas dão retas. O primeiro componente inserido fica fixo.</p>
+      <p class="field-hint">Face plana → plano; face cilíndrica/cónica ou aresta circular → eixo (com raio, para tangência); aresta reta → reta. O primeiro componente inserido fica fixo.</p>
     </div>
   );
 }

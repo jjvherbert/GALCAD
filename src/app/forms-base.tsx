@@ -53,10 +53,10 @@ export function ExprInput({ label, value, onChange, unit = "mm", allowEmpty, fre
   );
 }
 
-export function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+export function Select<T extends string>({ label, value, options, onChange, title }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void; title?: string }) {
   return (
     <Field label={label}>
-      <select value={value} onChange={(e) => onChange((e.target as HTMLSelectElement).value as T)}>
+      <select value={value} title={title} onChange={(e) => onChange((e.target as HTMLSelectElement).value as T)}>
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
     </Field>

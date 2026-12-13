@@ -97,7 +97,7 @@ export function adviseMesh(ctx: Ctx, s: FemStudy, worst?: MeshQuality["worst"]):
       id: idOf("tiny", [t]), rule: "tiny",
       region: { block: blockOf(t), edges: refsOf([t, ...nbs]), label: `aresta de ${fmt(len)} mm` },
       patch: { addSeeds: seeds.map((x) => x.seed) }, preview: { tags: [t, ...nbs] },
-      why: `Aresta minúscula de ${fmt(len)} mm (< ${A.tinyEdgeRatio.value * 100} % do tamanho ${fmt(effSize(t))} mm: ${A.tinyEdgeRatio.source}). O GALCAD não tem topologia virtual para a absorver: seed local ${nbs.length === 1 ? "na aresta vizinha" : `nas ${nbs.length} arestas vizinhas`}, com o 1.º elemento ≈ ${A.tinyGrade.value}× o seu comprimento (${A.tinyGrade.source}).`,
+      why: `Aresta minúscula de ${fmt(len)} mm (< ${A.tinyEdgeRatio.value * 100} % do tamanho ${fmt(effSize(t))} mm: ${A.tinyEdgeRatio.source}). O GALCAD não tem topologia virtual para a absorver: divisões locais ${nbs.length === 1 ? "na aresta vizinha" : `nas ${nbs.length} arestas vizinhas`}, com o 1.º elemento ≈ ${A.tinyGrade.value}× o seu comprimento (${A.tinyGrade.source}).`,
       metric: { name: "1.º elemento junto à aresta", before: fmt(before), after: fmt(after), unit: "mm" },
       elements: { before: nbs.reduce((a, u) => a + sp.nOf(u).n, 0), after: seeds.reduce((a, x) => a + x.n, 0) },
     });
@@ -132,7 +132,7 @@ export function adviseMesh(ctx: Ctx, s: FemStudy, worst?: MeshQuality["worst"]):
       id: idOf("arc", list.map((a) => a.t)), rule: "arc",
       region: { block, edges: refsOf(list.map((a) => a.t)), label: pl(list.length, "arco", "arcos") },
       patch: { addSeeds: list.map((a) => ({ edges: [refOf.get(a.t)!], mode: "count" as const, value: nNew(a) })) }, preview: { tags: list.map((a) => a.t) },
-      why: `Arco grosseiro: ${fmt(worstA)}° por elemento (> ${A.arcMaxDeg.value}°: ${A.arcMaxDeg.source}). Seed com ${A.arcTargetDeg.value}° por elemento (${A.arcTargetDeg.source}).`,
+      why: `Arco grosseiro: ${fmt(worstA)}° por elemento (> ${A.arcMaxDeg.value}°: ${A.arcMaxDeg.source}). Divisões com ${A.arcTargetDeg.value}° por elemento (${A.arcTargetDeg.source}).`,
       metric: { name: "graus por elemento no arco", before: fmt(worstA), after: fmt(Math.max(...list.map((a) => a.deg / nNew(a)))), unit: "°" },
       elements: { before: list.reduce((x, a) => x + a.nEff, 0), after: list.reduce((x, a) => x + nNew(a), 0) },
     });

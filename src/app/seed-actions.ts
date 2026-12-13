@@ -32,13 +32,13 @@ function patchSeed(f: (sd: MeshSeed) => Partial<MeshSeed>) {
 export function stepSeed(step: 1 | -1) {
   const sd = activeSeed();
   if (!sd) return;
-  if (typeof sd.value !== "number") { store.set({ message: "A seed usa uma expressão: altere o valor no painel." }); return; }
+  if (typeof sd.value !== "number") { store.set({ message: "As divisões usam uma expressão: altere o valor no painel." }); return; }
   const value = sd.mode === "count" ? Math.max(1, Math.round(sd.value) + step) : Math.max(1e-3, +(sd.value / 1.25 ** step).toPrecision(3));
   patchSeed(() => ({ value }));
 }
 
 const BIAS_CYCLE: (MeshSeed["biasAt"] | null)[] = [null, "start", "end", "ends", "center"];
-const BIAS_NAME: Record<NonNullable<MeshSeed["biasAt"]>, string> = { start: "pequenos no início", end: "pequenos no fim", ends: "pequenos nas pontas", center: "pequenos no meio", vertex: "pequenos junto ao vértice" };
+const BIAS_NAME: Record<NonNullable<MeshSeed["biasAt"]>, string> = { start: "concentrada no início", end: "concentrada no fim", ends: "concentrada nos extremos", center: "concentrada no centro", vertex: "concentrada no vértice" };
 
 /** Distribuição da seed ativa (sem razão definida = uniforme). */
 export function seedBiasName(sd: MeshSeed): string {

@@ -142,15 +142,15 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
           <Field label="ρ (g/cm³)"><input type="number" step="0.01" value={m.density} onChange={(e) => up({ material: { ...m, name: "Personalizado", density: Number((e.target as HTMLInputElement).value) } })} /></Field>
         </div>
         <div class="row3">
-          <Field label="k (W/(m·K))"><input type="number" value={m.k ?? ""} onChange={(e) => up({ material: { ...m, k: Number((e.target as HTMLInputElement).value) } })} /></Field>
+          <Field label="Condutividade (W/(m·K))"><input type="number" value={m.k ?? ""} onChange={(e) => up({ material: { ...m, k: Number((e.target as HTMLInputElement).value) } })} /></Field>
           <Field label="Cedência (MPa)"><input type="number" value={m.yield ?? ""} readOnly={!!curve} title={curve ? "Primeiro ponto da curva plástica: altere em «Materiais…»" : undefined} onChange={(e) => up({ material: { ...m, yield: Number((e.target as HTMLInputElement).value) } })} /></Field>
           {curve
             ? <Field label="Endurecimento"><input value={`curva ${curve.length} pts`} readOnly title="Curva σ–εp do material: altere em «Materiais…»" /></Field>
-            : <Field label="Et (MPa)"><input type="number" value={m.tangent ?? ""} onChange={(e) => up({ material: { ...m, tangent: Number((e.target as HTMLInputElement).value) } })} /></Field>}
+            : <Field label="Módulo tangente (MPa)"><input type="number" value={m.tangent ?? ""} onChange={(e) => up({ material: { ...m, tangent: Number((e.target as HTMLInputElement).value) } })} /></Field>}
         </div>
         {s.nonlinear?.plasticity && (curve
-          ? <p class="field-hint">Plasticidade multilinear: curva σ–εp com {curve.length} pontos, de {curve[0][0]} a {curve[curve.length - 1][0]} MPa, e plástico perfeito depois do último ponto. A curva e a cedência editam-se em «Materiais…».</p>
-          : <p class="field-hint">O Et dos materiais de referência é aproximado (≈ E/100). Se a plasticidade for decisiva, use a curva do certificado em «Materiais…».</p>)}
+          ? <p class="field-hint">Curva σ–εp com {curve.length} pontos, de {curve[0][0]} a {curve[curve.length - 1][0]} MPa; plástico perfeito depois do último. Edita-se em «Materiais…».</p>
+          : <p class="field-hint">O módulo tangente de referência é aproximado (≈ E/100). Se a plasticidade for decisiva, use a curva do certificado em «Materiais…».</p>)}
         {m.source && <p class="muted">{m.source}</p>}
       </fieldset>}
       {section === "conditions" && <>
@@ -393,7 +393,7 @@ const PART_HINT = (c: NonNullable<SimMesh["partitions"]>[number]): string | unde
   sketch: "As linhas do esboço, extrudidas através do sólido, cortam-no.",
   cyl: "Anel à volta de um furo ou veio (coaxial com a face cilíndrica, se escolhida).",
 } as Partial<Record<string, string>>)[c.axis];
-const SEED_AT: [NonNullable<MeshSeed["biasAt"]>, string][] = [["start", "No início da aresta"], ["end", "No fim da aresta"], ["ends", "Nas duas pontas"], ["center", "No meio"], ["vertex", "Junto a um vértice"]];
+const SEED_AT: [NonNullable<MeshSeed["biasAt"]>, string][] = [["start", "Início"], ["end", "Fim"], ["ends", "Extremos"], ["center", "Centro"], ["vertex", "Vértice"]];
 
 /**
  * Uma seed numa linha: arestas (seleção no 3D), N.º/Tamanho e o valor; a distribuição graduada é
@@ -432,14 +432,14 @@ function SeedRow({ sd, i, onChange, onRemove }: { sd: MeshSeed; i: number; onCha
   return (
     <div class={`kw-item seed-row ${picking ? "active" : ""}`}>
       <div class="kw-head">
-        <span class="kw-title">Seed {i + 1}</span>
+        <span class="kw-title">Divisões {i + 1}</span>
         <button class={`small ${picking ? "on" : ""}`} onClick={() => store.set({ pickTarget: picking ? null : { field, accept: ["edge", "face"] } })}>
           {picking ? "Concluir" : sd.edges.length ? pl(sd.edges.length, "aresta", "arestas") : "Escolher arestas"}
         </button>
-        <button class="icon" aria-label={`Retirar seed ${i + 1}`} onClick={onRemove}>✕</button>
+        <button class="icon" aria-label={`Retirar divisões ${i + 1}`} onClick={onRemove}>✕</button>
       </div>
       <div class="seed-line">
-        <div class="seg" role="radiogroup" aria-label={`Seed ${i + 1}: definir por`}>
+        <div class="seg" role="radiogroup" aria-label={`Divisões ${i + 1}: definir por`}>
           {([["count", "N.º"], ["size", "Tamanho"]] as const).map(([v, l]) => (
             <label key={v} class={sd.mode === v ? "on" : ""}><input type="radio" name={`seed-mode-${i}`} checked={sd.mode === v} onChange={() => onChange({ mode: v })} />{l}</label>
           ))}
@@ -448,10 +448,10 @@ function SeedRow({ sd, i, onChange, onRemove }: { sd: MeshSeed; i: number; onCha
         <div class="dropdown seed-dist" data-seed={i}>
           <button class="small" title="Distribuição dos elementos ao longo da aresta" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{seedBiasName(sd)} ▾</button>
           {open && (
-            <div class="menu seed-grad-pop" role="dialog" aria-label={`Distribuição da seed ${i + 1}`}>
+            <div class="menu seed-grad-pop" role="dialog" aria-label={`Distribuição das divisões ${i + 1}`}>
               <ExprInput label="Razão maior/menor" unit="" allowEmpty value={sd.bias} onChange={(bias) => onChange({ bias })} />
               <p class="field-hint">Vazio: todos iguais. 4: o maior é 4× o menor.</p>
-              <Select label="Elementos pequenos" value={sd.biasAt ?? "start"} options={SEED_AT} onChange={(biasAt) => { onChange({ biasAt }); if (biasAt === "vertex" && !sd.biasPoint) store.set({ pickTarget: { field: vfield, accept: ["edge", "face"] } }); }} />
+              <Select label="Concentrar em" value={sd.biasAt ?? "start"} options={SEED_AT} onChange={(biasAt) => { onChange({ biasAt }); if (biasAt === "vertex" && !sd.biasPoint) store.set({ pickTarget: { field: vfield, accept: ["edge", "face"] } }); }} />
               {sd.biasAt === "vertex" && (
                 <>
                   <p class="field-hint">{sd.biasPoint ? `Vértice (${sd.biasPoint.join(", ")}) mm: em cada aresta conta a ponta mais próxima.` : "Clique perto do vértice, numa aresta."}</p>
@@ -497,7 +497,7 @@ function MeshAddMenu({ m, set }: { m: SimMesh; set: (p: Partial<SimMesh>) => voi
       <button class="small" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>+ Adicionar ▾</button>
       {open && (
         <div class="menu" role="menu">
-          {item("Seed", "N.º ou tamanho dos elementos ao longo de arestas", addSeed)}
+          {item("Divisões", "N.º ou tamanho dos elementos ao longo de arestas", addSeed)}
           {item("Refinamento", "Elementos mais pequenos em faces escolhidas", () => { set({ local: [...local, { faces: [], size: 1 }] }); store.set({ pickTarget: { field: `local${local.length}`, accept: ["face"] } }); })}
           {item("Partição", "Cortar o sólido em blocos (hexaedros estruturados)", () => set({ partitions: [...(m.partitions ?? []), { axis: "x", at: 0 }] }))}
           {item("Edição", "Mover um nó ou apagar elementos depois de gerar", () => set({ edits: [...(m.edits ?? []), { kind: "move", at: [0, 0, 0], to: [0, 0, 0] }] }))}
@@ -523,11 +523,11 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
       <h3 class="mesh-head">Malha (Gmsh) <LiveMeshToggle /></h3>
       <div class="row">
         <Select label="Elementos" value={m.element ?? "tet"} options={[["tet", "Tetraedros"], ["hex", "Hexaedros"]]} onChange={(element) => set({ element })} />
-        <Select label="Ordem" value={String(m.order) as "1" | "2"} options={hex ? [["2", "Quadráticos (20 nós)"], ["1", "Lineares (8 nós)"]] : [["2", "Quadráticos (C3D10)"], ["1", "Lineares (C3D4)"]]} onChange={(o) => set({ order: Number(o) as 1 | 2 })} />
+        <Select label="Ordem" value={String(m.order) as "1" | "2"} title={hex ? "Quadráticos: 20 nós (C3D20). Lineares: 8 nós (C3D8)." : "Quadráticos: 10 nós (C3D10). Lineares: 4 nós (C3D4)."} options={[["2", "Quadráticos"], ["1", "Lineares"]]} onChange={(o) => set({ order: Number(o) as 1 | 2 })} />
       </div>
       <div class="row">
         <ExprInput label="Tamanho máx." unit="mm" value={m.size} onChange={(size) => set({ size: size ?? 5 })} />
-        <Field label="Elem. por volta"><input type="number" title="Elementos por volta completa em superfícies curvas (0 desliga)" min="0" max="60" value={m.curvature ?? 12} onChange={(e) => set({ curvature: Number((e.target as HTMLInputElement).value) || 0 })} /></Field>
+        <Field label="Elementos por volta" hint="0 = sem refinamento por curvatura"><input type="number" title="Elementos por volta completa em superfícies curvas" min="0" max="60" value={m.curvature ?? 12} onChange={(e) => set({ curvature: Number((e.target as HTMLInputElement).value) || 0 })} /></Field>
       </div>
       {hex && (
         <div class="row">
@@ -540,7 +540,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
       <fieldset class="checklist form mesh-local">
         <legend class="field-label">Controlos locais</legend>
         <MeshAddMenu m={m} set={set} />
-        {!seeds.length && !local.length && !(m.partitions ?? []).length && !(m.edits ?? []).length && <p class="field-hint">Opcional. Seed: n.º de elementos numa aresta. Refinamento: elementos menores numa face.</p>}
+        {!seeds.length && !local.length && !(m.partitions ?? []).length && !(m.edits ?? []).length && <p class="field-hint">Opcional. Divisões: n.º de elementos numa aresta. Refinamento: elementos menores numa face.</p>}
         {seeds.map((sd, i) => <SeedRow key={`s${i}`} sd={sd} i={i} onChange={(p) => setSeed(i, p)} onRemove={() => set({ seeds: seeds.filter((_, k) => k !== i) })} />)}
         {local.map((l, i) => (
           <div class="kw-item" key={`l${i}`}>
@@ -588,7 +588,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
           {st.partitionCheck.cuts ? `${pl(st.partitionCheck.cuts, "linha", "linhas")} de corte a violeta no 3D.` : "Nenhuma linha de corte: as partições não dividem o sólido."}
           {st.partitionCheck.warnings.map((w) => <span key={w} class="warn"><br />{w}</span>)}
         </p>}
-        {(m.partitions ?? []).length > 0 && <p class="field-hint">Cortam o sólido em blocos para permitir hexaedros estruturados (ex.: perfil em L cortado nos cantos). Cargas, apoios e refinamentos passam às sub-faces; uma partição que falha é ignorada com aviso.</p>}
+        {(m.partitions ?? []).length > 0 && <p class="field-hint">Cortam o sólido em blocos para hexaedros estruturados (ex.: perfil em L cortado nos cantos). Cargas, apoios e refinamentos passam às sub-faces; um corte que falhe é ignorado com aviso.</p>}
         {(m.edits ?? []).map((ed, i) => {
           const upd = (x: MeshEditSpec) => set({ edits: (m.edits ?? []).map((y, k) => (k === i ? x : y)) });
           return (
@@ -606,7 +606,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
             </div>
           );
         })}
-        {(m.edits ?? []).length > 0 && <p class="field-hint">Aplicadas por ordem à malha gerada: mover o nó mais próximo ou apagar os elementos no ponto (ou no raio). Mantêm-se ao regenerar a malha.</p>}
+        {(m.edits ?? []).length > 0 && <p class="field-hint">Aplicadas por ordem à malha gerada: mover o nó mais próximo ou apagar os elementos no ponto (ou raio). Mantêm-se ao regenerar.</p>}
       </fieldset>
       <details class="sets-box mesh-adv" open={!!m.mapped?.length || (m.layers ?? 0) > 0}>
         <summary>Avançado: faces mapeadas e camadas</summary>
