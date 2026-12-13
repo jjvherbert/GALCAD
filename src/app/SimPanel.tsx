@@ -12,7 +12,7 @@ import { AssemblyBodies, CfdEditor, FemEditor } from "./SimEditors.tsx";
 import { CheckPanel } from "./SimCheck.tsx";
 import { MeshAdvicePanel } from "./MeshAdvice.tsx";
 import { type StepInfo, type StepState, type StudyTypeId, STUDY_TYPES, sectionStep, sectionView, stepIssues, stepShort, studyTypeDefaults, typeOf } from "./workflow.ts";
-import { activeStepStates, chooseStudyType, completeAndNext, goToStep } from "./workflow-actions.ts";
+import { activeStepStates, chooseStudyType, completeAndNext } from "./workflow-actions.ts";
 import { BEHAVIOUR, ConvergencePlot, JobProgress, num, pct, QualityReport, ResultExports, ResultProbe, SimLegend, SweepPlot, TimePlot } from "./SimResults.tsx";
 
 const SECTION_TITLE: Record<SimSection, string> = {
@@ -61,8 +61,8 @@ export function SimPanel() {
       {s?.physics === "fem" && <StepFooter s={s} section={sec} assembly={!!asm} />}
       {!s && (physics === "cfd" || (asm && sec === "study")) && <p class="field-hint">{asm
         ? "Os estudos da montagem analisam vários corpos de uma vez: cada instância com o seu material e as faces planas coincidentes entre corpos coladas (contacto colado, *TIE no CalculiX). As faces das condições escolhem-se nos componentes."
-        : "Os estudos preparam o modelo de análise dentro do CAD: condições ligadas às faces pelo nome topológico, malha e ficheiros dos solvers abertos. Crie um estudo no separador «Estudo» da barra."}</p>}
-      {!s && physics === "fem" && sec !== "study" && <p class="field-hint">Ainda sem estudo: escolha o tipo de estudo na secção «Estudo».</p>}
+        : "Os estudos preparam o modelo de análise dentro do CAD: condições ligadas às faces pelo nome topológico, malha e ficheiros dos solvers abertos. Crie um estudo em «Novo estudo», no separador «Estudo» da barra."}</p>}
+      {!s && physics === "fem" && sec !== "study" && <p class="field-hint">Ainda sem estudo: escolha o tipo em «Novo estudo», no separador «Estudo» da barra.</p>}
     </div>
   );
 }
@@ -71,26 +71,23 @@ const STATE_CLASS: Record<StepState, string> = { "por fazer": "todo", "em curso"
 const stateClass = (i: StepInfo) => `${STATE_CLASS[i.state]}${i.warn && i.state === "concluído" ? " warn" : ""}`;
 const stateText = (i: StepInfo) => i.warn && i.state === "concluído" ? "concluído com avisos" : i.state;
 
-/** Barra de progresso dos passos: clicar vai ao passo; a 390 px é um seletor compacto. */
+/** Progresso dos passos (só indicador): para mudar de passo usa-se a árvore do estudo. */
 function StepBar({ s, section }: { s: FemStudy; section: SimSection }) {
   const steps = activeStepStates(s);
   const cur = sectionStep(section);
   return (
-    <nav class="step-bar" aria-label="Passos do estudo">
+    <div class="step-bar" role="group" aria-label="Progresso do estudo">
       <ol>
         {steps.map((x, k) => (
           <li key={x.id}>
-            <button type="button" class={`step-dot ${stateClass(x)}${x.id === cur ? " on" : ""}`} aria-current={x.id === cur ? "step" : undefined}
-              title={`${k + 1}. ${x.label}: ${stateText(x)}${x.reason ? ` — ${x.reason}` : ""}`} onClick={() => goToStep(x.id)}>
+            <span class={`step-dot ${stateClass(x)}${x.id === cur ? " on" : ""}`} aria-current={x.id === cur ? "step" : undefined}
+              title={`${k + 1}. ${x.label}: ${stateText(x)}${x.reason ? ` — ${x.reason}` : ""}`}>
               <span class="n">{x.state === "concluído" ? (x.warn ? "!" : "✓") : k + 1}</span><span class="lb">{stepShort(x.id)}</span>
-            </button>
+            </span>
           </li>
         ))}
       </ol>
-      <select class="step-select" aria-label="Passo" value={cur} onChange={(e) => goToStep((e.target as HTMLSelectElement).value as StepInfo["id"])}>
-        {steps.map((x, k) => <option key={x.id} value={x.id}>{`Passo ${k + 1}/${steps.length} · ${x.label} (${stateText(x)})`}</option>)}
-      </select>
-    </nav>
+    </div>
   );
 }
 

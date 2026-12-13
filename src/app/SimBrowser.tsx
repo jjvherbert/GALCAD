@@ -152,7 +152,7 @@ export function SimBrowser() {
           </div>
         );
       })}
-      {!studies.length && <p class="field-hint">Sem estudos {physics === "fem" ? "FEM" : "CFD"}. Crie um no separador «Estudo» da barra.</p>}
+      {!studies.length && <p class="field-hint">Sem estudos {physics === "fem" ? "FEM" : "CFD"}. Crie um em «Novo estudo», no separador «Estudo» da barra.</p>}
     </div>
   );
 }
