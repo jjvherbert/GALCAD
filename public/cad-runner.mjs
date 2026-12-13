@@ -2,7 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
-import { cpus, tmpdir } from "node:os";
+import { constants, cpus, setPriority, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 // src/doc/plural.ts
 /** `n` seguido da forma certa: singular só para 1 (0 e 2+ levam plural, como em português). */
@@ -4350,6 +4350,17 @@ function cancelJob(reason) {
 }
 var CancelledError = class extends Error {};
 var TimeoutError = class extends Error {};
+/**
+* O agente corre em segundo plano; no Windows, enquanto o browser desenha, o agendador deixa o solver
+* quase parado (medido: CalculiX a 0,1 núcleo com 2/3 da máquina livre). Acima do normal resolve;
+* noutros sistemas subir prioridade exige privilégios e falha sem consequência.
+*/
+function raisePriority(pid) {
+	if (pid === void 0) return;
+	try {
+		setPriority(pid, constants.priority.PRIORITY_ABOVE_NORMAL);
+	} catch {}
+}
 function run(cmd, args, cwd, logFile, log, env, opts = {}) {
 	return new Promise((ok, fail) => {
 		if (jobState.current?.cancelled) {
@@ -4371,6 +4382,7 @@ function run(cmd, args, cwd, logFile, log, env, opts = {}) {
 			cwd,
 			env: withEnv(env)
 		});
+		raisePriority(p.pid);
 		const job = jobState.current;
 		if (job) job.child = p;
 		const take = (b) => {
