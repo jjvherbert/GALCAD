@@ -1,5 +1,5 @@
 // Diálogo «Novo estudo» (espaço FEM): um cartão por tipo de estudo; escolher cria o estudo e segue.
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { store } from "./store.ts";
 import { type StudyTypeId, STUDY_TYPES, studyTypeDefaults } from "./workflow.ts";
 import { newStudyOfType } from "./workflow-actions.ts";
@@ -18,6 +18,8 @@ const TYPE_ICON: Record<StudyTypeId, string> = {
 
 export function NewStudyDialog() {
   const close = () => store.set({ showNewStudy: false });
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => first.current?.focus(), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); e.stopImmediatePropagation(); } };
     addEventListener("keydown", onKey, true);
@@ -30,7 +32,7 @@ export function NewStudyDialog() {
         <h2>Novo estudo</h2>
         <div class="study-types">
           {STUDY_TYPES.filter((t) => !t.disabled).map((t, k) => (
-            <button key={t.id} type="button" class="study-type" autoFocus={k === 0} onClick={() => pick(t.id)}>
+            <button key={t.id} type="button" class="study-type" ref={k === 0 ? first : undefined} onClick={() => pick(t.id)}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d={TYPE_ICON[t.id]} /></svg>
               <b>{t.label}</b>
               <span>{t.description}</span>

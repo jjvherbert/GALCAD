@@ -57,7 +57,7 @@ async function main() {
     check("fluxo: entra no passo Estudo com o tipo escolhido", (await p.$eval(tipo, (e) => e.value)) === "static" && !(await p.$(`${tipo} option[value='fatigue']`)) && !!(await p.$(`${P} .step-chip.todo`)));
     await p.click(`${P} .step-footer button:has-text('Concluir e seguir')`);
     await p.waitForSelector(`${P} .pm-title:has-text('Material')`);
-    check("fluxo: concluir o Estudo segue para o Material e segue para o Material", !!(await p.$(".sim-node:has-text('Estudo') .step-badge.done")) && !!(await p.$(".sim-node:has-text('Material') .step-badge.todo")));
+    check("fluxo: concluir o Estudo segue para o Material", !!(await p.$(".sim-node:has-text('Estudo') .step-badge.done")) && !!(await p.$(".sim-node:has-text('Material') .step-badge.todo")));
     await p.click(`${P} .step-footer button:has-text('Concluir e seguir')`);
     await p.waitForSelector(`${P} .pm-title:has-text('Cargas e apoios')`);
     check("fluxo: «Concluir e seguir» conclui o Material e abre Cargas e apoios", !!(await p.$(".sim-node:has-text('Material') .step-badge.done")));
