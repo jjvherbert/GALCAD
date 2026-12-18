@@ -10,6 +10,7 @@
 // escrava presos ao volume do corpo mestre).
 // Unidades: mm, N, MPa, t, s (como no CalculiX).
 import { type FemCase, amplitudeIntegral, thermalFieldAt } from "./case.ts";
+import { safeAscii } from "./safe.ts";
 import { type Msh, edgeBlocks, elementsOf, faceBlocks, shellBlocks, solidBlocks } from "./msh.ts";
 import { FACES, SOLIDS, faceIntegrals, lineIntegrals } from "./elements.ts";
 import { stableIncrement } from "./quality.ts";
@@ -37,7 +38,7 @@ function pointNodes(c: FemCase, m: Msh, nodes: number[]): { node: number; dist: 
 /** Malha ASTER: COOR_3D, elementos de volume e de face, GROUP_MA e GROUP_NO com os nomes dos grupos. */
 export function asterMesh(c: FemCase, m: Msh): { mail: string; nodeOrder: number[]; areas: Record<string, number>; edgeNodes: Record<string, { group: string; w: number }[]>; springs: { group: string; k: [number, number, number] }[]; masses: { group: string; nodes: string; m: number }[]; warnings: string[] } {
   if (!c.shell && !solidBlocks(m, c.bodies).length) throw new Error("A malha não tem elementos de volume nos grupos dos corpos");
-  const L: string[] = ["TITRE", ` ${c.title.replace(/[^\x20-\x7e]/g, "_").slice(0, 70)}`, "FINSF", "%"];
+  const L: string[] = ["TITRE", ` ${safeAscii(c.title, 70)}`, "FINSF", "%"];
   const used = new Set<number>();
   const cells: { name: string; type: string; nodes: number[] }[] = [];
   // células por corpo (montagens: B1, B2, …; peça: SOLID)
@@ -237,8 +238,8 @@ export function asterCase(c: FemCase, m: Msh): AsterFiles {
   if (masses.length && (nl || plas || c.dynamic?.scheme === "explicit")) throw new Error("code_aster: as massas só estão na estática linear, modal e dinâmica implícita (use o CalculiX)");
   const discrete = [...springs.map((s) => s.group), ...masses.map((x) => x.group)];
   const C: string[] = [];
-  C.push(`# ${c.title.replace(/[^\x20-\x7e]/g, "_")} -- gerado pelo CAD prototipo (unidades: mm, N, MPa, t, s)`);
-  for (const h of c.hypotheses) C.push(`# ${h.replace(/[^\x20-\x7e]/g, "_")}`);
+  C.push(`# ${safeAscii(c.title, Infinity)} -- gerado pelo CAD prototipo (unidades: mm, N, MPa, t, s)`);
+  for (const h of c.hypotheses) C.push(`# ${safeAscii(h, Infinity)}`);
   C.push("DEBUT(LANG='FR')", "MA = LIRE_MAILLAGE(FORMAT='ASTER', UNITE=20)");
   // a pressão segue a normal dos elementos de face: orientá-los para fora do volume
   const presGroups = c.loads.flatMap((ld) => (ld.kind === "pressure" ? [`'${ld.group}'`] : []));

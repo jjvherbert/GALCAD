@@ -397,6 +397,39 @@ function evaluate(node, scope) {
 // src/sim/case.ts
 /** A carga está ativa no passo k (sem `steps`: em todos). */
 const activeIn = (l, k) => !l.steps || l.steps.includes(k);
+/** Valores aceites nos enumerados de um caso CFD (escritos tal e qual nos dicionários/configurações). */
+const CFD_SOLVERS = ["openfoam", "su2"];
+const CFD_REGIMES = ["internal", "external"];
+const CFD_TURBULENCE = [
+	"laminar",
+	"kOmegaSST",
+	"kEpsilon"
+];
+/** Nome de patch/grupo: vira nome de ficheiro (`constant/triSurface/<nome>.stl`) e entrada de dicionário. */
+const PATCH_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/**
+* Valida um caso CFD antes de o escrever para os ficheiros do solver: os enumerados são copiados
+* literalmente para os dicionários do OpenFOAM e a configuração do SU2, por isso um valor fora da lista
+* (p. ex. `RASModel x; #include ...`) é recusado com uma mensagem clara em vez de chegar ao solver.
+*/
+function assertCfdCase(c) {
+	const oneOf = (what, v, ok) => {
+		if (typeof v !== "string" || !ok.includes(v)) throw new Error(`Caso CFD: ${what} desconhecido ${JSON.stringify(v)} (aceites: ${ok.join(", ")})`);
+	};
+	if (!c || typeof c !== "object") throw new Error("Caso CFD inválido");
+	oneOf("solver", c.solver, CFD_SOLVERS);
+	oneOf("regime", c.regime, CFD_REGIMES);
+	oneOf("modelo de turbulência", c.turbulence, CFD_TURBULENCE);
+	if (!c.groups || typeof c.groups !== "object") throw new Error("Caso CFD: grupos em falta");
+	for (const name of Object.keys(c.groups)) if (!PATCH_NAME.test(name)) throw new Error(`Caso CFD: nome de grupo inválido ${JSON.stringify(name)}`);
+	const pos = (what, v) => {
+		if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) throw new Error(`Caso CFD: ${what} inválido ${JSON.stringify(v)}`);
+	};
+	pos("rho do fluido", c.fluid?.rho);
+	pos("nu do fluido", c.fluid?.nu);
+	pos("número de iterações", c.iterations);
+	if (!Number.isInteger(c.iterations)) throw new Error(`Caso CFD: número de iterações inválido ${JSON.stringify(c.iterations)}`);
+}
 const sub$2 = (p, q) => [
 	p[0] - q[0],
 	p[1] - q[1],
@@ -2061,6 +2094,18 @@ function plyStressFailure(p, stress, dirs) {
 		t12 / p.g12
 	]);
 }
+// src/sim/safe.ts
+/**
+* Texto do utilizador (nome do estudo, hipóteses, nomes de materiais) escrito nos ficheiros dos
+* solvers. Tem de ficar numa só linha: uma mudança de linha num comentário do Gmsh (`// …`) deixaria
+* escrever `System "…"` (executa comandos), no CalculiX um `*INCLUDE` e no SU2 uma chave do .cfg.
+* Tira os caracteres de controlo (C0, DEL, C1 e os separadores de linha/parágrafo do Unicode).
+*/
+const safeText = (s, max = 200) => String(s ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").slice(0, max);
+/** Como `safeText`, mas só ASCII imprimível (code_aster e OpenRadioss leem os títulos em ASCII). */
+const safeAscii = (s, max = 80) => String(s ?? "").replace(/[^\x20-\x7e]/g, "_").slice(0, max);
+/** Nome entre aspas (grupos físicos do Gmsh): uma linha, sem aspas nem barras invertidas. */
+const safeName = (s, max = 200) => safeText(s, max).replace(/["'\\]/g, "_");
 // src/sim/calculix-result.ts
 /** Lê um `.frd` ASCII: coordenadas dos nós e blocos de resultados nodais. */
 function parseFrd(text) {
@@ -3239,8 +3284,8 @@ function calculixDeck(c, m) {
 		if (lines[name].some((l) => l.n.some((x) => !used.has(x)))) warnings.push(`Grupo ${name}: nós das arestas fora dos elementos de volume`);
 	}
 	const L = [];
-	L.push("*HEADING", `${c.title} — gerado pelo CAD protótipo`);
-	for (const h of c.hypotheses) L.push(`** ${h}`);
+	L.push("*HEADING", `${safeText(c.title).replace(/^[\s*]+/, "")} — gerado pelo CAD protótipo`);
+	for (const h of c.hypotheses) L.push(`** ${safeText(h, Infinity)}`);
 	L.push("** Unidades: mm, N, MPa, t, s");
 	L.push("*NODE, NSET=NALL");
 	for (const [t, p] of [...m.nodes].sort((a, b) => a[0] - b[0])) if (used.has(t)) L.push(`${t}, ${fmt$1(p[0])}, ${fmt$1(p[1])}, ${fmt$1(p[2])}`);
@@ -3285,7 +3330,7 @@ function calculixDeck(c, m) {
 		if (sets.length) L.push(`*NSET, NSET=N_R${"XYZ"[k]}`, ...sets.map((x) => `${x},`));
 	});
 	const material = (name, mat) => {
-		L.push(`*MATERIAL, NAME=${name}`, `** ${mat.name}${mat.source ? ` (${mat.source})` : ""}`);
+		L.push(`*MATERIAL, NAME=${name}`, `** ${safeText(mat.name)}${mat.source ? ` (${safeText(mat.source)})` : ""}`);
 		if (thermal) {
 			if (!(mat.k > 0)) throw new Error(`Térmico: o material ${mat.name} não tem condutividade térmica k`);
 			L.push("*CONDUCTIVITY", fmt$1(mat.k));
@@ -4457,17 +4502,17 @@ function femGeo(c, o = {}) {
 	const hex = c.mesh.element === "hex";
 	const order = o.preview ? 1 : c.mesh.order;
 	const out = [
-		`// Gerado pelo CAD protótipo — ${c.title}`,
+		`// Gerado pelo CAD protótipo — ${safeText(c.title)}`,
 		`// Unidades: mm. Elementos ${c.shell ? `de casca (triângulos, espessura ${c.shell.thickness} mm)` : hex ? c.mesh.hexMethod === "subdivision" ? "hexaédricos (subdivisão)" : "hexaédricos estruturados" : "tetraédricos"} de ordem ${order}${o.preview ? " (pré-visualização)" : ""}.`,
 		`SetFactory("OpenCASCADE");`,
 		...o.heal ? healLines : [],
 		`Merge "model.brep";`
 	];
 	if (c.shell) out.push(`Physical Surface("SHELL") = Surface{:};`);
-	else if (c.bodies?.length) c.bodies.forEach((b, k) => out.push(`Physical Volume("${b.group}") = {${k + 1}};`));
+	else if (c.bodies?.length) c.bodies.forEach((b, k) => out.push(`Physical Volume("${safeName(b.group)}") = {${k + 1}};`));
 	else out.push(`Physical Volume("SOLID") = Volume{:};`);
-	for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${name}") = ${list(tags)};`);
-	for (const [name, tags] of Object.entries(c.edgeGroups ?? {})) out.push(`Physical Curve("${name}") = ${list(tags)};`);
+	for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${safeName(name)}") = ${list(tags)};`);
+	for (const [name, tags] of Object.entries(c.edgeGroups ?? {})) out.push(`Physical Curve("${safeName(name)}") = ${list(tags)};`);
 	out.push(`Mesh.MeshSizeMax = ${c.mesh.size};`, `Mesh.MeshSizeMin = ${minSizeFloor(c)};`, `Mesh.MeshSizeFromCurvature = ${c.mesh.curvature};`, `Mesh.ElementOrder = ${order};`, `Mesh.HighOrderOptimize = ${order === 2 && !hex && o.optimizeHO !== false ? 1 : 0};`, `Mesh.Optimize = 1;`, `Mesh.Algorithm3D = ${o.algorithm3D ?? 1};`, `Mesh.MshFileVersion = 4.1;`, `Mesh.Binary = ${o.preview ? 1 : 0};`, `Mesh.SaveAll = 0;`);
 	for (const l of c.mesh.local) out.push(`MeshSize{ PointsOf{ Surface${list(c.groups[l.group])}; } } = ${l.size};`);
 	out.push(...meshControls(c, order));
@@ -4501,14 +4546,14 @@ function meshControls(c, order = c.mesh.order) {
 */
 function su2Geo(c, o = {}) {
 	const out = [
-		`// Gerado pelo CAD protótipo — ${c.title} (SU2)`,
+		`// Gerado pelo CAD protótipo — ${safeText(c.title)} (SU2)`,
 		`SetFactory("OpenCASCADE");`,
 		`Merge "model.brep";`
 	];
 	const s = c.mesh.size;
 	if (c.regime === "internal") {
 		out.push(`Physical Volume("fluid") = Volume{:};`);
-		for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${name}") = ${list(tags)};`);
+		for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${safeName(name)}") = ${list(tags)};`);
 	} else {
 		const d = c.domain;
 		const e = .001 * Math.max(...d.max.map((x, i) => x - d.min[i]));
@@ -4687,7 +4732,7 @@ const I = (x) => String(Math.round(x)).padStart(10);
 const F = (x) => {
 	return (Number.isInteger(x) && Math.abs(x) < 0x38d7ea4c68000 ? String(x) : x.toPrecision(12).replace(/\.?0+(e|$)/, "$1")).padStart(20);
 };
-const title = (s) => s.replace(/[^\x20-\x7e]/g, "_").slice(0, 80);
+const title = (s) => safeAscii(s, 80);
 /** Lista de tags em linhas de 10 inteiros (formato de /GRNOD/NODE). */
 const ids = (list) => {
 	const out = [];
@@ -5097,7 +5142,7 @@ function asterMesh(c, m) {
 	if (!c.shell && !solidBlocks(m, c.bodies).length) throw new Error("A malha não tem elementos de volume nos grupos dos corpos");
 	const L = [
 		"TITRE",
-		` ${c.title.replace(/[^\x20-\x7e]/g, "_").slice(0, 70)}`,
+		` ${safeAscii(c.title, 70)}`,
 		"FINSF",
 		"%"
 	];
@@ -5373,8 +5418,8 @@ function asterCase(c, m) {
 	if (masses.length && (nl || plas || c.dynamic?.scheme === "explicit")) throw new Error("code_aster: as massas só estão na estática linear, modal e dinâmica implícita (use o CalculiX)");
 	const discrete = [...springs.map((s) => s.group), ...masses.map((x) => x.group)];
 	const C = [];
-	C.push(`# ${c.title.replace(/[^\x20-\x7e]/g, "_")} -- gerado pelo CAD prototipo (unidades: mm, N, MPa, t, s)`);
-	for (const h of c.hypotheses) C.push(`# ${h.replace(/[^\x20-\x7e]/g, "_")}`);
+	C.push(`# ${safeAscii(c.title, Infinity)} -- gerado pelo CAD prototipo (unidades: mm, N, MPa, t, s)`);
+	for (const h of c.hypotheses) C.push(`# ${safeAscii(h, Infinity)}`);
 	C.push("DEBUT(LANG='FR')", "MA = LIRE_MAILLAGE(FORMAT='ASTER', UNITE=20)");
 	const presGroups = c.loads.flatMap((ld) => ld.kind === "pressure" ? [`'${ld.group}'`] : []);
 	const quad = !!shell && shellBlocks(m).some((b) => b.type === 9);
@@ -6123,6 +6168,7 @@ function turbulenceInlet(U, refLengthMm) {
 	};
 }
 function openfoamCase(c, stl) {
+	assertCfdCase(c);
 	const f = {};
 	const internal = c.regime === "internal";
 	const turb = turbulenceInlet(Math.hypot(...c.velocity), c.refLength);
@@ -6677,6 +6723,7 @@ function patchPressureForce(p, mesh, patch, rho) {
 }
 // src/sim/su2.ts
 function su2Config(c) {
+	assertCfdCase(c);
 	const U = Math.hypot(...c.velocity);
 	const dir = c.velocity.map((x) => x / U);
 	const rans = c.turbulence !== "laminar";
@@ -6684,8 +6731,8 @@ function su2Config(c) {
 	const wall = internal ? "walls" : "body";
 	const mu = c.fluid.rho * c.fluid.nu;
 	return [
-		`% Gerado pelo CAD protótipo — ${c.title}`,
-		...c.hypotheses.map((h) => `% ${h}`),
+		`% Gerado pelo CAD protótipo — ${safeText(c.title)}`,
+		...c.hypotheses.map((h) => `% ${safeText(h, Infinity)}`),
 		`SOLVER= ${rans ? "INC_RANS" : "INC_NAVIER_STOKES"}`,
 		...rans ? [`KIND_TURB_MODEL= ${c.turbulence === "kOmegaSST" ? "SST" : "SA"}`] : [],
 		"MATH_PROBLEM= DIRECT",
@@ -7036,6 +7083,7 @@ function cfdView(c, mesh, p, U) {
 /** Diretivas de dicionário do OpenFOAM que executam código (recusadas nos ficheiros recebidos). */
 const UNSAFE = /#(codeStream|calc|include|includeEtc|includeFunc|eval)\b|\bcode(Include|Options|Libs)?\s*#?\{/;
 async function runOpenfoam(c, dir, log, regenerate) {
+	assertCfdCase(c);
 	if (regenerate) {
 		const stl = {};
 		for (const name of Object.keys(c.groups)) stl[name] = readFileSync(join(dir, `constant/triSurface/${name}.stl`), "utf8");
@@ -7160,6 +7208,7 @@ async function runOpenfoam(c, dir, log, regenerate) {
 	};
 }
 async function runSu2(c, dir, log, regenerate) {
+	assertCfdCase(c);
 	const t = tools();
 	if (!t.gmsh) throw new Error("Gmsh não encontrado");
 	if (!t.su2) throw new Error("SU2 não encontrado (https://su2code.github.io, ou defina CAD_SU2)");

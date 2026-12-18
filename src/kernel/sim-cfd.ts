@@ -3,7 +3,7 @@ import { type CfdStudy } from "../doc/study.ts";
 import { evalParam } from "../doc/variables.ts";
 import { type Ctx, type StepReport } from "./context.ts";
 import { T, type TopoDS_Shape, bbox, distance, explore, oc, v3, vertexAt, volume } from "./occ.ts";
-import { type CfdCase, type V3 } from "../sim/case.ts";
+import { assertCfdCase, type CfdCase, type V3 } from "../sim/case.ts";
 import { bodyOf, caseFaces, tagsOf, n3 } from "./sim-common.ts";
 
 /** Ponto dentro do sólido (para o snappyHexMesh nos casos internos). */
@@ -62,7 +62,7 @@ export function cfdCase(ctx: Ctx, s: CfdStudy, report: StepReport): CfdCase {
   if (s.turbulence === "laminar" && reynolds > (s.regime === "internal" ? 2300 : 5e5)) report.warnings.push(`Re ≈ ${reynolds.toExponential(2)}: provavelmente turbulento (escolha um modelo de turbulência)`);
   const size = evalParam(s.mesh.size, ctx.scope, "Tamanho das células");
   if (size <= 0) throw new Error("Tamanho das células: tem de ser positivo");
-  return {
+  const c: CfdCase = {
     format: "cadp-sim-case", version: 1, physics: "cfd", solver: s.solver, title: s.name, regime: s.regime, fluid: s.fluid, turbulence: s.turbulence,
     groups, faces, velocity, domain, insidePoint, iterations: s.iterations, bbox: { min: b.min as V3, max: b.max as V3 },
     mesh: { size, surfaceLevel: s.mesh.surfaceLevel ?? [1, 2], layers: s.mesh.layers ?? 3 }, refLength, reynolds,
@@ -74,6 +74,8 @@ export function cfdCase(ctx: Ctx, s: CfdStudy, report: StepReport): CfdCase {
       "Apoio à decisão de engenharia: não é certificação nem decisão de uma autoridade ou de um organismo notificado",
     ],
   };
+  assertCfdCase(c);
+  return c;
 }
 
 /** STL ASCII (em metros) de cada patch, a partir da triangulação exata das faces do OCC. */
