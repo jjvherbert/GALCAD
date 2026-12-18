@@ -1,7 +1,7 @@
 // Processos dos solvers do agente local: localização, execução, cancelamento e tempo limite (movido de cad-runner.ts).
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { constants, setPriority } from "node:os";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { constants, setPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 
 export type Log = (s: string) => void;
@@ -91,7 +91,7 @@ export function withEnv(extra?: NodeJS.ProcessEnv & { PATH_PREPEND?: string }): 
  * Job em curso (o agente corre um de cada vez): processo filho atual, cauda da saída para o progresso
  * ao vivo e motivo de cancelamento. `run()` regista aqui o processo para o poder matar.
  */
-export interface Job { start: number; tail: string; child?: ReturnType<typeof spawn>; cancelled?: string; meshTimeout?: number; solveTimeout?: number }
+export interface Job { start: number; tail: string; child?: ReturnType<typeof spawn>; cancelled?: string; meshTimeout?: number; solveTimeout?: number; /** pasta temporária do job (apagada ao fechar o agente) */ dir?: string }
 export const jobState: { current: Job | null } = { current: null };
 
 /** Mata o processo e os filhos: no Windows o `shell:true` mete um cmd.exe pelo meio, daí `taskkill /T`. */
@@ -153,7 +153,8 @@ export function run(cmd: string, args: string[], cwd: string, logFile: string, l
     p.on("close", (code) => {
       clearTimeout(timer);
       if (job?.child === p) job.child = undefined;
-      writeFileSync(join(cwd, logFile), out.join(""));
+      // a pasta pode já ter sido apagada (agente a fechar) ou estar bloqueada: o registo não pode derrubar o agente
+      try { writeFileSync(join(cwd, logFile), out.join("")); } catch { /* sem registo em disco: o erro abaixo leva a cauda */ }
       if (job?.cancelled) fail(new CancelledError(job.cancelled));
       else if (timedOut) fail(new TimeoutError(`${cmd.split(/[\\/]/).pop()} não terminou em ${limit} s`));
       else if (code === 0) ok();
@@ -177,6 +178,28 @@ export function foam(cmd: string, args: string[], cwd: string, log: Log) {
   if (process.env.WM_PROJECT_DIR || !t.rc) return run(cmd, args, cwd, `log.${cmd}`, log);
   const quoted = [cmd, ...args].map((a) => `'${a.replace(/'/g, "")}'`).join(" ");
   return run("bash", ["-c", `. '${t.rc}' >/dev/null 2>&1; exec ${quoted}`], cwd, `log.${cmd}`, log);
+}
+
+/**
+ * Apaga uma pasta temporária sem derrubar o agente: no Windows um solver acabado de matar (ou o antivírus)
+ * ainda pode segurar ficheiros por instantes, daí as novas tentativas. Devolve se apagou.
+ */
+export function safeRm(dir: string, rm: typeof rmSync = rmSync): boolean {
+  try { rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); return true; } catch { return false; }
+}
+
+/** Apaga pastas de jobs antigos (cad-run-*, cad-xfoil-*) deixadas por um agente que não fechou bem; devolve as apagadas. */
+export function sweepStale(root = tmpdir(), maxAgeMs = 3600e3, now = Date.now()): string[] {
+  const gone: string[] = [];
+  let names: string[];
+  try { names = readdirSync(root); } catch { return gone; }
+  for (const name of names) {
+    if (!/^cad-(run|xfoil)-/.test(name)) continue;
+    const p = join(root, name);
+    try { if (!statSync(p).isDirectory() || now - statSync(p).mtimeMs < maxAgeMs) continue; } catch { continue; }
+    if (safeRm(p)) gone.push(p);
+  }
+  return gone;
 }
 
 export const tail = (p: string, n = 25) => (existsSync(p) ? readFileSync(p, "utf8").split(/\r?\n/).slice(-n).join("\n") : "");
