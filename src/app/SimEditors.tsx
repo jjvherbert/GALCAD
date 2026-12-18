@@ -1,7 +1,7 @@
 // Editores de pré-processamento do painel de simulação: FEM (cargas, conjuntos, dinâmica, malha, montagem) e CFD.
 import { useEffect, useState } from "preact/hooks";
 import type { Expr, TopoRef } from "../doc/types.ts";
-import { type CfdStudy, type FemDynamic, type FemLoad, type LoadCsys, type FemSet, type FemStudy, type MeshEditSpec, type MeshSeed, type Probe, type SimMesh, SIM_FLUIDS, loadEdges, loadFaces, setKind } from "../doc/study.ts";
+import { type CfdStudy, type FemDynamic, type FemLoad, type LoadCsys, type FemSet, type FemStudy, type MeshEditSpec, type MeshSeed, type Probe, type SimMesh, SIM_FLUIDS, loadEdges, loadFaces, loadTargetSummary, setKind } from "../doc/study.ts";
 import { allMaterials } from "./material-library.ts";
 import { type SimSection, store, useStoreKeys } from "./store.ts";
 import { STRUCT_LOADS, THERMAL_LOADS, newLoad } from "./sim-actions.ts";
@@ -81,12 +81,17 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
 }
 
 export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: Partial<FemStudy>) => void; assembly?: boolean; section: SimSection }) {
-  const st = useStoreKeys("simFocus");
+  const st = useStoreKeys("simFocus", "pickTarget");
   const thermal = s.analysis === "thermal";
   const kinds = thermal ? THERM : STRUCT;
   const setLoad = (i: number, l: FemLoad) => up({ loads: s.loads.map((x, k) => (k === i ? l : x)) });
   const m = s.material;
   const curve = m.plasticCurve?.length ? m.plasticCurve : undefined;
+  // Só uma condição aberta de cada vez: a focada (−1 = todas fechadas), a que está a escolher faces, ou a única.
+  const sf = st.simFocus?.kind !== "partition" ? st.simFocus : null;
+  const pm = /^load(?:Edge|pt|cp)?(\d+)$/.exec(st.pickTarget?.field ?? "");
+  const openCond = sf ? sf.index : pm ? +pm[1] : s.loads.length === 1 ? 0 : -1;
+  const focusCond = (index: number) => store.set({ simFocus: { index, n: (store.state.simFocus?.n ?? 0) + 1, quiet: true } });
   return (
     <>
       {section === "study" && <>
@@ -140,10 +145,13 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
       {section === "conditions" && <>
       <SetsBox s={s} up={up} assembly={!!assembly} />
       {s.loads.map((l, i) => {
-        const focus = st.simFocus?.kind !== "partition" && st.simFocus?.index === i;
+        const open = i === openCond;
+        const pulse = open && !!sf && !sf.quiet;
+        const sum = loadTargetSummary(s, l);
         return (
-        <div class={`kw-item ${focus ? "focus" : ""}`} key={`${i}:${focus ? st.simFocus!.n : 0}`} ref={(el) => { if (el && focus) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }}>
-          <div class="row"><b>{conditionName(l.kind)}</b><button class="icon" aria-label={`Retirar condição ${i + 1}`} onClick={() => up({ loads: s.loads.filter((_, k) => k !== i) })}>✕</button></div>
+        <div class={`kw-item ${pulse ? "focus" : ""} ${open ? "" : "closed"}`} key={`${i}:${pulse ? sf!.n : 0}`} ref={(el) => { if (el && pulse) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }}>
+          <div class="row"><button class="kw-toggle" aria-expanded={open} onClick={() => focusCond(open ? -1 : i)}><b>{conditionName(l.kind)}</b>{sum && <span class={sum === "sem faces" ? "warn" : "muted"}>{sum}</span>}</button><button class="icon" aria-label={`Retirar condição ${i + 1}`} onClick={() => { up({ loads: s.loads.filter((_, k) => k !== i) }); focusCond(-1); }}>✕</button></div>
+          {open && <>
           {"faces" in l && <RefList field={`load${i}`} label="Faces" accept={["face"]} refs={l.faces} onChange={(faces) => setLoad(i, { ...l, faces } as FemLoad)} />}
           {edgeLoad(l) && <>
             <RefList field={`loadEdge${i}`} label="Arestas" accept={["edge"]} refs={l.edges ?? []} onChange={(edges) => setLoad(i, { ...l, edges: edges.length ? edges : undefined })} />
@@ -208,10 +216,11 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
           {l.kind === "temperature" && <ExprInput label="Temperatura" unit="°C" value={l.t} onChange={(t) => setLoad(i, { ...l, t: t ?? 0 })} />}
           {l.kind === "convection" && <div class="row"><ExprInput label="h" unit="W/(m²·K)" value={l.h} onChange={(h) => setLoad(i, { ...l, h: h ?? 0 })} /><ExprInput label="T fluido" unit="°C" value={l.tInf} onChange={(tInf) => setLoad(i, { ...l, tInf: tInf ?? 0 })} /></div>}
           {l.kind === "heatFlux" && <ExprInput label="Fluxo" unit="W/m²" value={l.q} onChange={(q) => setLoad(i, { ...l, q: q ?? 0 })} />}
+          </>}
         </div>
         );
       })}
-      <select aria-label="Acrescentar condição" value="" onChange={(e) => { const k = (e.target as HTMLSelectElement).value as FemLoad["kind"]; if (k) up({ loads: [...s.loads, newLoad(k)] }); }}>
+      <select aria-label="Acrescentar condição" value="" onChange={(e) => { const k = (e.target as HTMLSelectElement).value as FemLoad["kind"]; if (k) { up({ loads: [...s.loads, newLoad(k)] }); focusCond(s.loads.length); } }}>
         <option value="">+ condição…</option>
         {kinds.map((k) => <option key={k} value={k}>{conditionOption(k)}</option>)}
       </select>
