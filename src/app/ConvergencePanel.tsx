@@ -4,7 +4,7 @@
 import { useState } from "preact/hooks";
 import { type ConvergenceConfig, DEFAULT_CONVERGENCE, type Study } from "../doc/study.ts";
 import { toXLSXSheets } from "../io/table.ts";
-import { convergenceChart, errorChart, errorTable, gciTable, levelsTable, metricList, normalizedChart, plannedSizes, reportHtml, setupLines, toCsvText, type Table } from "../sim/convreport.ts";
+import { convergenceChart, errorChart, errorTable, gciTable, levelsTable, metricList, normalizedChart, pct, plannedSizes, reportHtml, setupLines, toCsvText, type Table } from "../sim/convreport.ts";
 import { download } from "./fileio.ts";
 import { Check, Field, Select } from "./forms.tsx";
 import { runConvergence, setConvergence, updateStudy } from "./sim-actions.ts";
@@ -75,8 +75,9 @@ export function ConvergencePanel({ s }: { s: Study }) {
 
   return (
     <>
-      <p class="field-hint">Configure aqui o estudo de convergência da malha: corre com o cálculo (F5) e fica guardado no estudo, com as tabelas, os gráficos e o relatório para extrair. Estimativa de incerteza de discretização (GCI, Celik et al. 2008 / ASME V&V 20), não uma garantia.</p>
-      <fieldset class="checklist">
+      <p class="field-hint">Repete o cálculo com malhas cada vez mais finas e estima quanto o resultado ainda depende da malha. Fica guardado no estudo, com tabelas, gráficos e relatório.{" "}
+        <span class="info-tip" tabIndex={0} title="Estimativa da incerteza de discretização (GCI, Celik et al. 2008; ASME V&V 20). É uma estimativa, não uma garantia." aria-label="Método: GCI, Celik et al. 2008; ASME V&V 20. Estimativa, não garantia.">?</span></p>
+      <fieldset class="checklist form">
         <legend class="field-label">Configuração</legend>
         <Check label="Correr a convergência com o cálculo (F5)" value={cfg.enabled} onChange={(enabled) => setConvergence({ enabled })} />
         <Select label="Modo" value={cfg.mode} options={MODE} onChange={(mode) => setConvergence({ mode: mode as ConvergenceConfig["mode"], ...(mode === "sweep" && cfg.ratio > 1.4 ? { ratio: 1.35 } : {}), ...(mode === "sweep" ? { levels: Math.min(cfg.levels, 4) } : {}) })} />
@@ -86,11 +87,12 @@ export function ConvergencePanel({ s }: { s: Study }) {
           {cfg.mode === "auto" && <Field label="GCI alvo (%)"><input type="number" min="0.05" max="50" step="0.1" value={cfg.target} onChange={(e) => setConvergence({ target: Number((e.target as HTMLInputElement).value) || 1 })} /></Field>}
         </div>
         <Select label="Grandeza seguida" value={cfg.metric} options={metricOptions} onChange={(metric) => setConvergence({ metric })} />
+        <p class="field-hint">Razão r: de uma malha para a seguinte, o tamanho das células é dividido por r.{cfg.mode === "sweep" ? " Varrimento: corre n malhas mais grossas e n mais finas à volta do tamanho pedido." : cfg.mode === "auto" ? " Automático: refina até o GCI ficar abaixo do alvo ou atingir o máximo de malhas." : ""}</p>
         {cfg.ratio < 1.3 && <p class="error-text">r &lt; 1,3: o GCI perde fiabilidade (recomendado ≥ 1,3).</p>}
         {plan.length > 0 && (
           <div class="conv-plan" aria-label="Malhas previstas">
             <b>{plan.length} malhas previstas</b>
-            <span class="muted"> · tamanhos (mm): {plan.map((p) => `${Number(p.size.toPrecision(3))}`).join(" → ")}{lastCells ? ` · ≈ ${plan.map((p) => Math.round(lastCells * p.relCells).toLocaleString("pt-PT")).join(" → ")} elementos` : ""}</span>
+            <span class="muted"> · tamanhos (mm): {plan.map((p) => Number(p.size.toPrecision(3)).toLocaleString("pt-PT")).join(" → ")}{lastCells ? ` · ≈ ${plan.map((p) => Math.round(lastCells * p.relCells).toLocaleString("pt-PT")).join(" → ")} elementos` : ""}</span>
           </div>
         )}
         <div class="row">
@@ -109,7 +111,7 @@ export function ConvergencePanel({ s }: { s: Study }) {
           </div>
           <p class="muted">{setupLines(report).join(" · ")}</p>
           {report.auto && <p class="muted">{report.auto.achieved ? "✓ convergido" : "✗ não convergido"}: {report.auto.stop}</p>}
-          {report.sweep && <p class="muted">{report.sweep.monotonic ? "✓ monotónica" : "✗ não monotónica"}{report.sweep.baseError !== undefined ? ` · erro estimado da malha pedida ${(100 * report.sweep.baseError).toFixed(2)} %` : ""}{report.sweep.stop ? ` · ${report.sweep.stop}` : ""}</p>}
+          {report.sweep && <p class="muted">{report.sweep.monotonic ? "✓ monotónica" : "✗ não monotónica"}{report.sweep.baseError !== undefined ? ` · erro estimado da malha pedida ${pct(report.sweep.baseError)} %` : ""}{report.sweep.stop ? ` · ${report.sweep.stop}` : ""}</p>}
 
           <div class="conv-charts">
             <Select label="Grandeza do gráfico" value={lead} options={ms.map((m): [string, string] => [m.key, `${m.label}${m.unit ? ` (${m.unit})` : ""}`])} onChange={setChartKey} />
