@@ -1,7 +1,7 @@
 // Ações dos estudos de simulação partilhadas pela barra do espaço de trabalho, pela árvore do modelo e
 // pelo painel: estudos da peça ou da montagem ativa, criar, gravar, calcular e pré-visualizar a malha.
 import { THERMAL_LOADS, STRUCT_LOADS, loadEdges, loadFaces } from "../doc/study.ts";
-import { type ConvergenceConfig, DEFAULT_CONVERGENCE, type StoredConvergence, type FemLoad, type FemStudy, type SimMesh, type Study, newCfdStudy, newFemStudy } from "../doc/study.ts";
+import { type ConvergenceConfig, DEFAULT_CONVERGENCE, type StoredConvergence, type FemLoad, type FemStudy, type SimMaterial, type SimMesh, type Study, newCfdStudy, newFemStudy } from "../doc/study.ts";
 import type { AssemblyDoc } from "../doc/project.ts";
 import { CONDITION_TERMS, type ConditionKind } from "../sim/terms.ts";
 import { store } from "./store.ts";
@@ -260,13 +260,30 @@ export function addProbe() {
   store.set({ simStudy: s.id, simSection: "probes", pickTarget: { field: `probe${probes.length}`, accept: ["face"] } });
 }
 
-/** Material da biblioteca (referência ou do utilizador) no estudo FEM ativo. */
-export function setStudyMaterial(name: string) {
+/** Estudo FEM ativo, sem criar nenhum (para o diálogo de materiais saber o que está atribuído). */
+export function currentFemStudy(): FemStudy | undefined {
+  const s = activeStudy("fem");
+  return s?.physics === "fem" ? s : undefined;
+}
+
+/**
+ * Atribui um material (cópia) ao estudo FEM ativo ou, com `target`, a um corpo da montagem.
+ * `m` null num corpo volta a usar o material do estudo.
+ */
+export function assignMaterial(m: SimMaterial | null, target: { path: string; name: string } | null) {
   const s = femStudy();
-  const m = allMaterials(store.state.userMaterials).find((x) => x.name === name);
-  if (!s || !m) return;
-  updateStudy(s.id, { material: { ...m } });
-  store.set({ simStudy: s.id, simSection: "material", message: `Material: ${m.name}` });
+  if (!s) return;
+  if (!target) {
+    if (!m) return;
+    updateStudy(s.id, { material: { ...m } });
+    store.set({ simStudy: s.id, message: `Material do estudo: ${m.name}` });
+    return;
+  }
+  const bodyMaterials: Record<string, SimMaterial> = { ...s.bodyMaterials };
+  if (m) bodyMaterials[target.path] = { ...m };
+  else delete bodyMaterials[target.path];
+  updateStudy(s.id, { bodyMaterials });
+  store.set({ simStudy: s.id, message: m ? `${target.name}: ${m.name}` : `${target.name}: material do estudo` });
 }
 
 /** Altera a malha do estudo FEM ativo (tipo, ordem, tamanho) e abre a secção. */

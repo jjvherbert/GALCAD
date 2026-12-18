@@ -53,9 +53,8 @@ function CsysInput({ value, rectOnly, onChange }: { value?: LoadCsys; rectOnly?:
 
 /** Montagem: material de cada corpo (instância) e modo de contacto entre corpos. */
 export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>) => void }) {
-  const st = useStoreKeys("asmResult", "userMaterials");
+  const st = useStoreKeys("asmResult");
   const inst = st.asmResult?.instances ?? [];
-  const lib = allMaterials(st.userMaterials);
   const mats = s.bodyMaterials ?? {};
   return (
     <>
@@ -70,17 +69,8 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
         {inst.map((i) => (
           <tr key={i.path}>
             <td>{i.name}</td>
-            <td>
-              <select aria-label={`Material de ${i.name}`} value={mats[i.path]?.name ?? ""} onChange={(e) => {
-                const m = lib.find((x) => x.name === (e.target as HTMLSelectElement).value);
-                const next = { ...mats };
-                if (m) next[i.path] = { ...m }; else delete next[i.path];
-                up({ bodyMaterials: next });
-              }}>
-                <option value="">Material do estudo</option>
-                {lib.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
-              </select>
-            </td>
+            <td class={mats[i.path] ? undefined : "muted"}>{mats[i.path]?.name ?? "do estudo"}</td>
+            <td><button class="small" aria-label={`Alterar material de ${i.name}`} onClick={() => store.set({ showMaterials: true, materialTarget: { path: i.path, name: i.name } })}>Alterar…</button></td>
           </tr>
         ))}
       </table>
@@ -91,8 +81,7 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
 }
 
 export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: Partial<FemStudy>) => void; assembly?: boolean; section: SimSection }) {
-  const st = useStoreKeys("simFocus", "userMaterials", "pickTarget");
-  const lib = allMaterials(st.userMaterials);
+  const st = useStoreKeys("simFocus", "pickTarget");
   const thermal = s.analysis === "thermal";
   const kinds = thermal ? THERM : STRUCT;
   const setLoad = (i: number, l: FemLoad) => up({ loads: s.loads.map((x, k) => (k === i ? l : x)) });
@@ -132,28 +121,25 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
       </>}
       {section === "material" && <fieldset class="checklist">
         <legend class="field-label">Material</legend>
-        <div class="mat-select">
-          <select aria-label="Material da biblioteca" value={lib.some((x) => x.name === m.name) ? m.name : ""} onChange={(e) => { const x = lib.find((y) => y.name === (e.target as HTMLSelectElement).value); if (x) up({ material: { ...x } }); }}>
-            <option value="">Personalizado</option>
-            {lib.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
-          </select>
-          <button class="small" title="Gerir os seus materiais" onClick={() => store.set({ showMaterials: true })}>Materiais…</button>
+        <div class="row mat-current">
+          <b>{m.name}</b>
+          <button class="small" title="Escolher, atribuir e gerir materiais" onClick={() => store.set({ showMaterials: true, materialTarget: null })}>Material…</button>
         </div>
         <div class="row3">
-          <Field label="E (MPa)"><input type="number" value={m.E} onChange={(e) => up({ material: { ...m, name: "Personalizado", E: Number((e.target as HTMLInputElement).value) } })} /></Field>
-          <Field label="ν"><input type="number" step="0.01" value={m.nu} onChange={(e) => up({ material: { ...m, name: "Personalizado", nu: Number((e.target as HTMLInputElement).value) } })} /></Field>
-          <Field label="ρ (g/cm³)"><input type="number" step="0.01" value={m.density} onChange={(e) => up({ material: { ...m, name: "Personalizado", density: Number((e.target as HTMLInputElement).value) } })} /></Field>
+          <Field label="Módulo de Young E (MPa)"><input type="number" value={m.E} onChange={(e) => up({ material: { ...m, name: "Personalizado", E: Number((e.target as HTMLInputElement).value) } })} /></Field>
+          <Field label="Coeficiente de Poisson ν"><input type="number" step="0.01" value={m.nu} onChange={(e) => up({ material: { ...m, name: "Personalizado", nu: Number((e.target as HTMLInputElement).value) } })} /></Field>
+          <Field label="Massa volúmica ρ (g/cm³)"><input type="number" step="0.01" value={m.density} onChange={(e) => up({ material: { ...m, name: "Personalizado", density: Number((e.target as HTMLInputElement).value) } })} /></Field>
         </div>
         <div class="row3">
           <Field label="Condutividade (W/(m·K))"><input type="number" value={m.k ?? ""} onChange={(e) => up({ material: { ...m, k: Number((e.target as HTMLInputElement).value) } })} /></Field>
-          <Field label="Cedência (MPa)"><input type="number" value={m.yield ?? ""} readOnly={!!curve} title={curve ? "Primeiro ponto da curva plástica: altere em «Materiais…»" : undefined} onChange={(e) => up({ material: { ...m, yield: Number((e.target as HTMLInputElement).value) } })} /></Field>
+          <Field label="Tensão de cedência (MPa)"><input type="number" value={m.yield ?? ""} readOnly={!!curve} title={curve ? "Primeiro ponto da curva plástica: altere em «Material…»" : undefined} onChange={(e) => up({ material: { ...m, yield: Number((e.target as HTMLInputElement).value) } })} /></Field>
           {curve
-            ? <Field label="Endurecimento"><input value={`curva ${curve.length} pts`} readOnly title="Curva σ–εp do material: altere em «Materiais…»" /></Field>
+            ? <Field label="Endurecimento"><input value={`curva ${curve.length} pts`} readOnly title="Curva σ–εp do material: altere em «Material…»" /></Field>
             : <Field label="Módulo tangente (MPa)"><input type="number" value={m.tangent ?? ""} onChange={(e) => up({ material: { ...m, tangent: Number((e.target as HTMLInputElement).value) } })} /></Field>}
         </div>
         {s.nonlinear?.plasticity && (curve
-          ? <p class="field-hint">Curva σ–εp com {curve.length} pontos, de {curve[0][0]} a {curve[curve.length - 1][0]} MPa; plástico perfeito depois do último. Edita-se em «Materiais…».</p>
-          : <p class="field-hint">O módulo tangente de referência é aproximado (≈ E/100). Se a plasticidade for decisiva, use a curva do certificado em «Materiais…».</p>)}
+          ? <p class="field-hint">Curva σ–εp com {curve.length} pontos, de {curve[0][0]} a {curve[curve.length - 1][0]} MPa; plástico perfeito depois do último. Edita-se em «Material…».</p>
+          : <p class="field-hint">O módulo tangente de referência é aproximado (≈ E/100). Se a plasticidade for decisiva, use a curva do certificado em «Material…».</p>)}
         {m.source && <p class="muted">{m.source}</p>}
       </fieldset>}
       {section === "conditions" && <>

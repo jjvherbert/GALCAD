@@ -1,8 +1,10 @@
 // Adaptador SU2 (8.x, LGPL-2.1): configuração do solver incompressível (laminar ou RANS SST) para a
 // malha de fluido do Gmsh (`gmsh mesh.geo -3 -format su2 -o mesh.su2`, em metros).
-import type { CfdCase } from "./case.ts";
+import { assertCfdCase, type CfdCase } from "./case.ts";
+import { safeText } from "./safe.ts";
 
 export function su2Config(c: CfdCase): string {
+  assertCfdCase(c);
   const U = Math.hypot(...c.velocity);
   const dir = c.velocity.map((x) => x / U);
   const rans = c.turbulence !== "laminar";
@@ -10,8 +12,8 @@ export function su2Config(c: CfdCase): string {
   const wall = internal ? "walls" : "body";
   const mu = c.fluid.rho * c.fluid.nu;
   return [
-    `% Gerado pelo CAD protótipo — ${c.title}`,
-    ...c.hypotheses.map((h) => `% ${h}`),
+    `% Gerado pelo CAD protótipo — ${safeText(c.title)}`,
+    ...c.hypotheses.map((h) => `% ${safeText(h, Infinity)}`),
     `SOLVER= ${rans ? "INC_RANS" : "INC_NAVIER_STOKES"}`,
     ...(rans ? [`KIND_TURB_MODEL= ${c.turbulence === "kOmegaSST" ? "SST" : "SA"}`] : []),
     "MATH_PROBLEM= DIRECT",

@@ -11,7 +11,7 @@
 // (geometria em BREP e superfícies em STL são só dados). Os solvers correm como processos separados
 // (as licenças GPL/AGPL não se estendem à aplicação).
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -23,10 +23,10 @@ import { type FemResult } from "../src/sim/calculix.ts";
 import { type ResultView } from "../src/sim/result.ts";
 import { type ConvergenceLevel, type ConvergenceReport, type GciResult, type Metric, convergenceReport, gci, isMonotonic } from "../src/sim/convergence.ts";
 import { type XfoilRequest, type XfoilResult, XFOIL_HYPOTHESES, parsePolar, polarSummary, xfoilCommands, xfoilRetryCommands } from "../src/sim/xfoil.ts";
-import { type Log, type Job, jobState, cancelJob, CancelledError, tail, tools } from "./cad-runner-proc.ts";
+import { type Log, type Job, jobState, cancelJob, CancelledError, safeRm, sweepStale, tail, tools } from "./cad-runner-proc.ts";
 import { checkGroups, gmshMesh, runFem } from "./cad-runner-fem.ts";
 import { runOpenfoam, runSu2 } from "./cad-runner-cfd.ts";
-export { tools } from "./cad-runner-proc.ts";
+export { tools, safeRm, sweepStale } from "./cad-runner-proc.ts";
 export { gmshError } from "./cad-runner-fem.ts";
 
 
@@ -105,6 +105,16 @@ export async function previewMesh(dir: string, log: Log = () => {}): Promise<Run
   return { ok: true, physics: "fem", solver: `Gmsh ${t.gmsh.version ?? ""} — pré-visualização da malha`.trim(), summary: p.summary, warnings, view: p.view, quality: p.quality, metrics: [], cells: p.quality.elements, hypotheses: c.hypotheses, log: tail(join(dir, "log.gmsh")), seconds: (Date.now() - t0) / 1000 };
 }
 
+/**
+ * Varrimento: posição da malha pedida (nível 0) nos passos corridos. O limite de elementos pode parar o
+ * varrimento antes dela (muitos níveis grossos e malha pedida muito fina): sem ela não há erro da malha pedida.
+ */
+export function sweepBaseIndex(steps: { level: number }[], maxCells: number): number {
+  const k = steps.findIndex((x) => x.level === 0);
+  if (k < 0) throw new Error(`Varrimento: a malha pedida (nível 0) passaria de ${maxCells.toExponential(1)} elementos — aumente o tamanho pedido, o limite de elementos ou use menos níveis`);
+  return k;
+}
+
 /** Corre o caso de uma pasta (case.json + model.brep [+ STL]). `regenerate`: refaz os ficheiros dos solvers a partir do caso. */
 export async function runCase(dir: string, log: Log = () => {}, regenerate = false, opts: RunOptions = {}): Promise<RunResult> {
   const t0 = Date.now();
@@ -148,13 +158,14 @@ export async function runCase(dir: string, log: Log = () => {}, regenerate = fal
     const fine = runs.slice(-3).reverse();
     const report = convergenceReport(ratio, fine.map((x, i) => ({ cells: x.cells, size: steps[steps.length - 1 - i].size, metrics: x.metrics })));
     const row = report.rows.find((x) => x.key === metric);
-    const base = steps.find((x) => x.level === 0)!.value;
+    const k0 = sweepBaseIndex(steps, maxCells);
+    const base = steps[k0].value;
     const values = steps.map((x) => x.value).filter(Number.isFinite);
     report.levels = all;
     report.setup = { mode: "sweep", ratio, levels: n, metric };
     report.sweep = { metric: metric ?? "", levels: n, steps, monotonic: isMonotonic(values), base, baseError: row && Number.isFinite(row.gci.extrapolated) ? Math.abs((base - row.gci.extrapolated) / row.gci.extrapolated) : undefined, stop };
     report.hypotheses.push(`Varrimento de ${steps.length} malhas (tamanho h·r^k, k = ${n} … ${steps.at(-1)!.level}, r = ${ratio}); GCI e extrapolação pelas três mais finas; erro da malha pedida = |f(h) − f extrapolado| / |f extrapolado|`);
-    const baseRun = runs[steps.findIndex((x) => x.level === 0)];
+    const baseRun = runs[k0];
     r = { ...baseRun, convergence: report, warnings: [...baseRun.warnings, ...(stop ? [`Varrimento incompleto: ${stop}`] : []), ...(report.sweep.monotonic ? [] : ["A grandeza não varia de forma monotónica com a malha: veja se o ponto está junto a uma singularidade (canto vivo, apoio, carga)"]), ...(row?.gci.notes ?? []).map((x) => `${row!.label}: ${x}`)] };
   } else if (opts.convergence?.target !== undefined) {
     const { ratio, target } = opts.convergence;
@@ -233,6 +244,7 @@ export async function runXfoil(req: XfoilRequest, log: Log = () => {}): Promise<
   const x = tools().xfoil;
   if (!x) throw new Error("XFOIL não encontrado (https://web.mit.edu/drela/Public/web/xfoil/, apt install xfoil, ou defina CAD_XFOIL)");
   const dir = mkdtempSync(join(tmpdir(), "cad-xfoil-"));
+  if (jobState.current) jobState.current.dir = dir;
   try {
     for (const [p, text] of Object.entries(c.files)) writeFileSync(join(dir, p), text);
     log(`$ ${x.path} < comandos (${c.request.alpha.from}…${c.request.alpha.to}°, Re ${c.request.re})`);
@@ -240,7 +252,12 @@ export async function runXfoil(req: XfoilRequest, log: Log = () => {}): Promise<
     // sem exceções de vírgula flutuante, uma camada-limite que diverge pode ficar em ciclo com NaN:
     // guarda-se só o fim da saída e o processo é parado se a saída disparar
     const xf = (stdin: string, seconds: number) => new Promise<string>((ok, fail) => {
+      if (jobState.current?.cancelled) { fail(new CancelledError(jobState.current.cancelled)); return; }
       const p = spawn(x.path, [], { cwd: dir, env });
+      // registado no job para o Parar (/cancel) e o fecho do agente o poderem matar
+      const job = jobState.current;
+      if (job) job.child = p;
+      const done = () => { clearTimeout(timer); if (job?.child === p) job.child = undefined; };
       let tailText = "", total = 0, stopped = "";
       const take = (b: Buffer) => {
         total += b.length;
@@ -250,8 +267,8 @@ export async function runXfoil(req: XfoilRequest, log: Log = () => {}): Promise<
       p.stdout.on("data", take);
       p.stderr.on("data", take);
       const timer = setTimeout(() => { stopped = `não terminou em ${seconds} s`; p.kill("SIGKILL"); }, seconds * 1000);
-      p.on("error", (e) => { clearTimeout(timer); fail(new Error(`xfoil: ${e.message}`)); });
-      p.on("close", () => { clearTimeout(timer); ok(stopped ? `${tailText}\n[XFOIL parado: ${stopped}]` : tailText); });
+      p.on("error", (e) => { done(); fail(new Error(`xfoil: ${e.message}`)); });
+      p.on("close", () => { done(); if (job?.cancelled) { fail(new CancelledError(job.cancelled)); return; } ok(stopped ? `${tailText}\n[XFOIL parado: ${stopped}]` : tailText); });
       p.stdin.end(stdin);
     });
     const nA = Math.abs(c.request.alpha.to - c.request.alpha.from) / c.request.alpha.step + 1;
@@ -283,7 +300,7 @@ export async function runXfoil(req: XfoilRequest, log: Log = () => {}): Promise<
     const name = "naca" in c.request.airfoil ? `NACA ${c.request.airfoil.naca}` : c.request.airfoil.name;
     return { ok: true, solver: x.version, airfoil: name, re: c.request.re, mach: c.request.mach!, ncrit: c.request.ncrit!, polar, summary, warnings, hypotheses: XFOIL_HYPOTHESES, seconds: (Date.now() - t0) / 1000, log: out.split(/\r?\n/).slice(-20).join("\n") };
   } finally {
-    if (!process.env.CAD_KEEP) rmSync(dir, { recursive: true, force: true });
+    if (!process.env.CAD_KEEP) safeRm(dir);
   }
 }
 
@@ -305,6 +322,9 @@ export function jobLimits(body: { meshTimeout?: unknown; solveTimeout?: unknown 
 export interface RunRequest { case: SimCase; brep: string; stl?: Record<string, string>; convergence?: RunOptions["convergence"]; /** limite por tentativa de malha, s */ meshTimeout?: number; /** limite de cada passo do solver, s */ solveTimeout?: number }
 
 export function serve(port = 8765, token = randomBytes(12).toString("hex")) {
+  // pastas de jobs deixadas por um agente que não fechou bem (best effort)
+  const stale = sweepStale();
+  if (stale.length) console.log(`Apagadas ${stale.length} pasta(s) temporária(s) antigas`);
   let busy = false;
   const server = createServer(async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", req.headers.origin ?? "*");
@@ -321,10 +341,17 @@ export function serve(port = 8765, token = randomBytes(12).toString("hex")) {
     if (req.method === "POST" && req.url === "/cancel") { send(200, { ok: true, cancelled: cancelJob("Parado pelo utilizador") }); return; }
     if (req.method !== "POST" || (req.url !== "/run" && req.url !== "/xfoil" && req.url !== "/mesh")) { send(404, { error: "Pedido desconhecido" }); return; }
     if (busy) { send(409, { error: "O agente está ocupado com outro cálculo" }); return; }
+    // ocupado já antes de ler o corpo: um segundo pedido durante a leitura recebe 409 (não corre em paralelo)
+    busy = true;
     const chunks: Buffer[] = [];
     let size = 0;
-    for await (const ch of req) { size += (ch as Buffer).length; if (size > 200e6) { send(413, { error: "Pedido demasiado grande" }); return; } chunks.push(ch as Buffer); }
-    busy = true;
+    try {
+      for await (const ch of req) { size += (ch as Buffer).length; if (size > 200e6) { busy = false; send(413, { error: "Pedido demasiado grande" }); return; } chunks.push(ch as Buffer); }
+    } catch {
+      busy = false;
+      if (!res.headersSent) send(400, { error: "Pedido interrompido" });
+      return;
+    }
     const job: Job = { start: Date.now(), tail: "" };
     jobState.current = job;
     // o browser fechou o pedido (separador fechado, fetch abortado) antes da resposta: mata o solver
@@ -339,8 +366,10 @@ export function serve(port = 8765, token = randomBytes(12).toString("hex")) {
       finally { busy = false; jobState.current = null; }
       return;
     }
-    const dir = mkdtempSync(join(tmpdir(), "cad-run-"));
+    let dir = "";
     try {
+      dir = mkdtempSync(join(tmpdir(), "cad-run-"));
+      job.dir = dir;
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as RunRequest;
       Object.assign(job, jobLimits(body));
       if (body.case?.format !== "cadp-sim-case" || typeof body.brep !== "string") throw new Error("Pedido inválido");
@@ -359,15 +388,26 @@ export function serve(port = 8765, token = randomBytes(12).toString("hex")) {
       const r = req.url === "/mesh" ? await previewMesh(dir, log) : await runCase(dir, log, true, { convergence: conv });
       send(200, r);
     } catch (e) {
-      fail(e, { log: tail(join(dir, "log.ccx")) || tail(join(dir, "log.gmsh")) });
+      fail(e, dir ? { log: tail(join(dir, "log.ccx")) || tail(join(dir, "log.gmsh")) } : {});
     } finally {
       busy = false;
       jobState.current = null;
-      if (!process.env.CAD_KEEP) rmSync(dir, { recursive: true, force: true });
+      if (dir && !process.env.CAD_KEEP) safeRm(dir);
     }
   });
   server.listen(port, "127.0.0.1");
   return { server, token, port };
+}
+
+/**
+ * Fecho ordenado do agente (fecho da aplicação, Ctrl+C): mata a árvore do solver em curso (Gmsh, ccx,
+ * aster…) e apaga a pasta do job antes de sair — um kill direto ao agente deixava-os órfãos.
+ */
+export function shutdown(exit: (code: number) => void = (code) => process.exit(code)): void {
+  const job = jobState.current;
+  cancelJob("Agente a fechar");
+  if (job?.dir && !process.env.CAD_KEEP) safeRm(job.dir);
+  exit(0);
 }
 
 // ---------------------------------------------------------------------------
@@ -381,6 +421,8 @@ if (isMain) {
   else if (args[0] === "--serve") {
     const port = Number(args[args.indexOf("--port") + 1]) || 8765;
     const { token } = serve(port, process.env.CAD_TOKEN);
+    process.on("SIGINT", () => shutdown());
+    process.on("SIGTERM", () => shutdown());
     console.log(`Agente CAD a escutar em http://127.0.0.1:${port}\nToken (copie para a aplicação, Simulação → Agente local): ${token}\nSolvers: ${JSON.stringify(tools())}`);
   } else if (args[0]) {
     const ri = args.indexOf("--convergence");

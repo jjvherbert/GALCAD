@@ -1,7 +1,7 @@
 // Casos CFD (OpenFOAM, SU2) do agente local (movido de cad-runner.ts).
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { CfdCase } from "../src/sim/case.ts";
+import { assertCfdCase, type CfdCase } from "../src/sim/case.ts";
 import { openfoamCase } from "../src/sim/openfoam.ts";
 import { patchAverage, patchFlux, patchPressureForce, readBoundary, readFaces, readLabels, readPoints, readScalarField } from "../src/sim/foamread.ts";
 import { su2Config } from "../src/sim/su2.ts";
@@ -43,6 +43,7 @@ function cfdView(c: CfdCase, mesh: FoamMeshFull, p: ReturnType<typeof readField>
 const UNSAFE = /#(codeStream|calc|include|includeEtc|includeFunc|eval)\b|\bcode(Include|Options|Libs)?\s*#?\{/;
 
 export async function runOpenfoam(c: CfdCase, dir: string, log: Log, regenerate: boolean): Promise<Omit<RunResult, "seconds" | "hypotheses">> {
+  assertCfdCase(c);
   if (regenerate) {
     const stl: Record<string, string> = {};
     for (const name of Object.keys(c.groups)) stl[name] = readFileSync(join(dir, `constant/triSurface/${name}.stl`), "utf8");
@@ -123,6 +124,7 @@ export async function runOpenfoam(c: CfdCase, dir: string, log: Log, regenerate:
 }
 
 export async function runSu2(c: CfdCase, dir: string, log: Log, regenerate: boolean): Promise<Omit<RunResult, "seconds" | "hypotheses">> {
+  assertCfdCase(c);
   const t = tools();
   if (!t.gmsh) throw new Error("Gmsh não encontrado");
   if (!t.su2) throw new Error("SU2 não encontrado (https://su2code.github.io, ou defina CAD_SU2)");

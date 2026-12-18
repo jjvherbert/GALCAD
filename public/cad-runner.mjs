@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -397,6 +397,39 @@ function evaluate(node, scope) {
 // src/sim/case.ts
 /** A carga está ativa no passo k (sem `steps`: em todos). */
 const activeIn = (l, k) => !l.steps || l.steps.includes(k);
+/** Valores aceites nos enumerados de um caso CFD (escritos tal e qual nos dicionários/configurações). */
+const CFD_SOLVERS = ["openfoam", "su2"];
+const CFD_REGIMES = ["internal", "external"];
+const CFD_TURBULENCE = [
+	"laminar",
+	"kOmegaSST",
+	"kEpsilon"
+];
+/** Nome de patch/grupo: vira nome de ficheiro (`constant/triSurface/<nome>.stl`) e entrada de dicionário. */
+const PATCH_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/**
+* Valida um caso CFD antes de o escrever para os ficheiros do solver: os enumerados são copiados
+* literalmente para os dicionários do OpenFOAM e a configuração do SU2, por isso um valor fora da lista
+* (p. ex. `RASModel x; #include ...`) é recusado com uma mensagem clara em vez de chegar ao solver.
+*/
+function assertCfdCase(c) {
+	const oneOf = (what, v, ok) => {
+		if (typeof v !== "string" || !ok.includes(v)) throw new Error(`Caso CFD: ${what} desconhecido ${JSON.stringify(v)} (aceites: ${ok.join(", ")})`);
+	};
+	if (!c || typeof c !== "object") throw new Error("Caso CFD inválido");
+	oneOf("solver", c.solver, CFD_SOLVERS);
+	oneOf("regime", c.regime, CFD_REGIMES);
+	oneOf("modelo de turbulência", c.turbulence, CFD_TURBULENCE);
+	if (!c.groups || typeof c.groups !== "object") throw new Error("Caso CFD: grupos em falta");
+	for (const name of Object.keys(c.groups)) if (!PATCH_NAME.test(name)) throw new Error(`Caso CFD: nome de grupo inválido ${JSON.stringify(name)}`);
+	const pos = (what, v) => {
+		if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) throw new Error(`Caso CFD: ${what} inválido ${JSON.stringify(v)}`);
+	};
+	pos("rho do fluido", c.fluid?.rho);
+	pos("nu do fluido", c.fluid?.nu);
+	pos("número de iterações", c.iterations);
+	if (!Number.isInteger(c.iterations)) throw new Error(`Caso CFD: número de iterações inválido ${JSON.stringify(c.iterations)}`);
+}
 const sub$2 = (p, q) => [
 	p[0] - q[0],
 	p[1] - q[1],
@@ -2061,6 +2094,18 @@ function plyStressFailure(p, stress, dirs) {
 		t12 / p.g12
 	]);
 }
+// src/sim/safe.ts
+/**
+* Texto do utilizador (nome do estudo, hipóteses, nomes de materiais) escrito nos ficheiros dos
+* solvers. Tem de ficar numa só linha: uma mudança de linha num comentário do Gmsh (`// …`) deixaria
+* escrever `System "…"` (executa comandos), no CalculiX um `*INCLUDE` e no SU2 uma chave do .cfg.
+* Tira os caracteres de controlo (C0, DEL, C1 e os separadores de linha/parágrafo do Unicode).
+*/
+const safeText = (s, max = 200) => String(s ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").slice(0, max);
+/** Como `safeText`, mas só ASCII imprimível (code_aster e OpenRadioss leem os títulos em ASCII). */
+const safeAscii = (s, max = 80) => String(s ?? "").replace(/[^\x20-\x7e]/g, "_").slice(0, max);
+/** Nome entre aspas (grupos físicos do Gmsh): uma linha, sem aspas nem barras invertidas. */
+const safeName = (s, max = 200) => safeText(s, max).replace(/["'\\]/g, "_");
 // src/sim/calculix-result.ts
 /** Lê um `.frd` ASCII: coordenadas dos nós e blocos de resultados nodais. */
 function parseFrd(text) {
@@ -3239,8 +3284,8 @@ function calculixDeck(c, m) {
 		if (lines[name].some((l) => l.n.some((x) => !used.has(x)))) warnings.push(`Grupo ${name}: nós das arestas fora dos elementos de volume`);
 	}
 	const L = [];
-	L.push("*HEADING", `${c.title} — gerado pelo CAD protótipo`);
-	for (const h of c.hypotheses) L.push(`** ${h}`);
+	L.push("*HEADING", `${safeText(c.title).replace(/^[\s*]+/, "")} — gerado pelo CAD protótipo`);
+	for (const h of c.hypotheses) L.push(`** ${safeText(h, Infinity)}`);
 	L.push("** Unidades: mm, N, MPa, t, s");
 	L.push("*NODE, NSET=NALL");
 	for (const [t, p] of [...m.nodes].sort((a, b) => a[0] - b[0])) if (used.has(t)) L.push(`${t}, ${fmt$1(p[0])}, ${fmt$1(p[1])}, ${fmt$1(p[2])}`);
@@ -3285,7 +3330,7 @@ function calculixDeck(c, m) {
 		if (sets.length) L.push(`*NSET, NSET=N_R${"XYZ"[k]}`, ...sets.map((x) => `${x},`));
 	});
 	const material = (name, mat) => {
-		L.push(`*MATERIAL, NAME=${name}`, `** ${mat.name}${mat.source ? ` (${mat.source})` : ""}`);
+		L.push(`*MATERIAL, NAME=${name}`, `** ${safeText(mat.name)}${mat.source ? ` (${safeText(mat.source)})` : ""}`);
 		if (thermal) {
 			if (!(mat.k > 0)) throw new Error(`Térmico: o material ${mat.name} não tem condutividade térmica k`);
 			L.push("*CONDUCTIVITY", fmt$1(mat.k));
@@ -4405,7 +4450,9 @@ function run(cmd, args, cwd, logFile, log, env, opts = {}) {
 		p.on("close", (code) => {
 			clearTimeout(timer);
 			if (job?.child === p) job.child = void 0;
-			writeFileSync(join(cwd, logFile), out.join(""));
+			try {
+				writeFileSync(join(cwd, logFile), out.join(""));
+			} catch {}
 			if (job?.cancelled) fail(new CancelledError(job.cancelled));
 			else if (timedOut) fail(new TimeoutError(`${cmd.split(/[\\/]/).pop()} não terminou em ${limit} s`));
 			else if (code === 0) ok();
@@ -4434,6 +4481,44 @@ function foam(cmd, args, cwd, log) {
 	const quoted = [cmd, ...args].map((a) => `'${a.replace(/'/g, "")}'`).join(" ");
 	return run("bash", ["-c", `. '${t.rc}' >/dev/null 2>&1; exec ${quoted}`], cwd, `log.${cmd}`, log);
 }
+/**
+* Apaga uma pasta temporária sem derrubar o agente: no Windows um solver acabado de matar (ou o antivírus)
+* ainda pode segurar ficheiros por instantes, daí as novas tentativas. Devolve se apagou.
+*/
+function safeRm(dir, rm = rmSync) {
+	try {
+		rm(dir, {
+			recursive: true,
+			force: true,
+			maxRetries: 5,
+			retryDelay: 200
+		});
+		return true;
+	} catch {
+		return false;
+	}
+}
+/** Apaga pastas de jobs antigos (cad-run-*, cad-xfoil-*) deixadas por um agente que não fechou bem; devolve as apagadas. */
+function sweepStale(root = tmpdir(), maxAgeMs = 36e5, now = Date.now()) {
+	const gone = [];
+	let names;
+	try {
+		names = readdirSync(root);
+	} catch {
+		return gone;
+	}
+	for (const name of names) {
+		if (!/^cad-(run|xfoil)-/.test(name)) continue;
+		const p = join(root, name);
+		try {
+			if (!statSync(p).isDirectory() || now - statSync(p).mtimeMs < maxAgeMs) continue;
+		} catch {
+			continue;
+		}
+		if (safeRm(p)) gone.push(p);
+	}
+	return gone;
+}
 const tail = (p, n = 25) => existsSync(p) ? readFileSync(p, "utf8").split(/\r?\n/).slice(-n).join("\n") : "";
 // src/sim/gmsh.ts
 const list = (tags) => `{${tags.join(", ")}}`;
@@ -4457,17 +4542,17 @@ function femGeo(c, o = {}) {
 	const hex = c.mesh.element === "hex";
 	const order = o.preview ? 1 : c.mesh.order;
 	const out = [
-		`// Gerado pelo CAD protótipo — ${c.title}`,
+		`// Gerado pelo CAD protótipo — ${safeText(c.title)}`,
 		`// Unidades: mm. Elementos ${c.shell ? `de casca (triângulos, espessura ${c.shell.thickness} mm)` : hex ? c.mesh.hexMethod === "subdivision" ? "hexaédricos (subdivisão)" : "hexaédricos estruturados" : "tetraédricos"} de ordem ${order}${o.preview ? " (pré-visualização)" : ""}.`,
 		`SetFactory("OpenCASCADE");`,
 		...o.heal ? healLines : [],
 		`Merge "model.brep";`
 	];
 	if (c.shell) out.push(`Physical Surface("SHELL") = Surface{:};`);
-	else if (c.bodies?.length) c.bodies.forEach((b, k) => out.push(`Physical Volume("${b.group}") = {${k + 1}};`));
+	else if (c.bodies?.length) c.bodies.forEach((b, k) => out.push(`Physical Volume("${safeName(b.group)}") = {${k + 1}};`));
 	else out.push(`Physical Volume("SOLID") = Volume{:};`);
-	for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${name}") = ${list(tags)};`);
-	for (const [name, tags] of Object.entries(c.edgeGroups ?? {})) out.push(`Physical Curve("${name}") = ${list(tags)};`);
+	for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${safeName(name)}") = ${list(tags)};`);
+	for (const [name, tags] of Object.entries(c.edgeGroups ?? {})) out.push(`Physical Curve("${safeName(name)}") = ${list(tags)};`);
 	out.push(`Mesh.MeshSizeMax = ${c.mesh.size};`, `Mesh.MeshSizeMin = ${minSizeFloor(c)};`, `Mesh.MeshSizeFromCurvature = ${c.mesh.curvature};`, `Mesh.ElementOrder = ${order};`, `Mesh.HighOrderOptimize = ${order === 2 && !hex && o.optimizeHO !== false ? 1 : 0};`, `Mesh.Optimize = 1;`, `Mesh.Algorithm3D = ${o.algorithm3D ?? 1};`, `Mesh.MshFileVersion = 4.1;`, `Mesh.Binary = ${o.preview ? 1 : 0};`, `Mesh.SaveAll = 0;`);
 	for (const l of c.mesh.local) out.push(`MeshSize{ PointsOf{ Surface${list(c.groups[l.group])}; } } = ${l.size};`);
 	out.push(...meshControls(c, order));
@@ -4501,14 +4586,14 @@ function meshControls(c, order = c.mesh.order) {
 */
 function su2Geo(c, o = {}) {
 	const out = [
-		`// Gerado pelo CAD protótipo — ${c.title} (SU2)`,
+		`// Gerado pelo CAD protótipo — ${safeText(c.title)} (SU2)`,
 		`SetFactory("OpenCASCADE");`,
 		`Merge "model.brep";`
 	];
 	const s = c.mesh.size;
 	if (c.regime === "internal") {
 		out.push(`Physical Volume("fluid") = Volume{:};`);
-		for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${name}") = ${list(tags)};`);
+		for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${safeName(name)}") = ${list(tags)};`);
 	} else {
 		const d = c.domain;
 		const e = .001 * Math.max(...d.max.map((x, i) => x - d.min[i]));
@@ -4687,7 +4772,7 @@ const I = (x) => String(Math.round(x)).padStart(10);
 const F = (x) => {
 	return (Number.isInteger(x) && Math.abs(x) < 0x38d7ea4c68000 ? String(x) : x.toPrecision(12).replace(/\.?0+(e|$)/, "$1")).padStart(20);
 };
-const title = (s) => s.replace(/[^\x20-\x7e]/g, "_").slice(0, 80);
+const title = (s) => safeAscii(s, 80);
 /** Lista de tags em linhas de 10 inteiros (formato de /GRNOD/NODE). */
 const ids = (list) => {
 	const out = [];
@@ -5097,7 +5182,7 @@ function asterMesh(c, m) {
 	if (!c.shell && !solidBlocks(m, c.bodies).length) throw new Error("A malha não tem elementos de volume nos grupos dos corpos");
 	const L = [
 		"TITRE",
-		` ${c.title.replace(/[^\x20-\x7e]/g, "_").slice(0, 70)}`,
+		` ${safeAscii(c.title, 70)}`,
 		"FINSF",
 		"%"
 	];
@@ -5373,8 +5458,8 @@ function asterCase(c, m) {
 	if (masses.length && (nl || plas || c.dynamic?.scheme === "explicit")) throw new Error("code_aster: as massas só estão na estática linear, modal e dinâmica implícita (use o CalculiX)");
 	const discrete = [...springs.map((s) => s.group), ...masses.map((x) => x.group)];
 	const C = [];
-	C.push(`# ${c.title.replace(/[^\x20-\x7e]/g, "_")} -- gerado pelo CAD prototipo (unidades: mm, N, MPa, t, s)`);
-	for (const h of c.hypotheses) C.push(`# ${h.replace(/[^\x20-\x7e]/g, "_")}`);
+	C.push(`# ${safeAscii(c.title, Infinity)} -- gerado pelo CAD prototipo (unidades: mm, N, MPa, t, s)`);
+	for (const h of c.hypotheses) C.push(`# ${safeAscii(h, Infinity)}`);
 	C.push("DEBUT(LANG='FR')", "MA = LIRE_MAILLAGE(FORMAT='ASTER', UNITE=20)");
 	const presGroups = c.loads.flatMap((ld) => ld.kind === "pressure" ? [`'${ld.group}'`] : []);
 	const quad = !!shell && shellBlocks(m).some((b) => b.type === 9);
@@ -5672,6 +5757,10 @@ function checkGroups(c, m) {
 	for (const [name, tags] of Object.entries(c.groups)) {
 		const faces = c.faces.filter((f) => tags.includes(f.tag));
 		const A = faces.reduce((s, f) => s + f.area, 0);
+		if (!(A > 0)) {
+			out.push(`Grupo ${name}: as faces do CAD não têm área (tags ${tags.join(", ")}) — refaça o grupo`);
+			continue;
+		}
 		const want = [
 			0,
 			1,
@@ -6024,13 +6113,8 @@ async function runRadioss(c, dir, log, regenerate) {
 	if (!anims.length) throw new Error("O OpenRadioss não escreveu animações");
 	const frames = [];
 	for (const a of anims) {
-		const res = spawnSync(r.animToVtk, [a], {
-			cwd: dir,
-			env: withEnv(env),
-			encoding: "utf8",
-			maxBuffer: 1 << 30
-		});
-		if (res.status !== 0 || !res.stdout.includes("UNSTRUCTURED_GRID")) throw new Error(`anim_to_vtk falhou em ${a}: ${(res.stderr || res.stdout).slice(-400)}`);
+		const res = await captureStdout(r.animToVtk, [a], dir, withEnv(env));
+		if (res.error || !res.stdout.includes("UNSTRUCTURED_GRID")) throw new Error(`anim_to_vtk falhou em ${a}: ${res.error ? `${res.error}\n` : ""}${(res.stderr || res.stdout).slice(-400)}`);
 		frames.push(parseVtk(res.stdout));
 	}
 	const fem = femResultFrom(c, msh, radiossBlocks(frames), {
@@ -6057,6 +6141,46 @@ async function runRadioss(c, dir, log, regenerate) {
 		log: tail(join(dir, `${deck.name}_0001.out`))
 	};
 }
+/**
+* Corre um conversor que escreve o resultado no stdout (anim_to_vtk), sem bloquear o agente: com limite de
+* tempo e registado no job, para o Parar e o fecho do agente o poderem matar.
+*/
+function captureStdout(cmd, args, cwd, env, timeoutSec = jobState.current?.solveTimeout || 600) {
+	return new Promise((ok, fail) => {
+		const job = jobState.current;
+		if (job?.cancelled) {
+			fail(new CancelledError(job.cancelled));
+			return;
+		}
+		const p = execFile(cmd, args, {
+			cwd,
+			env,
+			encoding: "utf8",
+			maxBuffer: 1 << 30,
+			timeout: timeoutSec * 1e3,
+			killSignal: "SIGKILL"
+		}, (e, stdout, stderr) => {
+			if (job?.child === p) job.child = void 0;
+			if (job?.cancelled) {
+				fail(new CancelledError(job.cancelled));
+				return;
+			}
+			const killed = e && e.killed;
+			ok({
+				stdout: stdout ?? "",
+				stderr: stderr ?? "",
+				error: e ? killed ? `não terminou em ${timeoutSec} s` : e.message : void 0
+			});
+		});
+		if (job) job.child = p;
+	});
+}
+/** O ccx pode terminar com o código 0 sem escrever o .frd (ex.: erro no deck que só avisa): diz porquê, com o fim do registo. */
+function requireFrd(dir) {
+	const f = join(dir, "job.frd");
+	if (!existsSync(f)) throw new Error(`O CalculiX terminou sem escrever resultados (job.frd):\n${tail(join(dir, "log.ccx"), 30)}`);
+	return readFileSync(f, "utf8");
+}
 async function runFem(c, dir, log, regenerate) {
 	if (c.shell && c.solver === "openradioss") throw new Error("Cascas (S3/S6): só com o CalculiX ou o code_aster nesta versão");
 	if (c.solver === "code_aster") return runAster(c, dir, log, regenerate);
@@ -6075,7 +6199,7 @@ async function runFem(c, dir, log, regenerate) {
 	writeFileSync(join(dir, "job.inp"), deck.inp);
 	log(`malha: ${deck.nodes} nós, ${deck.elements} elementos`);
 	await run(t.calculix.path, ["-i", "job"], dir, "log.ccx", log, { OMP_NUM_THREADS: process.env.OMP_NUM_THREADS ?? "2" });
-	const fem = femResult(c, msh, readFileSync(join(dir, "job.frd"), "utf8"), existsSync(join(dir, "job.dat")) ? readFileSync(join(dir, "job.dat"), "utf8") : "", deck.supportLoad, deck.stepSupport);
+	const fem = femResult(c, msh, requireFrd(dir), existsSync(join(dir, "job.dat")) ? readFileSync(join(dir, "job.dat"), "utf8") : "", deck.supportLoad, deck.stepSupport);
 	const summary = [["Malha", `${deck.nodes} nós · ${deck.elements} ${meshKind(c)}`], ...fem.summary];
 	if (deck.dynamic) {
 		summary.splice(1, 0, ["Integração no tempo", `${c.dynamic.scheme === "explicit" ? "explícita" : "implícita"}, passo ${deck.dynamic.dt.toExponential(3)} s${deck.dynamic.stable ? " (estável da malha)" : ""}, ${deck.dynamic.increments} incrementos`]);
@@ -6123,6 +6247,7 @@ function turbulenceInlet(U, refLengthMm) {
 	};
 }
 function openfoamCase(c, stl) {
+	assertCfdCase(c);
 	const f = {};
 	const internal = c.regime === "internal";
 	const turb = turbulenceInlet(Math.hypot(...c.velocity), c.refLength);
@@ -6677,6 +6802,7 @@ function patchPressureForce(p, mesh, patch, rho) {
 }
 // src/sim/su2.ts
 function su2Config(c) {
+	assertCfdCase(c);
 	const U = Math.hypot(...c.velocity);
 	const dir = c.velocity.map((x) => x / U);
 	const rans = c.turbulence !== "laminar";
@@ -6684,8 +6810,8 @@ function su2Config(c) {
 	const wall = internal ? "walls" : "body";
 	const mu = c.fluid.rho * c.fluid.nu;
 	return [
-		`% Gerado pelo CAD protótipo — ${c.title}`,
-		...c.hypotheses.map((h) => `% ${h}`),
+		`% Gerado pelo CAD protótipo — ${safeText(c.title)}`,
+		...c.hypotheses.map((h) => `% ${safeText(h, Infinity)}`),
 		`SOLVER= ${rans ? "INC_RANS" : "INC_NAVIER_STOKES"}`,
 		...rans ? [`KIND_TURB_MODEL= ${c.turbulence === "kOmegaSST" ? "SST" : "SA"}`] : [],
 		"MATH_PROBLEM= DIRECT",
@@ -7036,6 +7162,7 @@ function cfdView(c, mesh, p, U) {
 /** Diretivas de dicionário do OpenFOAM que executam código (recusadas nos ficheiros recebidos). */
 const UNSAFE = /#(codeStream|calc|include|includeEtc|includeFunc|eval)\b|\bcode(Include|Options|Libs)?\s*#?\{/;
 async function runOpenfoam(c, dir, log, regenerate) {
+	assertCfdCase(c);
 	if (regenerate) {
 		const stl = {};
 		for (const name of Object.keys(c.groups)) stl[name] = readFileSync(join(dir, `constant/triSurface/${name}.stl`), "utf8");
@@ -7160,6 +7287,7 @@ async function runOpenfoam(c, dir, log, regenerate) {
 	};
 }
 async function runSu2(c, dir, log, regenerate) {
+	assertCfdCase(c);
 	const t = tools();
 	if (!t.gmsh) throw new Error("Gmsh não encontrado");
 	if (!t.su2) throw new Error("SU2 não encontrado (https://su2code.github.io, ou defina CAD_SU2)");
@@ -7289,6 +7417,15 @@ async function previewMesh(dir, log = () => {}) {
 		seconds: (Date.now() - t0) / 1e3
 	};
 }
+/**
+* Varrimento: posição da malha pedida (nível 0) nos passos corridos. O limite de elementos pode parar o
+* varrimento antes dela (muitos níveis grossos e malha pedida muito fina): sem ela não há erro da malha pedida.
+*/
+function sweepBaseIndex(steps, maxCells) {
+	const k = steps.findIndex((x) => x.level === 0);
+	if (k < 0) throw new Error(`Varrimento: a malha pedida (nível 0) passaria de ${maxCells.toExponential(1)} elementos — aumente o tamanho pedido, o limite de elementos ou use menos níveis`);
+	return k;
+}
 /** Corre o caso de uma pasta (case.json + model.brep [+ STL]). `regenerate`: refaz os ficheiros dos solvers a partir do caso. */
 async function runCase(dir, log = () => {}, regenerate = false, opts = {}) {
 	const t0 = Date.now();
@@ -7351,7 +7488,8 @@ async function runCase(dir, log = () => {}, regenerate = false, opts = {}) {
 			metrics: x.metrics
 		})));
 		const row = report.rows.find((x) => x.key === metric);
-		const base = steps.find((x) => x.level === 0).value;
+		const k0 = sweepBaseIndex(steps, maxCells);
+		const base = steps[k0].value;
 		const values = steps.map((x) => x.value).filter(Number.isFinite);
 		report.levels = all;
 		report.setup = {
@@ -7370,7 +7508,7 @@ async function runCase(dir, log = () => {}, regenerate = false, opts = {}) {
 			stop
 		};
 		report.hypotheses.push(`Varrimento de ${steps.length} malhas (tamanho h·r^k, k = ${n} … ${steps.at(-1).level}, r = ${ratio}); GCI e extrapolação pelas três mais finas; erro da malha pedida = |f(h) − f extrapolado| / |f extrapolado|`);
-		const baseRun = runs[steps.findIndex((x) => x.level === 0)];
+		const baseRun = runs[k0];
 		r = {
 			...baseRun,
 			convergence: report,
@@ -7542,6 +7680,7 @@ async function runXfoil(req, log = () => {}) {
 	const x = tools().xfoil;
 	if (!x) throw new Error("XFOIL não encontrado (https://web.mit.edu/drela/Public/web/xfoil/, apt install xfoil, ou defina CAD_XFOIL)");
 	const dir = mkdtempSync(join(tmpdir(), "cad-xfoil-"));
+	if (jobState.current) jobState.current.dir = dir;
 	try {
 		for (const [p, text] of Object.entries(c.files)) writeFileSync(join(dir, p), text);
 		log(`$ ${x.path} < comandos (${c.request.alpha.from}…${c.request.alpha.to}°, Re ${c.request.re})`);
@@ -7550,10 +7689,20 @@ async function runXfoil(req, log = () => {}) {
 			...x.preload ? { LD_PRELOAD: x.preload } : {}
 		};
 		const xf = (stdin, seconds) => new Promise((ok, fail) => {
+			if (jobState.current?.cancelled) {
+				fail(new CancelledError(jobState.current.cancelled));
+				return;
+			}
 			const p = spawn(x.path, [], {
 				cwd: dir,
 				env
 			});
+			const job = jobState.current;
+			if (job) job.child = p;
+			const done = () => {
+				clearTimeout(timer);
+				if (job?.child === p) job.child = void 0;
+			};
 			let tailText = "", total = 0, stopped = "";
 			const take = (b) => {
 				total += b.length;
@@ -7570,11 +7719,15 @@ async function runXfoil(req, log = () => {}) {
 				p.kill("SIGKILL");
 			}, seconds * 1e3);
 			p.on("error", (e) => {
-				clearTimeout(timer);
+				done();
 				fail(/* @__PURE__ */ new Error(`xfoil: ${e.message}`));
 			});
 			p.on("close", () => {
-				clearTimeout(timer);
+				done();
+				if (job?.cancelled) {
+					fail(new CancelledError(job.cancelled));
+					return;
+				}
 				ok(stopped ? `${tailText}\n[XFOIL parado: ${stopped}]` : tailText);
 			});
 			p.stdin.end(stdin);
@@ -7620,10 +7773,7 @@ async function runXfoil(req, log = () => {}) {
 			log: out.split(/\r?\n/).slice(-20).join("\n")
 		};
 	} finally {
-		if (!process.env.CAD_KEEP) rmSync(dir, {
-			recursive: true,
-			force: true
-		});
+		if (!process.env.CAD_KEEP) safeRm(dir);
 	}
 }
 /** Pedido da aplicação: o caso, a geometria e (CFD/OpenFOAM) as superfícies STL de cada patch. */
@@ -7640,6 +7790,8 @@ function jobLimits(body) {
 	return out;
 }
 function serve(port = 8765, token = randomBytes(12).toString("hex")) {
+	const stale = sweepStale();
+	if (stale.length) console.log(`Apagadas ${stale.length} pasta(s) temporária(s) antigas`);
 	let busy = false;
 	const server = createServer(async (req, res) => {
 		res.setHeader("Access-Control-Allow-Origin", req.headers.origin ?? "*");
@@ -7691,17 +7843,24 @@ function serve(port = 8765, token = randomBytes(12).toString("hex")) {
 			send(409, { error: "O agente está ocupado com outro cálculo" });
 			return;
 		}
+		busy = true;
 		const chunks = [];
 		let size = 0;
-		for await (const ch of req) {
-			size += ch.length;
-			if (size > 2e8) {
-				send(413, { error: "Pedido demasiado grande" });
-				return;
+		try {
+			for await (const ch of req) {
+				size += ch.length;
+				if (size > 2e8) {
+					busy = false;
+					send(413, { error: "Pedido demasiado grande" });
+					return;
+				}
+				chunks.push(ch);
 			}
-			chunks.push(ch);
+		} catch {
+			busy = false;
+			if (!res.headersSent) send(400, { error: "Pedido interrompido" });
+			return;
 		}
-		busy = true;
 		const job = {
 			start: Date.now(),
 			tail: ""
@@ -7732,8 +7891,10 @@ function serve(port = 8765, token = randomBytes(12).toString("hex")) {
 			}
 			return;
 		}
-		const dir = mkdtempSync(join(tmpdir(), "cad-run-"));
+		let dir = "";
 		try {
+			dir = mkdtempSync(join(tmpdir(), "cad-run-"));
+			job.dir = dir;
 			const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
 			Object.assign(job, jobLimits(body));
 			if (body.case?.format !== "cadp-sim-case" || typeof body.brep !== "string") throw new Error("Pedido inválido");
@@ -7758,14 +7919,11 @@ function serve(port = 8765, token = randomBytes(12).toString("hex")) {
 			} : void 0;
 			send(200, req.url === "/mesh" ? await previewMesh(dir, log) : await runCase(dir, log, true, { convergence: conv }));
 		} catch (e) {
-			fail(e, { log: tail(join(dir, "log.ccx")) || tail(join(dir, "log.gmsh")) });
+			fail(e, dir ? { log: tail(join(dir, "log.ccx")) || tail(join(dir, "log.gmsh")) } : {});
 		} finally {
 			busy = false;
 			jobState.current = null;
-			if (!process.env.CAD_KEEP) rmSync(dir, {
-				recursive: true,
-				force: true
-			});
+			if (dir && !process.env.CAD_KEEP) safeRm(dir);
 		}
 	});
 	server.listen(port, "127.0.0.1");
@@ -7775,12 +7933,24 @@ function serve(port = 8765, token = randomBytes(12).toString("hex")) {
 		port
 	};
 }
+/**
+* Fecho ordenado do agente (fecho da aplicação, Ctrl+C): mata a árvore do solver em curso (Gmsh, ccx,
+* aster…) e apaga a pasta do job antes de sair — um kill direto ao agente deixava-os órfãos.
+*/
+function shutdown(exit = (code) => process.exit(code)) {
+	const job = jobState.current;
+	cancelJob("Agente a fechar");
+	if (job?.dir && !process.env.CAD_KEEP) safeRm(job.dir);
+	exit(0);
+}
 if (process.argv[1] && /cad-runner\.(m?js|ts)$/.test(process.argv[1])) {
 	const args = process.argv.slice(2);
 	if (args[0] === "--status") console.log(JSON.stringify(tools(true), null, 2));
 	else if (args[0] === "--serve") {
 		const port = Number(args[args.indexOf("--port") + 1]) || 8765;
 		const { token } = serve(port, process.env.CAD_TOKEN);
+		process.on("SIGINT", () => shutdown());
+		process.on("SIGTERM", () => shutdown());
 		console.log(`Agente CAD a escutar em http://127.0.0.1:${port}\nToken (copie para a aplicação, Simulação → Agente local): ${token}\nSolvers: ${JSON.stringify(tools())}`);
 	} else if (args[0]) {
 		const ri = args.indexOf("--convergence");
@@ -7794,4 +7964,4 @@ if (process.argv[1] && /cad-runner\.(m?js|ts)$/.test(process.argv[1])) {
 		});
 	} else console.log("Uso: node cad-runner.mjs <pasta-do-caso> | --serve [--port 8765] | --status");
 }
-export { coarsened, gmshError, jobLimits, previewMesh, runCase, runXfoil, serve, tools };
+export { coarsened, gmshError, jobLimits, previewMesh, runCase, runXfoil, safeRm, serve, shutdown, sweepBaseIndex, sweepStale, tools };

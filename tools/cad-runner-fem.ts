@@ -1,5 +1,5 @@
 // Malha (Gmsh) e casos FEM (CalculiX, code_aster, Radioss) do agente local (movido de cad-runner.ts).
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
@@ -26,6 +26,8 @@ export function checkGroups(c: FemCase, m: Msh): string[] {
   for (const [name, tags] of Object.entries(c.groups)) {
     const faces = c.faces.filter((f) => tags.includes(f.tag));
     const A = faces.reduce((s, f) => s + f.area, 0);
+    // sem área de referência o centroide do CAD seria NaN (grupo vazio ou faces degeneradas)
+    if (!(A > 0)) { out.push(`Grupo ${name}: as faces do CAD não têm área (tags ${tags.join(", ")}) — refaça o grupo`); continue; }
     const want = [0, 1, 2].map((k) => faces.reduce((s, f) => s + f.center[k] * f.area, 0) / A);
     let a = 0;
     const got = [0, 0, 0];
@@ -273,8 +275,8 @@ async function runRadioss(c: FemCase, dir: string, log: Log, regenerate: boolean
   if (!anims.length) throw new Error("O OpenRadioss não escreveu animações");
   const frames: VtkFrame[] = [];
   for (const a of anims) {
-    const res = spawnSync(r.animToVtk, [a], { cwd: dir, env: withEnv(env), encoding: "utf8", maxBuffer: 1 << 30 });
-    if (res.status !== 0 || !res.stdout.includes("UNSTRUCTURED_GRID")) throw new Error(`anim_to_vtk falhou em ${a}: ${(res.stderr || res.stdout).slice(-400)}`);
+    const res = await captureStdout(r.animToVtk, [a], dir, withEnv(env));
+    if (res.error || !res.stdout.includes("UNSTRUCTURED_GRID")) throw new Error(`anim_to_vtk falhou em ${a}: ${res.error ? `${res.error}\n` : ""}${(res.stderr || res.stdout).slice(-400)}`);
     frames.push(parseVtk(res.stdout));
   }
   const fem = femResultFrom(c, msh, radiossBlocks(frames), { frequencies: [], buckling: [], reactions: [], reactionHistory: [] });
@@ -282,6 +284,31 @@ async function runRadioss(c: FemCase, dir: string, log: Log, regenerate: boolean
   const dtm = /^\s*\d+\s+[\d.]+(?:E[+-]?\d+)?\s+(\d*\.\d+E[+-]\d+)\s+[A-Z]+/m.exec(out1);
   const summary: [string, string][] = [["Malha", `${deck.nodes} nós · ${deck.elements} ${meshKind(c)}`], ["Integração no tempo", `explícita (OpenRadioss), passo estável do Engine${dtm ? ` ≈ ${(Number(dtm[1]) / 1000).toExponential(3)} s` : ""}, ${frames.length} animações`], ...fem.summary];
   return { ok: true, physics: "fem", solver: "OpenRadioss (OpenCourant)", summary, warnings, fem, view: femView(fem), metrics: fem.metrics, cells: deck.elements, log: tail(join(dir, `${deck.name}_0001.out`)) };
+}
+
+/**
+ * Corre um conversor que escreve o resultado no stdout (anim_to_vtk), sem bloquear o agente: com limite de
+ * tempo e registado no job, para o Parar e o fecho do agente o poderem matar.
+ */
+export function captureStdout(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutSec = jobState.current?.solveTimeout || 600): Promise<{ stdout: string; stderr: string; error?: string }> {
+  return new Promise((ok, fail) => {
+    const job = jobState.current;
+    if (job?.cancelled) { fail(new CancelledError(job.cancelled)); return; }
+    const p = execFile(cmd, args, { cwd, env, encoding: "utf8", maxBuffer: 1 << 30, timeout: timeoutSec * 1000, killSignal: "SIGKILL" }, (e, stdout, stderr) => {
+      if (job?.child === p) job.child = undefined;
+      if (job?.cancelled) { fail(new CancelledError(job.cancelled)); return; }
+      const killed = e && (e as { killed?: boolean }).killed;
+      ok({ stdout: stdout ?? "", stderr: stderr ?? "", error: e ? (killed ? `não terminou em ${timeoutSec} s` : e.message) : undefined });
+    });
+    if (job) job.child = p;
+  });
+}
+
+/** O ccx pode terminar com o código 0 sem escrever o .frd (ex.: erro no deck que só avisa): diz porquê, com o fim do registo. */
+export function requireFrd(dir: string): string {
+  const f = join(dir, "job.frd");
+  if (!existsSync(f)) throw new Error(`O CalculiX terminou sem escrever resultados (job.frd):\n${tail(join(dir, "log.ccx"), 30)}`);
+  return readFileSync(f, "utf8");
 }
 
 export async function runFem(c: FemCase, dir: string, log: Log, regenerate: boolean): Promise<Omit<RunResult, "seconds" | "hypotheses">> {
@@ -299,7 +326,7 @@ export async function runFem(c: FemCase, dir: string, log: Log, regenerate: bool
   writeFileSync(join(dir, "job.inp"), deck.inp);
   log(`malha: ${deck.nodes} nós, ${deck.elements} elementos`);
   await run(t.calculix.path, ["-i", "job"], dir, "log.ccx", log, { OMP_NUM_THREADS: process.env.OMP_NUM_THREADS ?? "2" });
-  const fem = femResult(c, msh, readFileSync(join(dir, "job.frd"), "utf8"), existsSync(join(dir, "job.dat")) ? readFileSync(join(dir, "job.dat"), "utf8") : "", deck.supportLoad, deck.stepSupport);
+  const fem = femResult(c, msh, requireFrd(dir), existsSync(join(dir, "job.dat")) ? readFileSync(join(dir, "job.dat"), "utf8") : "", deck.supportLoad, deck.stepSupport);
   const summary: [string, string][] = [["Malha", `${deck.nodes} nós · ${deck.elements} ${meshKind(c)}`], ...fem.summary];
   if (deck.dynamic) {
     summary.splice(1, 0, ["Integração no tempo", `${c.dynamic!.scheme === "explicit" ? "explícita" : "implícita"}, passo ${deck.dynamic.dt.toExponential(3)} s${deck.dynamic.stable ? " (estável da malha)" : ""}, ${deck.dynamic.increments} incrementos`]);

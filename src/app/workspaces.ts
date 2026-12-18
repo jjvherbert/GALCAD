@@ -4,7 +4,7 @@
 import { activePlugins } from "../plugins/index.ts";
 import { type SimSection, type Workspace, store } from "./store.ts";
 import { DRAWING_TABS } from "./drawing-commands.ts";
-import { SIM_MATERIALS, type Study } from "../doc/study.ts";
+import type { Study } from "../doc/study.ts";
 import { firstOpenSection } from "./workflow-actions.ts";
 
 export interface Tab { id: string; label: string; groups: { title: string; ids: string[] }[] }
@@ -90,7 +90,6 @@ const FEM_TABS: Tab[] = [
   ] },
   { id: "property", label: "Propriedades", groups: [
     { title: "Material", ids: ["sim.materials"] },
-    { title: "Biblioteca", ids: SIM_MATERIALS.map((_, i) => `sim.material.${i}`) },
   ] },
   { id: "loads", label: "Cargas e apoios", groups: [
     { title: "Apoios", ids: ["sim.add.fixed", "sim.add.displacement", "sim.add.symmetry", "sim.add.spring"] },
