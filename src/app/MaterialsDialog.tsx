@@ -1,14 +1,16 @@
-// Diálogo «Materiais…»: biblioteca de materiais do utilizador ao lado dos de referência (só leitura).
+// Diálogo «Material…»: escolher o material e atribuí-lo ao estudo FEM (ou a um corpo da montagem),
+// e gerir a biblioteca do utilizador ao lado dos materiais de referência (só leitura).
 // Os estudos guardam uma cópia do material, por isso editar ou apagar aqui não altera estudos existentes.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { store, useStoreKeys } from "./store.ts";
 import { validateMaterial } from "./material-library.ts";
+import { assignMaterial, currentFemStudy } from "./sim-actions.ts";
 import { SIM_MATERIALS, type SimMaterial } from "../doc/study.ts";
 
 type Key = "name" | "E" | "nu" | "density" | "alpha" | "k" | "yield" | "tangent" | "curve" | "source";
 type Draft = Record<Key, string>;
 /** Campos do formulário: chave, rótulo, unidade, escala (valor guardado = texto × escala), obrigatório. */
-const FIELDS: [Exclude<Key, "name" | "source" | "curve">, string, string, number, boolean][] = [
+export const FIELDS: [Exclude<Key, "name" | "source" | "curve">, string, string, number, boolean][] = [
   ["E", "Módulo de Young E", "MPa", 1, true],
   ["nu", "Coeficiente de Poisson ν", "", 1, true],
   ["density", "Massa volúmica ρ", "g/cm³", 1, true],
@@ -19,6 +21,8 @@ const FIELDS: [Exclude<Key, "name" | "source" | "curve">, string, string, number
 ];
 
 const fmt = (v: number | undefined, scale = 1) => (v === undefined ? "" : String(Number((v / scale).toPrecision(10))));
+/** Valor para leitura (vírgula decimal pt-PT); o rascunho do formulário usa `fmt`. */
+const show = (v: number | undefined, scale = 1) => (v === undefined ? "" : Number((v / scale).toPrecision(10)).toLocaleString("pt-PT", { maximumFractionDigits: 6 }));
 const toDraft = (m: SimMaterial): Draft => ({
   name: m.name, source: m.source ?? "",
   curve: (m.plasticCurve ?? []).map(([s, ep]) => `${fmt(s)}; ${fmt(ep)}`).join("\n"),
@@ -65,25 +69,50 @@ function fromDraft(d: Draft): { m: SimMaterial; errors: string[]; unread: Set<ke
 }
 
 const summary = (m: SimMaterial) =>
-  `E ${m.E.toLocaleString("pt-PT")} MPa · ν ${m.nu} · ρ ${m.density}${m.yield ? ` · cedência ${m.yield} MPa` : ""}` +
+  `E ${show(m.E)} MPa · ν ${show(m.nu)} · ρ ${show(m.density)}${m.yield ? ` · cedência ${show(m.yield)} MPa` : ""}` +
   (m.plasticCurve?.length ? ` · curva ${m.plasticCurve.length} pts` : "");
 
 export function MaterialsDialog() {
-  const { userMaterials: user } = useStoreKeys("userMaterials");
+  const { userMaterials: user, materialTarget: target } = useStoreKeys("userMaterials", "materialTarget");
+  const study = currentFemStudy();
+  /** Material atribuído agora: o próprio do corpo (null = usa o do estudo) ou o do estudo. */
+  const own = target ? study?.bodyMaterials?.[target.path] ?? null : study?.material ?? null;
+  const current = own ?? study?.material ?? null;
+  /** Material escolhido na lista (o que «Atribuir» aplica). */
+  const [sel, setSel] = useState<{ ref: boolean; name: string } | null>(() => {
+    if (!current) return null;
+    if (user.some((x) => x.name === current.name)) return { ref: false, name: current.name };
+    if (SIM_MATERIALS.some((x) => x.name === current.name)) return { ref: true, name: current.name };
+    return null;
+  });
   /** Material do utilizador em edição (nome original), null = novo, undefined = sem formulário. */
-  const [editing, setEditing] = useState<string | null | undefined>(undefined);
-  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [editing, setEditing] = useState<string | null | undefined>(() => (sel && !sel.ref ? sel.name : undefined));
+  const [draft, setDraft] = useState<Draft>(() => {
+    const m = sel && !sel.ref ? user.find((x) => x.name === sel.name) : undefined;
+    return m ? toDraft(m) : EMPTY;
+  });
   const [errors, setErrors] = useState<string[]>([]);
-  const initial = useRef<Draft>(EMPTY);
+  const initial = useRef<Draft>(draft);
   const dirty = editing !== undefined && (Object.keys(draft) as Key[]).some((k) => draft[k] !== initial.current[k]);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
 
+  const picked = sel ? (sel.ref ? SIM_MATERIALS : user).find((x) => x.name === sel.name) : undefined;
   const discardOk = () => !dirtyRef.current || confirm("Descartar as alterações a este material?");
-  const close = () => { if (discardOk()) store.set({ showMaterials: false }); };
+  const close = () => { if (discardOk()) store.set({ showMaterials: false, materialTarget: null }); };
   const open = (orig: string | null, d: Draft) => {
     if (!discardOk()) return;
     initial.current = d; setDraft(d); setEditing(orig); setErrors([]);
+    setSel(orig === null ? null : { ref: false, name: orig });
+  };
+  const pickRef = (name: string) => {
+    if (!discardOk()) return;
+    initial.current = EMPTY; setEditing(undefined); setErrors([]);
+    setSel({ ref: true, name });
+  };
+  const assign = (m: SimMaterial | null) => {
+    assignMaterial(m, target);
+    store.set({ showMaterials: false, materialTarget: null });
   };
   const copyName = (name: string) => {
     for (let i = 1; ; i++) {
@@ -100,12 +129,13 @@ export function MaterialsDialog() {
     if (errs.length) return;
     store.updateMaterials(editing === null ? [...user, m] : user.map((x) => (x.name === editing ? m : x)));
     const d = toDraft(m);
-    initial.current = d; setDraft(d); setEditing(m.name);
+    initial.current = d; setDraft(d); setEditing(m.name); setSel({ ref: false, name: m.name });
   };
   const remove = (name: string) => {
     if (!confirm(`Apagar o material «${name}»? Os estudos que já o usam mantêm a sua cópia.`)) return;
     store.updateMaterials(user.filter((x) => x.name !== name));
     if (editing === name) { initial.current = EMPTY; setEditing(undefined); }
+    if (sel && !sel.ref && sel.name === name) setSel(null);
   };
 
   useEffect(() => {
@@ -115,20 +145,24 @@ export function MaterialsDialog() {
   }, []);
 
   const set = (k: Key) => (e: Event) => setDraft({ ...draft, [k]: (e.currentTarget as HTMLInputElement | HTMLTextAreaElement).value });
+  const canAssign = !!picked && !dirty && editing !== null;
 
   return (
     <div class="modal-back" onClick={close}>
-      <div class="modal materials" role="dialog" aria-modal="true" aria-label="Materiais" onClick={(e) => e.stopPropagation()}>
-        <h2>Materiais</h2>
-        <p class="muted">Os seus materiais ficam guardados neste browser e aparecem nos seletores de material. Cada estudo guarda uma cópia do material, por isso editar ou apagar aqui não altera estudos já criados.</p>
+      <div class="modal materials" role="dialog" aria-modal="true" aria-label="Material" onClick={(e) => e.stopPropagation()}>
+        <h2>{target ? `Material de ${target.name}` : "Material do estudo"}</h2>
+        <p class="muted">
+          {current ? <>Atual: <b>{current.name}</b>{target && !own ? " (o do estudo)" : ""}. </> : null}
+          Escolha na lista e clique em «Atribuir» (ou duplo clique). Os seus materiais ficam neste browser; o estudo guarda uma cópia, por isso editá-los não altera estudos já feitos.
+        </p>
         <div class="mat-body">
           <div class="mat-list">
             <div class="mat-head"><h3>Os meus materiais</h3><button onClick={() => open(null, EMPTY)}>+ Novo</button></div>
             {!user.length && <p class="muted">Ainda não tem materiais. Crie um novo ou duplique um de referência.</p>}
             <ul>
               {user.map((m) => (
-                <li key={m.name} class={editing === m.name ? "on" : ""}>
-                  <button class="mat-pick" onClick={() => open(m.name, toDraft(m))}><b>{m.name}</b><small>{summary(m)}</small></button>
+                <li key={m.name} class={sel && !sel.ref && sel.name === m.name ? "on" : ""}>
+                  <button class="mat-pick" onClick={() => { if (editing !== m.name) open(m.name, toDraft(m)); }} onDblClick={() => { if (!dirtyRef.current) assign(m); }}><b>{m.name}</b><small>{summary(m)}</small></button>
                   <button class="icon danger" title="Apagar" aria-label={`Apagar ${m.name}`} onClick={() => remove(m.name)}>✕</button>
                 </li>
               ))}
@@ -136,15 +170,27 @@ export function MaterialsDialog() {
             <h3>Referência</h3>
             <ul>
               {SIM_MATERIALS.map((m) => (
-                <li key={m.name}>
-                  <span class="mat-pick"><b>{m.name}</b><small>{summary(m)}</small></span>
-                  <button title="Criar um material seu a partir deste" onClick={() => open(null, { ...toDraft(m), name: copyName(m.name) })}>Duplicar</button>
+                <li key={m.name} class={sel?.ref && sel.name === m.name ? "on" : ""}>
+                  <button class="mat-pick" onClick={() => pickRef(m.name)} onDblClick={() => { if (!dirtyRef.current) assign(m); }}><b>{m.name}</b><small>{summary(m)}</small></button>
                 </li>
               ))}
             </ul>
           </div>
           <div class="mat-form">
-            {editing === undefined ? <p class="muted">Escolha um material seu para o editar, ou crie um novo.</p> : (
+            {editing === undefined ? (picked ? (
+              <>
+                <h3>{picked.name}</h3>
+                <table class="info-table mat-props">
+                  {FIELDS.filter(([k]) => picked[k] !== undefined).map(([k, label, unit, scale]) => (
+                    <tr key={k}><td>{label}</td><td>{show(picked[k], scale)} {unit}</td></tr>
+                  ))}
+                  {!!picked.plasticCurve?.length && <tr><td>Curva plástica σ–εp</td><td>{picked.plasticCurve.length} pontos</td></tr>}
+                </table>
+                {picked.source && <p class="muted">{picked.source}</p>}
+                <p class="muted">Material de referência, só leitura. Para o alterar, duplique-o.</p>
+                <div class="actions"><span class="grow" /><button onClick={() => open(null, { ...toDraft(picked), name: copyName(picked.name) })}>Duplicar</button></div>
+              </>
+            ) : <p class="muted">Escolha um material da lista, ou crie um novo.</p>) : (
               <>
                 <h3>{editing === null ? "Novo material" : "Editar material"}</h3>
                 <label class="row"><span>Nome</span><input value={draft.name} onInput={set("name")} /></label>
@@ -153,21 +199,26 @@ export function MaterialsDialog() {
                     <span class="unit"><input inputMode="decimal" value={draft[k]} onInput={set(k)} placeholder={req ? "" : "opcional"} /><small>{unit}</small></span>
                   </label>
                 ))}
-                <label class="row curve"><span>Curva plástica σ; εp<small>um ponto por linha, MPa e deformação plástica; o 1.º ponto é a cedência com εp = 0; plástico perfeito depois do último</small></span>
+                <label class="row curve"><span>Curva plástica σ; εp<small>um ponto por linha (MPa; deformação plástica); o 1.º ponto é a cedência, com εp = 0; plástico perfeito depois do último</small></span>
                   <textarea rows={4} value={draft.curve} onInput={set("curve")} placeholder={"opcional, ex.:\n235; 0\n270; 0,01\n320; 0,05"} spellcheck={false} />
                 </label>
                 <label class="row"><span>Fonte / notas</span><input value={draft.source} onInput={set("source")} placeholder="ex.: ficha técnica do fornecedor" /></label>
-                <p class="muted">* obrigatório. Sem condutividade não há análise térmica; sem cedência não há fator de segurança nem plasticidade. Para endurecimento use o módulo tangente (bilinear) ou a curva (multilinear), não os dois.</p>
+                <p class="muted">* obrigatório. Sem condutividade não há análise térmica; sem cedência não há fator de segurança nem plasticidade. Endurecimento: módulo tangente (bilinear) ou curva (multilinear), não os dois.</p>
                 {!!errors.length && <ul class="mat-errors" role="alert">{errors.map((x) => <li key={x}>{x}</li>)}</ul>}
                 <div class="actions"><span class="grow" />
                   {dirty && <button onClick={() => { setDraft(initial.current); setErrors([]); }}>Repor</button>}
-                  <button class="primary" disabled={!dirty} onClick={save}>Guardar</button>
+                  <button class={dirty ? "primary" : ""} disabled={!dirty} onClick={save}>Guardar</button>
                 </div>
               </>
             )}
           </div>
         </div>
-        <div class="actions"><span class="grow" /><button onClick={close}>Fechar</button></div>
+        <div class="actions">
+          {target && own && <button title="Este corpo deixa de ter material próprio" onClick={() => assign(null)}>Usar o do estudo</button>}
+          <span class="grow" />
+          <button onClick={close}>Cancelar</button>
+          <button class="primary" disabled={!canAssign} title={dirty ? "Guarde ou reponha as alterações primeiro" : undefined} onClick={() => picked && assign(picked)}>{target ? `Atribuir a ${target.name}` : "Atribuir ao estudo"}</button>
+        </div>
       </div>
     </div>
   );

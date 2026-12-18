@@ -100,6 +100,8 @@ export interface State {
   showVariables: boolean;
   showSettings: boolean;
   showMaterials: boolean;
+  /** A quem «Atribuir» do diálogo de materiais dá o material: null = estudo FEM ativo; senão um corpo da montagem. */
+  materialTarget: { path: string; name: string } | null;
   /** Diálogo «Novo estudo» (FEM) aberto. */
   showNewStudy: boolean;
   fileName: string;
@@ -199,7 +201,7 @@ export const SESSION_KEYS = [
   "advicePreview", "sketchTool", "sketchActive",
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [
-  "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy",
+  "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "materialTarget", "showNewStudy",
   "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "settings", "userMaterials", "pmiView", "simView", "simHidden", "simShowAll", "liveMesh",
   "liveMeshError", "partitionCheck", "agent", "simBusy", "simProgress", "measuring",
 ] as const satisfies readonly (keyof State)[];
