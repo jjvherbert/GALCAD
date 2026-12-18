@@ -103,7 +103,19 @@ function startAgent() {
 
 // ao sair, o fim do agente é esperado: não o reportar como falha
 let quitting = false;
-app.on("before-quit", () => { quitting = true; agentProc?.kill(); });
+// Fecho ordenado: o agente mata a árvore do solver em curso (Gmsh, ccx, aster…) e apaga a pasta do job;
+// um kill direto deixava esses processos órfãos e a pasta em %TEMP%. Espera no máximo 2 s e depois mata.
+let agentStopping = false;
+app.on("before-quit", (e) => {
+  quitting = true;
+  const child = agentProc;
+  if (!child || agentStopping) return;
+  agentStopping = true;
+  e.preventDefault();
+  const timer = setTimeout(() => child.kill(), 2000);
+  child.once("exit", () => { clearTimeout(timer); app.quit(); });
+  try { child.postMessage({ type: "shutdown" }); } catch { child.kill(); }
+});
 
 if (!setupMode && !app.requestSingleInstanceLock()) app.quit();
 

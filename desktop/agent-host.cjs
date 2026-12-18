@@ -7,6 +7,11 @@ const { pathToFileURL } = require("node:url");
 async function main() {
   const mod = await import(pathToFileURL(process.env.GALCAD_AGENT_MODULE).href);
   const { server } = mod.serve(0, process.env.GALCAD_AGENT_TOKEN);
+  // fecho da aplicação: o agente para o solver em curso e apaga a pasta do job antes de sair
+  process.parentPort.on("message", (e) => {
+    if (e.data?.type !== "shutdown") return;
+    try { mod.shutdown(); } finally { process.exit(0); }
+  });
   await new Promise((ok, fail) => {
     if (server.listening) return ok();
     server.once("listening", ok);
