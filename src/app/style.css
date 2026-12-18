@@ -471,6 +471,11 @@ button.on { background: var(--accent-soft); border-color: var(--accent); }
 .kw-item.error { border-left: 3px solid var(--bad); }
 .kw-item.info { border-left: 3px solid #2563eb; }
 .kw-item input:not([type]) { flex: 1; min-width: 0; }
+.kw-toggle { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.kw-toggle::before { content: "▸"; color: var(--muted); font-size: .8em; }
+.kw-toggle[aria-expanded="true"]::before { content: "▾"; }
+.kw-toggle .muted, .kw-toggle .warn { font-size: .85em; }
+.kw-toggle:hover b { text-decoration: underline; }
 .kw-head { display: flex; align-items: center; gap: 8px; }
 .kw-head .kw-title { flex: 1; font-weight: 600; font-size: .9em; }
 .kw-head .check { white-space: nowrap; }

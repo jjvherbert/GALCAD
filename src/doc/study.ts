@@ -6,6 +6,7 @@
 import type { Expr, PlaneRef, TopoRef, Vec3 } from "./types.ts";
 import type { ConvergenceReport } from "../sim/convergence.ts";
 import type { OrthoPly } from "../sim/laminate.ts";
+import { pl } from "./plural.ts";
 
 /** Material isotrópico linear (com a origem dos valores). */
 export interface SimMaterial {
@@ -433,6 +434,15 @@ export function loadEdges(s: FemStudy, l: FemLoad): TopoRef[] {
     if (g && setKind(g) === "edge") for (const e of g.edges ?? []) if (!out.some((o) => o.name === e.name)) out.push(e);
   }
   return out;
+}
+
+/** Alvo de uma condição em poucas palavras («2 faces», «1 aresta», «sem faces»); vazio se não usa faces (gravidade, campo térmico). */
+export function loadTargetSummary(s: FemStudy, l: FemLoad): string {
+  const e = loadEdges(s, l).length;
+  if (e) return pl(e, "aresta", "arestas");
+  if (!("faces" in l)) return "";
+  const f = loadFaces(s, l).length;
+  return f ? pl(f, "face", "faces") : "sem faces";
 }
 
 /** Material de um corpo da montagem: o próprio, senão o do primeiro conjunto de corpos que o contém, senão o do estudo. */

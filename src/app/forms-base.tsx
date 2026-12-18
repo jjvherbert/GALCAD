@@ -1,5 +1,5 @@
 // Campos reutilizáveis do painel de propriedades: campos simples, nomes topológicos e seleção de referências.
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { BodyOp, CadDocument, Expr, TopoRef } from "../doc/types.ts";
 import { evalExpr } from "../doc/expr.ts";
@@ -79,10 +79,18 @@ export function describeName(doc: CadDocument, name: string): string {
   return topoLabel(doc, name, { project, assembly });
 }
 
+const pickOwners = new Map<string, object>();
+
 /** Regista o handler de um campo de seleção no 3D; o campo fica ativo quando é o `pickTarget`. */
 export function usePickTarget(field: string, onPick: (p: Pick) => void) {
+  // a instância dona do campo: uma cópia remontada (outra chave) monta antes de a antiga desmontar,
+  // e a limpeza da antiga não pode apagar o handler nem a escolha da nova
+  const owner = useRef({}).current;
   pickHandlers.set(field, onPick);
+  pickOwners.set(field, owner);
   useEffect(() => () => {
+    if (pickOwners.get(field) !== owner) return;
+    pickOwners.delete(field);
     pickHandlers.delete(field);
     if (store.state.pickTarget?.field === field) store.set({ pickTarget: null });
   }, []);

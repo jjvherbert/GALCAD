@@ -83,8 +83,8 @@ export interface State {
   choosingPlane: boolean;
   /** Última feature confirmada (o 3D mostra um realce que se desvanece). */
   confirmed: { id: string; n: number } | null;
-  /** Condição de simulação a destacar no painel (duplo clique numa face com condição). */
-  simFocus: { index: number; n: number; kind?: "partition" } | null;
+  /** Condição (ou partição) aberta no editor de simulação; `quiet` abre sem o destaque animado (duplo clique numa face com condição destaca). */
+  simFocus: { index: number; n: number; kind?: "partition"; quiet?: boolean } | null;
   result: RebuildResponse | null;
   busy: boolean;
   /** O worker do núcleo tem pedidos por responder (reconstrução, exportação, análise…): mostra «Parar». */

@@ -248,7 +248,7 @@ export function addCondition(kind: FemLoad["kind"]) {
   if (thermal !== THERMAL_LOADS.includes(kind)) { store.set({ error: thermal ? "Num estudo térmico use temperatura, convecção ou fluxo de calor" : "Temperatura, convecção e fluxo de calor são para estudos térmicos" }); return; }
   const i = s.loads.length;
   updateStudy(s.id, { loads: [...s.loads, newLoad(kind)] });
-  store.set({ simStudy: s.id, simSection: "conditions", pickTarget: kind === "gravity" ? null : kind === "pointForce" ? { field: `loadpt${i}`, accept: ["face"] } : { field: `load${i}`, accept: ["face"] } });
+  store.set({ simStudy: s.id, simSection: "conditions", simFocus: { index: i, n: (store.state.simFocus?.n ?? 0) + 1, quiet: true }, pickTarget: kind === "gravity" ? null : kind === "pointForce" ? { field: `loadpt${i}`, accept: ["face"] } : { field: `load${i}`, accept: ["face"] } });
 }
 
 /** Sonda nova (média em faces), com a seleção ativa. */
