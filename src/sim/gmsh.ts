@@ -2,6 +2,7 @@
 // OpenCASCADE), define os grupos físicos com os nomes das condições e os tamanhos de malha.
 // Corre com `gmsh mesh.geo -3 -o mesh.msh` (malha 3D, MSH 4.1 ASCII).
 import type { CfdCase, FemCase } from "./case.ts";
+import { safeName, safeText } from "./safe.ts";
 
 const list = (tags: number[]) => `{${tags.join(", ")}}`;
 
@@ -35,7 +36,7 @@ export function femGeo(c: FemCase, o: GeoOpts = {}): string {
   const hex = c.mesh.element === "hex";
   const order = o.preview ? 1 : c.mesh.order;
   const out = [
-    `// Gerado pelo CAD protótipo — ${c.title}`,
+    `// Gerado pelo CAD protótipo — ${safeText(c.title)}`,
     `// Unidades: mm. Elementos ${c.shell ? `de casca (triângulos, espessura ${c.shell.thickness} mm)` : hex ? (c.mesh.hexMethod === "subdivision" ? "hexaédricos (subdivisão)" : "hexaédricos estruturados") : "tetraédricos"} de ordem ${order}${o.preview ? " (pré-visualização)" : ""}.`,
     `SetFactory("OpenCASCADE");`,
     // a reparação OCC tem de estar ligada antes de importar o BREP
@@ -45,11 +46,11 @@ export function femGeo(c: FemCase, o: GeoOpts = {}): string {
   // um corpo: grupo SOLID; montagem: um grupo por volume (B1, B2, … pela ordem do composto)
   // casca: grupo SHELL com todas as superfícies (malha 2D, `gmsh -2`)
   if (c.shell) out.push(`Physical Surface("SHELL") = Surface{:};`);
-  else if (c.bodies?.length) c.bodies.forEach((b, k) => out.push(`Physical Volume("${b.group}") = {${k + 1}};`));
+  else if (c.bodies?.length) c.bodies.forEach((b, k) => out.push(`Physical Volume("${safeName(b.group)}") = {${k + 1}};`));
   else out.push(`Physical Volume("SOLID") = Volume{:};`);
-  for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${name}") = ${list(tags)};`);
+  for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${safeName(name)}") = ${list(tags)};`);
   // condições em arestas: com SaveAll = 0 só saem as linhas das curvas num grupo físico
-  for (const [name, tags] of Object.entries(c.edgeGroups ?? {})) out.push(`Physical Curve("${name}") = ${list(tags)};`);
+  for (const [name, tags] of Object.entries(c.edgeGroups ?? {})) out.push(`Physical Curve("${safeName(name)}") = ${list(tags)};`);
   out.push(
     `Mesh.MeshSizeMax = ${c.mesh.size};`,
     `Mesh.MeshSizeMin = ${minSizeFloor(c)};`,
@@ -100,11 +101,11 @@ export function meshControls(c: FemCase, order = c.mesh.order): string[] {
  * corpo; as faces da caixa ficam "farfield" e as do corpo "body" (identificadas pela caixa envolvente).
  */
 export function su2Geo(c: CfdCase, o: GeoOpts = {}): string {
-  const out = [`// Gerado pelo CAD protótipo — ${c.title} (SU2)`, `SetFactory("OpenCASCADE");`, `Merge "model.brep";`];
+  const out = [`// Gerado pelo CAD protótipo — ${safeText(c.title)} (SU2)`, `SetFactory("OpenCASCADE");`, `Merge "model.brep";`];
   const s = c.mesh.size;
   if (c.regime === "internal") {
     out.push(`Physical Volume("fluid") = Volume{:};`);
-    for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${name}") = ${list(tags)};`);
+    for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${safeName(name)}") = ${list(tags)};`);
   } else {
     const d = c.domain!;
     const e = 1e-3 * Math.max(...d.max.map((x, i) => x - d.min[i]));

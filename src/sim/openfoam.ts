@@ -2,7 +2,7 @@
 // anteriores desde a v1912): caso simpleFoam com malha snappyHexMesh a partir das superfícies STL de
 // cada patch (exportadas em metros pelo núcleo). Interno: o corpo é o fluido; externo: o corpo é um
 // obstáculo num domínio em caixa.
-import type { CfdCase, V3 } from "./case.ts";
+import { assertCfdCase, type CfdCase, type V3 } from "./case.ts";
 
 const head = (cls: string, object: string, location?: string) => `/*--------------------------------*- C++ -*----------------------------------*\\
   Gerado pelo CAD prototipo (ficheiros ASCII puros, como o OpenFOAM espera)
@@ -27,6 +27,7 @@ export function turbulenceInlet(U: number, refLengthMm: number) {
 }
 
 export function openfoamCase(c: CfdCase, stl: Record<string, string>): Record<string, string> {
+  assertCfdCase(c);
   const f: Record<string, string> = {};
   const internal = c.regime === "internal";
   const U = Math.hypot(...c.velocity);

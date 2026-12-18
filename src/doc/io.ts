@@ -2,6 +2,7 @@
 import type { CadDocument, Feature, FeatureData, FeatureType } from "./types.ts";
 import { FEATURE_LABELS, normalizeFolders } from "./features.ts";
 import { FEATURE_SCHEMAS, featureError } from "./schema.ts";
+import { normalizeStudies } from "./study-normalize.ts";
 
 export const FILE_EXTENSION = ".cadp.json";
 
@@ -39,7 +40,8 @@ export function parseDocument(text: string): CadDocument {
   if (Array.isArray(d.checks)) out.checks = d.checks;
   if (d.configurations && Array.isArray(d.configurations.rows) && Array.isArray(d.configurations.columns)) out.configurations = d.configurations;
   if (Array.isArray(d.publications)) out.publications = d.publications;
-  if (Array.isArray(d.studies)) out.studies = d.studies;
+  // estudos: os campos são lidos diretamente pela app e escritos nos ficheiros dos solvers
+  if (Array.isArray(d.studies)) out.studies = normalizeStudies(d.studies);
   if (Array.isArray(d.pmi)) out.pmi = d.pmi;
   if (Array.isArray(d.modelViews)) out.modelViews = d.modelViews;
   if (Array.isArray(d.attributes)) out.attributes = d.attributes;

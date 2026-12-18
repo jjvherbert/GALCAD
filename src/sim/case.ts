@@ -159,6 +159,37 @@ export interface CfdCase {
 
 export type SimCase = FemCase | CfdCase;
 
+/** Valores aceites nos enumerados de um caso CFD (escritos tal e qual nos dicionários/configurações). */
+export const CFD_SOLVERS = ["openfoam", "su2"] as const;
+export const CFD_REGIMES = ["internal", "external"] as const;
+export const CFD_TURBULENCE = ["laminar", "kOmegaSST", "kEpsilon"] as const;
+/** Nome de patch/grupo: vira nome de ficheiro (`constant/triSurface/<nome>.stl`) e entrada de dicionário. */
+const PATCH_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * Valida um caso CFD antes de o escrever para os ficheiros do solver: os enumerados são copiados
+ * literalmente para os dicionários do OpenFOAM e a configuração do SU2, por isso um valor fora da lista
+ * (p. ex. `RASModel x; #include ...`) é recusado com uma mensagem clara em vez de chegar ao solver.
+ */
+export function assertCfdCase(c: CfdCase): void {
+  const oneOf = (what: string, v: unknown, ok: readonly string[]) => {
+    if (typeof v !== "string" || !ok.includes(v)) throw new Error(`Caso CFD: ${what} desconhecido ${JSON.stringify(v)} (aceites: ${ok.join(", ")})`);
+  };
+  if (!c || typeof c !== "object") throw new Error("Caso CFD inválido");
+  oneOf("solver", c.solver, CFD_SOLVERS);
+  oneOf("regime", c.regime, CFD_REGIMES);
+  oneOf("modelo de turbulência", c.turbulence, CFD_TURBULENCE);
+  if (!c.groups || typeof c.groups !== "object") throw new Error("Caso CFD: grupos em falta");
+  for (const name of Object.keys(c.groups)) if (!PATCH_NAME.test(name)) throw new Error(`Caso CFD: nome de grupo inválido ${JSON.stringify(name)}`);
+  const pos = (what: string, v: unknown) => {
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) throw new Error(`Caso CFD: ${what} inválido ${JSON.stringify(v)}`);
+  };
+  pos("rho do fluido", c.fluid?.rho);
+  pos("nu do fluido", c.fluid?.nu);
+  pos("número de iterações", c.iterations);
+  if (!Number.isInteger(c.iterations)) throw new Error(`Caso CFD: número de iterações inválido ${JSON.stringify(c.iterations)}`);
+}
+
 const sub = (p: V3, q: V3): V3 => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
 const cross = (p: V3, q: V3): V3 => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
 const dot = (p: V3, q: V3) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
