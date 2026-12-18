@@ -93,19 +93,19 @@ export function QualityReport({ q }: { q: NonNullable<RunResult["quality"]> }) {
           {q.metrics.map((x) => (
             <tr key={x.key}>
               <td>{x.label}</td>
-              <td>{x.min.toPrecision(3)} · {x.mean.toPrecision(3)} · {x.max.toPrecision(3)}{x.unit} — {x.limits.map((l, i) => <span key={i} class={x.fail[i] ? "error-text" : ""}>{lim(l)}: {x.fail[i]}{i < x.limits.length - 1 ? "; " : ""}</span>)}</td>
+              <td>{dec(x.min.toPrecision(3))} · {dec(x.mean.toPrecision(3))} · {dec(x.max.toPrecision(3))}{x.unit} — {x.limits.map((l, i) => <span key={i} class={x.fail[i] ? "error-text" : ""}>{lim(l)}: {x.fail[i]}{i < x.limits.length - 1 ? "; " : ""}</span>)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {sj && (
         <div class="histogram" aria-label="Histograma do jacobiano escalado">
-          {sj.hist.counts.map((n, i) => <div key={i} class="bar" title={`${sj.hist.edges[i].toFixed(2)}–${sj.hist.edges[i + 1].toFixed(2)}: ${n}`} style={{ height: `${(100 * n) / peak}%` }} />)}
+          {sj.hist.counts.map((n, i) => <div key={i} class="bar" title={`${dec(sj.hist.edges[i].toFixed(2))}–${dec(sj.hist.edges[i + 1].toFixed(2))}: ${n}`} style={{ height: `${(100 * n) / peak}%` }} />)}
         </div>
       )}
-      {sj && <p class="muted">Jacobiano escalado de {sj.hist.edges[0].toFixed(1)} a 1 (1 = elemento perfeito)</p>}
+      {sj && <p class="muted">Jacobiano escalado de {dec(sj.hist.edges[0].toFixed(1))} a 1 (1 = elemento perfeito)</p>}
       <MetricHistograms metrics={q.metrics} />
-      {q.worst.length > 0 && <p class="muted">Piores elementos: {q.worst.slice(0, 5).map((w) => `n.º ${w.element} (J = ${w.sj.toFixed(2)}, em ${w.center.map((v) => v.toFixed(1)).join(", ")} mm)`).join("; ")}</p>}
+      {q.worst.length > 0 && <p class="muted">Piores elementos: {q.worst.slice(0, 5).map((w) => `n.º ${w.element} (J = ${dec(w.sj.toFixed(2))}, em ${w.center.map((v) => dec(v.toFixed(1))).join("; ")} mm)`).join("; ")}</p>}
       <p class="field-hint">Limites por omissão: ângulos das faces, razão de aspeto e fator de forma como no Verify Mesh do Abaqus/CAE; jacobiano e empeno como no Femap. Elementos assinalados longe das zonas de interesse costumam ser aceitáveis.</p>
     </details>
   );
@@ -130,9 +130,9 @@ function MetricHistograms({ metrics }: { metrics: QualityMetric[] }) {
             <div key={x.key} class="hist-card" data-metric={x.key}>
               <div class="hist-head"><b>{x.label}</b> <span class="muted">{x.count} elementos</span></div>
               <div class="histogram" aria-label={`Histograma: ${x.label}`}>
-                {x.hist.counts.map((n, i) => <div key={i} class={`bar${bad(i) ? " bad" : ""}`} title={`${x.hist.edges[i].toPrecision(3)}–${x.hist.edges[i + 1].toPrecision(3)}${x.unit}: ${n}`} style={{ height: `${(100 * n) / peak}%` }} />)}
+                {x.hist.counts.map((n, i) => <div key={i} class={`bar${bad(i) ? " bad" : ""}`} title={`${dec(x.hist.edges[i].toPrecision(3))}–${dec(x.hist.edges[i + 1].toPrecision(3))}${x.unit}: ${n}`} style={{ height: `${(100 * n) / peak}%` }} />)}
               </div>
-              <p class="muted hist-axis"><span>{x.hist.edges[0].toPrecision(3)}{x.unit}</span><span>{x.hist.edges[x.hist.edges.length - 1].toPrecision(3)}{x.unit}</span></p>
+              <p class="muted hist-axis"><span>{dec(x.hist.edges[0].toPrecision(3))}{x.unit}</span><span>{dec(x.hist.edges[x.hist.edges.length - 1].toPrecision(3))}{x.unit}</span></p>
               <label class="hist-limit">
                 {side === "min" ? "Mínimo" : "Máximo"} aceite
                 <input type="number" step="any" value={value ?? ""} onInput={(e) => { const v = Number((e.target as HTMLInputElement).value); setOver({ ...over, [x.key]: v }); }} />
@@ -147,8 +147,10 @@ function MetricHistograms({ metrics }: { metrics: QualityMetric[] }) {
   );
 }
 
-export const pct = (x: number) => (Number.isFinite(x) ? `${(100 * x).toFixed(2)} %` : "—");
-export const num = (x: number) => (Number.isFinite(x) ? (Math.abs(x) >= 1e4 || (Math.abs(x) < 1e-3 && x !== 0) ? x.toExponential(3) : x.toPrecision(5)) : "—");
+/** Vírgula decimal (pt-PT) num número já formatado com toFixed/toPrecision/toExponential. */
+export const dec = (s: string) => s.replace(".", ",");
+export const pct = (x: number) => (Number.isFinite(x) ? `${dec((100 * x).toFixed(2))} %` : "—");
+export const num = (x: number) => (Number.isFinite(x) ? dec(Math.abs(x) >= 1e4 || (Math.abs(x) < 1e-3 && x !== 0) ? x.toExponential(3) : x.toPrecision(5)) : "—");
 export const BEHAVIOUR = { monotonic: "monotónica", oscillatory: "oscilatória", divergent: "divergente", converged: "convergida", invalid: "inválida" } as const;
 
 export function SimLegend() {
@@ -158,7 +160,7 @@ export function SimLegend() {
   const f = k === null ? undefined : view?.fields[k];
   const range = view && k !== null ? fieldRange(view, k, st.simView.hidden) : null;
   if (!f || !range) return null;
-  const fmt = (x: number) => (Math.abs(x) >= 1000 || (Math.abs(x) < 0.01 && x !== 0) ? x.toExponential(2) : x.toFixed(3));
+  const fmt = (x: number) => dec(Math.abs(x) >= 1000 || (Math.abs(x) < 0.01 && x !== 0) ? x.toExponential(2) : x.toFixed(3));
   return (
     <>
       <div class={f.reverse ? "legend sequential reverse" : "legend sequential"} />
@@ -181,8 +183,8 @@ export function ResultProbe() {
     store.set({ pickTarget: null });
   });
   if (!view) return null;
-  const f = (x: number) => (Math.abs(x) >= 1000 || (Math.abs(x) < 0.01 && x !== 0) ? x.toExponential(3) : x.toFixed(4));
-  const xyz = (v: number[]) => v.map((x) => +x.toFixed(3)).join(", ");
+  const f = (x: number) => dec(Math.abs(x) >= 1000 || (Math.abs(x) < 0.01 && x !== 0) ? x.toExponential(3) : x.toFixed(4));
+  const xyz = (v: number[]) => v.map((x) => dec(String(+x.toFixed(3)))).join("; ");
   return (
     <details open class="history">
       <summary>Sondas</summary>
