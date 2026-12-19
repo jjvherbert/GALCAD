@@ -38,7 +38,7 @@ async function main() {
     const sel = await p.$eval(".property-panel select", (s) => s.selectedOptions[0]?.textContent ?? "");
     check("espessar: corpo pré-escolhido", /revolu/i.test(sel), sel);
     await p.click(".property-panel button.primary"); await settle();
-    const vol = Number((await info()).match(/Volume\s*([\d\s,.]+)\s*cm³/)[1].replace(/\s/g, "").replace(",", "."));
+    const vol = Number((await info()).match(/Volume \(cm³\)\s*([\d\s,.]+)/)[1].replace(/\s/g, "").replace(",", "."));
     const expect = Math.PI * (62 * 62 - 60 * 60) / 2 * 40 / 1000;
     const vol2 = Math.PI * (60 * 60 - 58 * 58) / 2 * 40 / 1000;
     check("espessar: volume", Math.abs(vol - expect) < 0.01 || Math.abs(vol - vol2) < 0.01, `${vol} vs ${expect.toFixed(3)} / ${vol2.toFixed(3)}`);

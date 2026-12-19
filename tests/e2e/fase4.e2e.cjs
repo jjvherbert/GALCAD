@@ -67,7 +67,7 @@ async function main() {
     await p.click(".doc-tab:has-text('Esqueleto')"); await settle();
     const info = async () => (await p.textContent(".side-info")).replace(/\s+/g, " ");
     check("verificação cumprida (Curto)", /Verificações: 1\/1 cumpridas · configuração Curto/.test(await info()), (await info()).slice(0, 200));
-    const vol = async () => Number((await info()).match(/Volume\s*([\d\s,.]+)\s*cm³/)[1].replace(/\s/g, "").replace(",", "."));
+    const vol = async () => Number((await info()).match(/Volume \(cm³\)\s*([\d\s,.]+)/)[1].replace(/\s/g, "").replace(",", "."));
     check("volume Curto = 100×60×20", Math.abs((await vol()) - 120) < 1e-3, String(await vol()));
     await p.click("[role=tab]:has-text('Parâmetros')");
     await p.click(".commands button[title^='Conhecimento']");

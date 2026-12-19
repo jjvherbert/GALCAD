@@ -59,7 +59,8 @@ export function buildProbeMarks(group: THREE.Group, layer: HTMLElement, probes: 
     const el = Object.assign(document.createElement("div"), { className: "seed-label probe-label", textContent: probeLabel(m) });
     el.title = `Sonda ${m.index + 1}: ${PROBE_QUANTITY[m.quantity]}${m.point ? " no nó mais próximo do ponto" : ` em ${pl(m.faces.length, "face", "faces")}`}`;
     layer.append(el);
-    return { el, at };
+    // em baixo à direita: por cima do ponto ficam as setas das cargas (a cauda fica do lado de onde vêm)
+    return { el, at, offset: "translate(10px, 6px)" };
   });
 }
 
