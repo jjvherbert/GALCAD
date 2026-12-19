@@ -120,7 +120,8 @@ export function FeatureTree() {
         onDblClick={() => store.editFeature(f.id)}
         // clique direito abre o mesmo menu do ⋯, no ponteiro (como na árvore do SolidWorks)
         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); store.set({ selectedFeature: f.id }); setMenu({ id: f.id, anchor: pointAnchor(e.clientX, e.clientY) }); }}
-        title={dropHere?.bad ? `Não pode ir para aqui: ${dropHere.bad}` : s?.error ?? [...(s?.warnings ?? []), def.hint].filter(Boolean).join("\n")}>
+        // 1.ª linha = nome completo: a árvore corta nomes longos com reticências
+        title={dropHere?.bad ? `Não pode ir para aqui: ${dropHere.bad}` : [`${def.prefix}${f.name} · ${featureLabel(f)}`, ...(s?.error ? [s.error] : [...(s?.warnings ?? []), def.hint])].filter(Boolean).join("\n")}>
         {nest?.kids?.length ? (
           <button class="icon twisty" aria-expanded={nest.expanded} aria-label={`${nest.expanded ? "Recolher" : "Expandir"} ${f.name}`}
             onClick={(e) => { e.stopPropagation(); const n = new Set(open); if (nest.expanded) n.delete(f.id); else n.add(f.id); setOpen(n); }}>{nest.expanded ? "▾" : "▸"}</button>
@@ -197,7 +198,7 @@ export function FeatureTree() {
             onKeyDown={(e) => { if (e.key === "Enter") { store.renameFolder(p.id, (e.target as HTMLInputElement).value); setRenamingFolder(null); } if (e.key === "Escape") setRenamingFolder(null); }}
             onBlur={(e) => { store.renameFolder(p.id, (e.target as HTMLInputElement).value); setRenamingFolder(null); }} />
         ) : (
-          <span class="name" onDblClick={() => setRenamingFolder(p.id)}>{p.name}<span class="kind"> · Pasta ({p.features.length})</span></span>
+          <span class="name" title={p.name} onDblClick={() => setRenamingFolder(p.id)}>{p.name}<span class="kind"> · Pasta ({p.features.length})</span></span>
         )}
         {worst === "error" && <span class="badge err" aria-label="Erro na pasta">✕</span>}
         {worst === "warning" && <span class="badge warn" aria-label="Aviso na pasta">⚠</span>}
@@ -246,7 +247,7 @@ export function FeatureTree() {
     );
     if (openSolids) for (const so of solids) entries.push(
       <li key={`solido:${so.index}`} class="feat solid child" onMouseEnter={() => store.set({ hoverFeature: `solido:${so.index}` })} onMouseLeave={() => store.set({ hoverFeature: null })}>
-        <span class="twisty" aria-hidden="true" /><span class="ic" aria-hidden="true">◼</span><span class="name">{so.name}<span class="kind"> · {so.faces} faces</span></span>
+        <span class="twisty" aria-hidden="true" /><span class="ic" aria-hidden="true">◼</span><span class="name" title={so.name}>{so.name}<span class="kind"> · {so.faces} faces</span></span>
       </li>,
     );
     entries.push(<li key="origem" class="feat origin"><span class="twisty" aria-hidden="true" /><span class="ic">⌖</span><span class="name">Origem · planos XY, XZ, YZ</span></li>);

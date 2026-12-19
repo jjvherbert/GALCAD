@@ -36,9 +36,9 @@ async function main() {
     // Cubo<2> só tem o mate de topo: 3 graus de liberdade livres
     check("graus de liberdade", /13 graus de liberdade livres/.test(tree), tree.match(/\d+ grau[^C]*/)?.[0] ?? "");
     const info = await p.textContent(".side-info");
-    const vol = Number(info.match(/Volume\s*([\d\s,.]+)\s*cm³/)[1].replace(/\s/g, "").replace(",", "."));
+    const vol = Number(info.match(/Volume \(cm³\)\s*([\d\s,.]+)/)[1].replace(/\s/g, "").replace(",", "."));
     check("volume da montagem", Math.abs(vol - 136) < 0.01, String(vol));
-    const mass = Number(info.match(/Massa \(densidade de cada peça\)\s*([\d\s,.]+)\s*g/)[1].replace(/\s/g, "").replace(",", "."));
+    const mass = Number(info.match(/Massa total \(g\)\s*([\d\s,.]+)/)[1].replace(/\s/g, "").replace(",", "."));
     check("massa com a densidade de cada peça", Math.abs(mass - (120 * 7.85 + 16 * 2.7)) < 0.1, String(mass));
 
     // mate escolhido no 3D: cada clique numa face tem de identificar o componente dono da face

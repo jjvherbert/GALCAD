@@ -53,10 +53,17 @@ export function buildReferences(group: THREE.Group, result: RebuildResponse | nu
     const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(...f.x), new THREE.Vector3(...f.y), new THREE.Vector3(...f.z));
     h.quaternion.setFromRotationMatrix(basis);
     h.position.set(...f.o);
-    group.add(h);
+    group.add(onTop(h));
   }
-  group.add(new THREE.AxesHelper(s / 6));
+  group.add(onTop(new THREE.AxesHelper(s / 6)));
   return planeMeshes;
+}
+
+/** Eixos sempre por cima: com teste de profundidade, o sólido tapa-os e só ficam pontas soltas a espreitar. */
+function onTop(h: THREE.AxesHelper) {
+  (h.material as THREE.Material).depthTest = false;
+  h.renderOrder = 4;
+  return h;
 }
 
 /** Esboços visíveis (`sketchVisible`: não suprimidos, livres, partilhados ou mostrados) como linhas no grupo (já vazio). */

@@ -6,7 +6,7 @@ import type { CfdStudy, FemStudy, Study } from "../doc/study.ts";
 import type { CadDocument } from "../doc/types.ts";
 import { deletePartition, focusPartition, setPartitionSuppressed } from "./partition-actions.ts";
 import { partitionLabel, partitionSummary } from "./partition-label.ts";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { type SimSection, store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
 import { CONDITION_COLORS, activeStudies, activeStudy, deleteStudy, updateStudy } from "./sim-actions.ts";
@@ -42,8 +42,8 @@ function femNodes(s: FemStudy, asm: boolean, hasResult: boolean, doc: Pick<CadDo
       state: structural && !supports && s.analysis !== "modal" ? (tried ? "warn" : "todo") : loads.length ? "ok" : "todo",
       children: loads.map((l) => ({ label: conditionName(l.kind), detail: loadTargetSummary(s, l), color: CONDITION_COLORS[l.kind], edges: loadEdges(s, l).length > 0 })),
     },
-    ...(asm ? [{ section: "contact" as const, icon: "⧉", label: "Contacto", detail: ({ bonded: "colado", friction: `atrito μ = ${s.contact?.mu ?? 0.3}`, none: "sem ligação" } as Record<string, string>)[s.contact?.mode ?? "bonded"], state: "ok" as const }] : []),
-    { section: "mesh", icon: "▦", label: "Malha", detail: `${m.element === "hex" ? "hexaedros" : "tetraedros"} ${m.order === 2 ? "quadráticos" : "lineares"} · ${m.size} mm${seeds ? ` · ${pl(seeds, "divisão", "divisões")}` : ""}${parts ? ` · ${parts}` : ""}`, state: "ok",
+    ...(asm ? [{ section: "contact" as const, icon: "⧉", label: "Contacto", detail: ({ bonded: "colado", friction: `atrito μ = ${String(s.contact?.mu ?? 0.3).replace(".", ",")}`, none: "sem ligação" } as Record<string, string>)[s.contact?.mode ?? "bonded"], state: "ok" as const }] : []),
+    { section: "mesh", icon: "▦", label: "Malha", detail: `${m.element === "hex" ? "hexaedros" : "tetraedros"} ${m.order === 2 ? "quadráticos" : "lineares"} · ${String(m.size).replace(".", ",")} mm${seeds ? ` · ${pl(seeds, "divisão", "divisões")}` : ""}${parts ? ` · ${parts}` : ""}`, state: "ok",
       children: (m.partitions ?? []).map((c, i) => ({ label: partitionLabel(c, doc), partition: i, off: !!c.suppressed, detail: c.suppressed ? "suprimida" : "" })),
     },
     convNode(s),
@@ -74,7 +74,7 @@ function cfdNodes(s: CfdStudy, hasResult: boolean, tried: boolean): Node[] {
       section: "conditions", icon: "⇉", label: "Fluido e fronteiras", detail: s.fluid.name, state: s.regime === "internal" && !(s.inlet?.faces.length && s.outlet?.faces.length) ? "warn" : "ok",
       children: s.regime === "internal" ? [{ label: conditionName("inlet"), detail: pl(s.inlet?.faces.length ?? 0, "face", "faces"), color: CONDITION_COLORS.inlet }, { label: conditionName("outlet"), detail: pl(s.outlet?.faces.length ?? 0, "face", "faces"), color: CONDITION_COLORS.outlet }] : [],
     },
-    { section: "mesh", icon: "▦", label: "Malha", detail: `${s.mesh.size} mm`, state: "ok" },
+    { section: "mesh", icon: "▦", label: "Malha", detail: `${String(s.mesh.size).replace(".", ",")} mm`, state: "ok" },
     convNode(s),
     checkNode(s, false, tried),
     { section: "run", icon: "▶", label: "Resolver", detail: `${s.iterations} iterações`, state: "todo" },
@@ -102,6 +102,12 @@ export function SimBrowser() {
   // `project`/`active`/`simStudy`: lidos por `activeAssembly`/`activeStudy`
   const st = useStoreKeys("workspace", "doc", "simResult", "simSection", "simStudy", "simTried", "project", "active");
   const [renaming, setRenaming] = useState<string | null>(null);
+  // a secção muda também pelo separador e pelos passos: tirar o foco ao nó antigo, senão o anel de
+  // foco parece uma segunda seleção
+  useEffect(() => {
+    const a = document.activeElement;
+    if (a instanceof HTMLElement && a.matches(".sim-node:not(.on)")) a.blur();
+  }, [st.simSection]);
   const physics = st.workspace === "cfd" ? "cfd" : "fem";
   const asm = !!store.activeAssembly();
   const studies = activeStudies(physics);

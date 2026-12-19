@@ -9,7 +9,8 @@ export const SEED_COLORS = { user: 0xdc2626, propagated: 0xf59e0b, auto: 0x64748
 /** Linhas de corte das partições (pré-visualização antes de malhar). */
 export const CUT_COLOR = 0xa855f7;
 
-export interface SeedLabel { el: HTMLDivElement; at: THREE.Vector3 }
+/** `offset`: onde fica o rótulo face ao ponto (CSS transform); por omissão, centrado por cima. */
+export interface SeedLabel { el: HTMLDivElement; at: THREE.Vector3; offset?: string }
 
 /** Desenha os nós no grupo e cria os rótulos na camada; devolve os rótulos e o total de nós. */
 export function buildSeedMarks(g: THREE.Group, layer: HTMLElement, p: SeedPreview | null): { labels: SeedLabel[]; nodes: number; cuts: number } {
@@ -53,7 +54,7 @@ export function placeSeedLabels(labels: SeedLabel[], camera: THREE.Camera, canva
   const w = canvas.clientWidth, h = canvas.clientHeight, v = new THREE.Vector3();
   for (const l of labels) {
     v.copy(l.at).project(camera);
-    l.el.style.transform = `translate(${(((v.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - v.y) / 2) * h).toFixed(1)}px) translate(-50%, -130%)`;
+    l.el.style.transform = `translate(${(((v.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - v.y) / 2) * h).toFixed(1)}px) ${l.offset ?? "translate(-50%, -130%)"}`;
   }
 }
 

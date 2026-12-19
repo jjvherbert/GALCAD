@@ -14,7 +14,7 @@ import { CheckPanel } from "./SimCheck.tsx";
 import { MeshAdvicePanel } from "./MeshAdvice.tsx";
 import { type StepInfo, type StepState, type StudyTypeId, STUDY_TYPES, sectionStep, sectionView, stepIssues, stepShort, typeOf } from "./workflow.ts";
 import { activeStepStates, chooseStudyType, completeAndNext } from "./workflow-actions.ts";
-import { BEHAVIOUR, ConvergencePlot, JobProgress, num, pct, QualityReport, ResultExports, ResultProbe, SimLegend, SweepPlot, TimePlot } from "./SimResults.tsx";
+import { BEHAVIOUR, ConvergencePlot, dec, JobProgress, num, pct, QualityReport, ResultExports, ResultProbe, SimLegend, SweepPlot, TimePlot } from "./SimResults.tsx";
 
 const SECTION_TITLE: Record<SimSection, string> = {
   study: "Estudo", material: "Material", conditions: "Cargas e apoios", contact: "Contacto entre corpos", mesh: "Malha",
@@ -56,6 +56,7 @@ export function SimPanel() {
       {s?.physics === "fem" && !asm && sec === "contact" && <p class="field-hint">O contacto entre corpos existe nos estudos de montagem.</p>}
       {s?.physics === "fem" && sec === "mesh" && <MeshPreviewBox s={s} doc={docId} />}
       {s?.physics === "cfd" && <CfdEditor s={s} up={up} section={sec} />}
+      {s?.physics === "cfd" && sec === "mesh" && s.solver === "openfoam" && <p class="field-hint">Nível mín./máx.: refinamento junto à parede; cada nível divide a célula por 2. Camadas: células finas encostadas à parede, para captar a camada limite.</p>}
       {s && sec === "convergence" && <ConvergencePanel s={s} />}
       {s && sec === "check" && <CheckPanel s={s} assembly={!!asm} up={up} />}
       {s && (sec === "run" || sec === "results") && <RunBox s={s} doc={docId} part={sec} />}
@@ -260,14 +261,14 @@ function RunBox({ s, doc, part }: { s: Study; doc: string; part: "run" | "result
               <table class="info-table">
                 <tbody>
                   <tr><td>Carga</td><td>Desl. máx. (mm) · reação (N)</td></tr>
-                  {r.fem.history.map((h) => <tr key={h.time}><td>{(100 * h.time).toFixed(1)} %</td><td>{num(h.umax)} · {h.reaction ? num(Math.hypot(...h.reaction)) : "—"}</td></tr>)}
+                  {r.fem.history.map((h) => <tr key={h.time}><td>{dec((100 * h.time).toFixed(1))} %</td><td>{num(h.umax)} · {h.reaction ? num(Math.hypot(...h.reaction)) : "—"}</td></tr>)}
                 </tbody>
               </table>
             </details>
           )}
           {r.convergence && (
             <details open class="convergence">
-              <summary>Convergência da malha (r = {r.convergence.ratio})</summary>
+              <summary>Convergência da malha (r = {r.convergence.ratio.toLocaleString("pt-PT")})</summary>
               <table class="info-table">
                 <tbody>
                   <tr><td>Malhas</td><td>{r.convergence.meshes.map((m) => m.cells).join(" / ")} {r.physics === "fem" ? "elementos" : "células"}</td></tr>
