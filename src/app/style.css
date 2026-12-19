@@ -694,6 +694,8 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
   .side.side-right { width: 100%; border-left: 0; border-top: 1px solid var(--line); }
   .view { flex: 1 0 36vh; }
 }
+/* em ecrã estreito o esboço precisa da altura toda: a árvore só aparece ao sair */
+@media (max-width: 800px) { .side.side-sketch { display: none; } }
 @keyframes slide-l { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 @keyframes slide-r { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 .sim-browser { padding: 8px; overflow-y: auto; }
