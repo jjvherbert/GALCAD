@@ -16,9 +16,10 @@ import { loadEdges, loadTargetSummary } from "../doc/study.ts";
 import { pl } from "../doc/plural.ts";
 import { type StepInfo, type StepState, blockingCheck } from "./workflow.ts";
 import { activeStepStates } from "./workflow-actions.ts";
+import { openSimSection } from "./workspaces.ts";
 
 const BADGE: Record<StepState, string> = { "por fazer": "todo", "em curso": "doing", "concluído": "done", "desatualizado": "stale" };
-const BADGE_MARK: Record<StepState, string> = { "por fazer": "", "em curso": "…", "concluído": "✓", "desatualizado": "↻" };
+const BADGE_MARK: Record<StepState, string> = { "por fazer": "", "em curso": "◐", "concluído": "✓", "desatualizado": "↻" };
 
 const ANALYSIS: Record<FemStudy["analysis"], string> = { static: "Estática", modal: "Modal", buckling: "Encurvadura", dynamic: "Dinâmica", thermal: "Térmica" };
 const SOLVER: Record<string, string> = { calculix: "CalculiX", code_aster: "code_aster", openradioss: "OpenRadioss", openfoam: "OpenFOAM", su2: "SU2" };
@@ -140,7 +141,7 @@ export function SimBrowser() {
               <ul class="sim-nodes">
                 {nodesOf(s).map((n) => { const step = steps.find((i) => i.section === n.section); return (
                   <li key={n.section}>
-                    <button class={`sim-node ${st.simSection === n.section ? "on" : ""} ${n.state ? `st-${n.state}` : ""}`} onClick={() => store.set({ simSection: n.section })}>
+                    <button class={`sim-node ${st.simSection === n.section ? "on" : ""} ${n.state ? `st-${n.state}` : ""}`} onClick={() => openSimSection(n.section)}>
                       <span class="ic">{n.icon}</span><span class="lb">{n.label}</span><span class="dt">{n.detail}</span>
                       {step && (() => { const w = step.warn && step.state === "concluído"; const st = w ? "concluído com avisos" : step.state; return <span class={`step-badge ${BADGE[step.state]}${w ? " warn" : ""}`} title={`${step.label}: ${st}${step.reason ? ` — ${step.reason}` : ""}`} aria-label={`${step.label}: ${st}`}>{w ? "!" : BADGE_MARK[step.state]}</span>; })()}
                       {n.state === "warn" && <span class="st" title="Falta informação">!</span>}

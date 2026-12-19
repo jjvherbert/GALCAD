@@ -295,8 +295,8 @@ export const HELP: Record<string, Help> = {
   "sim.add.probe": { title: "Sonda", what: "Mede uma grandeza num ponto ou na média de faces. É o que se segue nos estudos de convergência, porque os máximos junto a cantos vivos não convergem.", steps: ["Escolha as faces ou um ponto no 3D.", "Escolha a grandeza (deslocamento, von Mises, temperatura)."] },
   "sim.mesh.preview": { title: "Gerar a malha", what: "Gera a malha no agente local sem calcular, para ver a qualidade dos elementos (jacobiano, aspeto, ângulos, empeno) e a malha no 3D.", steps: ["Escolha o tipo e o tamanho dos elementos.", "Gere a malha e confira os piores elementos."], tip: "Confira a malha antes de calcular: elementos maus dão resultados maus." },
   "sim.mesh.seedTool": { title: "Divisões em aresta", what: "Fixa quantos elementos tem cada aresta escolhida (seed), com os pontos das divisões à vista enquanto escreve.", steps: ["Clique numa aresta e escreva o n.º de elementos.", "Clique noutras arestas para lhes dar as mesmas divisões (clicar de novo tira-a).", "◀ ou ▶ apertam os elementos num dos extremos; Enter confirma, Esc cancela."], tip: "Use-a em furos, raios e zonas de tensão para refinar só onde interessa." },
-  "sim.section.convergence": { title: "Convergência da malha", what: "Configura o estudo de convergência (3 malhas, varrimento ±n níveis ou refinamento automático até ao GCI alvo), corre-o com o cálculo e guarda-o no estudo, com tabelas e gráficos para extrair (CSV, XLSX, SVG/PNG, relatório).", steps: ["Escolha o modo, a razão e a grandeza seguida (de preferência uma sonda).", "Corra a convergência (ou F5, com ela ligada).", "Veja os gráficos e extraia as tabelas e o relatório."], tip: "Use sondas: os máximos junto a cantos vivos e apoios não convergem." },
-  "sim.convergence.run": { title: "Correr convergência", what: "Liga o estudo de convergência neste estudo e corre todas as malhas previstas no agente local; o resultado fica guardado no estudo.", steps: ["Confira os tamanhos previstos na secção Convergência.", "Corra e espere pelas malhas (as mais finas demoram mais)."], tip: "Cada malha fina custa ≈ r³ vezes a anterior." },
+  "sim.section.convergence": { title: "Convergência da malha", what: "Abre o pop-up do estudo de convergência (3 malhas, varrimento ±n níveis ou refinamento automático até ao GCI alvo), corre-o com o cálculo e guarda-o no estudo, com tabelas e gráficos para extrair (CSV, XLSX, SVG/PNG, relatório).", steps: ["Escolha o modo, a razão e a grandeza seguida (de preferência uma sonda).", "Corra a convergência (ou F5, com ela ligada).", "Veja os gráficos e extraia as tabelas e o relatório."], tip: "Use sondas: os máximos junto a cantos vivos e apoios não convergem." },
+  "sim.convergence.run": { title: "Correr convergência", what: "Liga o estudo de convergência neste estudo e corre todas as malhas previstas no agente local; o resultado fica guardado no estudo.", steps: ["Confira os tamanhos previstos no pop-up Malha › Convergência.", "Corra e espere pelas malhas (as mais finas demoram mais)."], tip: "Cada malha fina custa ≈ r³ vezes a anterior." },
   "sim.run": { title: "Calcular", what: "Corre o estudo no solver escolhido, no agente local, e traz os resultados para o 3D.", steps: ["Confirme apoios, cargas e material.", "Calcule (F5).", "Veja os resultados e o fator de segurança."], tip: "Valide com um caso simples (consola, placa) antes de confiar no modelo." },
 };
 
@@ -319,12 +319,13 @@ function HelpBody({ h, steps = true }: { h: Help; steps?: boolean }) {
 }
 
 /** Dica flutuante junto ao botão da barra (atraso curto, desaparece ao sair). */
-export function FeatureTip({ h, x, y }: { h: Help; x: number; y: number }) {
+export function FeatureTip({ h, x, y, note }: { h: Help; x: number; y: number; note?: string | null | false }) {
   const left = Math.max(8, Math.min(x, (typeof innerWidth === "number" ? innerWidth : 1200) - 340));
   return (
     <div class="feature-tip" role="tooltip" style={{ left: `${left}px`, top: `${y}px` }}>
       <HelpArt art={h.art} />
       <HelpBody h={h} />
+      {note && <p class="tip-note">{note}</p>}
     </div>
   );
 }

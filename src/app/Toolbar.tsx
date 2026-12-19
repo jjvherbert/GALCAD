@@ -5,13 +5,14 @@ import { FROM_SKETCH, commandAvailable, commandById, runCommand } from "./comman
 import { FeatureTip, HELP } from "./featurehelp.tsx";
 import { EXPORTS } from "./fileio.ts";
 import { store, useStoreKeys } from "./store.ts";
-import { SECTION_TAB, TAB_SECTION, WORKSPACES, modelingAllowed, openSimSection, setWorkspace, workspaceDef, workspaceTabs } from "./workspaces.ts";
+import { runBlocker } from "./sim-actions.ts";
+import { SECTION_TAB, TAB_SECTION, WORKSPACES, goToBlocker, modelingAllowed, openSimSection, setWorkspace, workspaceDef, workspaceTabs } from "./workspaces.ts";
 import logo from "../../desktop/brand/splash-logo.png";
 
 
 export function Toolbar() {
   // `project`: o histórico (desfazer/refazer) só muda quando o projeto muda
-  const st = useStoreKeys("edit", "sketch", "sketchActive", "mateEdit", "workspace", "active", "result", "project", "settings", "simSection");
+  const st = useStoreKeys("edit", "sketch", "sketchActive", "mateEdit", "workspace", "active", "result", "project", "settings", "simSection", "simBusy", "agent", "doc", "simStudy");
   const [tabs0, setTab] = useState<Record<string, string>>({});
   // separador escolhido durante o esboço (por defeito o Esboço); volta ao normal ao abrir/fechar um esboço
   const [skTab, setSkTab] = useState<string | null>(null);
@@ -49,8 +50,10 @@ export function Toolbar() {
     const fromSketch = sketching && !editing && FROM_SKETCH.has(id);
     const disabled = sk ? !st.sketch : busy && !fromSketch && c.group !== "Editar" && c.group !== "Avaliar";
     const on = sk && !!st.sketch && (id === `sk.${st.sketchActive}` || (id === "sk.hole" && st.sketch.intent === "hole"));
+    // «Calcular» bloqueado fica clicável (aria-disabled): a dica diz o que falta e o clique leva lá
+    const block = id === "sim.run" && !disabled ? runBlocker() : null;
     return (
-      <button key={id} class={on ? "cmd on" : "cmd"} title={HELP[id] ? undefined : `${c.label}${key ? ` (${key})` : ""}`} aria-label={`${c.label}${key ? ` (${key})` : ""}`} aria-pressed={sk && st.sketch ? on : undefined} disabled={disabled} onMouseEnter={(e) => showTip(id, e.currentTarget)} onMouseLeave={hideTip} onFocus={(e) => showTip(id, e.currentTarget)} onBlur={hideTip} onClick={() => { hideTip(); runCommand(id); }}>
+      <button key={id} class={`cmd${on ? " on" : ""}${block ? " is-disabled" : ""}`} title={HELP[id] ? undefined : `${c.label}${key ? ` (${key})` : ""}${block ? ` — Falta: ${block.reason}` : ""}`} aria-label={`${c.label}${key ? ` (${key})` : ""}`} aria-pressed={sk && st.sketch ? on : undefined} aria-disabled={block ? "true" : undefined} disabled={disabled} onMouseEnter={(e) => showTip(id, e.currentTarget)} onMouseLeave={hideTip} onFocus={(e) => showTip(id, e.currentTarget)} onBlur={hideTip} onClick={() => { hideTip(); if (block) goToBlocker(block); else runCommand(id); }}>
         <span class="ic">{c.icon ?? "•"}</span><span class="lb">{c.short}</span>
       </button>
     );
@@ -80,6 +83,7 @@ export function Toolbar() {
   // com um esboço aberto a aba Esboço passa à frente (como o SolidWorks ao editar um esboço);
   // na simulação o separador segue a secção ativa (o CFD não tem «Propriedades»: cai no último escolhido)
   const sim = st.workspace === "fem" || st.workspace === "cfd";
+  const tipBlock = tip?.id === "sim.run" && !busy ? runBlocker() : null;
   const current = (sketching ? tabs.find((t) => t.id === skTab) ?? tabs.find((t) => t.id === "sketch") : undefined) ?? (sim ? tabs.find((t) => t.id === SECTION_TAB[st.simSection]) : undefined) ?? tabs.find((t) => t.id === tabs0[key]) ?? (st.workspace === "fem" ? tabs.find((t) => t.id === "loads") : undefined) ?? tabs[0];
   return (
     <header class="toolbar" style={{ "--ws-accent": ws.accent }} onClick={() => menu && setMenu(null)}>
@@ -134,7 +138,7 @@ export function Toolbar() {
           <div class="group" key={g.title} aria-label={g.title}>{g.ids.map(cmdButton)}</div>
         ))}
       </div>
-      {tip && HELP[tip.id] && <FeatureTip h={{ ...HELP[tip.id], what: `${HELP[tip.id].what}${commandById.get(tip.id)?.keys?.[0] ? ` Atalho: ${commandById.get(tip.id)!.keys![0]}.` : ""}` }} x={tip.x} y={tip.y} />}
+      {tip && HELP[tip.id] && <FeatureTip h={{ ...HELP[tip.id], what: `${HELP[tip.id].what}${commandById.get(tip.id)?.keys?.[0] ? ` Atalho: ${commandById.get(tip.id)!.keys![0]}.` : ""}` }} note={tip.id === "sim.run" ? tipBlock && `Falta: ${tipBlock.reason}${tipBlock.section ? " (clique para lá ir)" : ""}` : undefined} x={tip.x} y={tip.y} />}
     </header>
   );
 }

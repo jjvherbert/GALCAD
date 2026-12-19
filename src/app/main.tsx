@@ -15,6 +15,7 @@ import { PlaneChooser, VariablesDialog } from "./Dialogs.tsx";
 import { SettingsDialog } from "./SettingsDialog.tsx";
 import { MaterialsDialog } from "./MaterialsDialog.tsx";
 import { NewStudyDialog } from "./NewStudyDialog.tsx";
+import { ConvergenceDialog } from "./ConvergenceDialog.tsx";
 import { MassBlock, SheetsBlock, StatusBlock } from "./InfoPanel.tsx";
 import { describeName } from "./forms.tsx";
 import { handleKey, runCommand, setCommandViewport } from "./commands.ts";
@@ -76,7 +77,7 @@ function App() {
     "project", "active", "doc", "result", "asmResult", "simResult", "interference", "analysis", "measuring", "dirty", "settings",
     "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
-    "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy",
+    "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence",
     "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "pmiView", "simView", "simHidden", "simSection", "simShowAll", "liveMesh", "liveMeshError", "agent", "simBusy", "advicePreview",
   );
   const host = useRef<HTMLDivElement>(null);
@@ -249,7 +250,7 @@ function App() {
       if (t?.tagName === "SUMMARY" && (e.key === "Enter" || e.key === " ")) return;
       // no esboço, o editor trata as suas teclas; aqui só as de ficheiro
       if (store.state.sketch && !((e.ctrlKey || e.metaKey) && ["s", "o", "n", ","].includes(e.key.toLowerCase()))) return;
-      if (store.state.showVariables || store.state.showSettings || store.state.showMaterials || store.state.showNewStudy) return;
+      if (store.state.showVariables || store.state.showSettings || store.state.showMaterials || store.state.showNewStudy || store.state.showConvergence) return;
       if (handleSeedKey(e)) return;
       handleKey(e);
     };
@@ -352,6 +353,7 @@ function App() {
       {st.showSettings && <SettingsDialog />}
       {st.showMaterials && <MaterialsDialog />}
       {st.showNewStudy && <NewStudyDialog />}
+      {st.showConvergence && <ConvergenceDialog />}
       {showProps && <PartPropertiesDialog onClose={() => setShowProps(false)} />}
       {(st.contextMenu || st.shortcutBar || st.orientationMenu) && <div class="overlay-catcher" onPointerDown={() => store.closeOverlays()} onContextMenu={(e) => { e.preventDefault(); store.closeOverlays(); }} />}
       {st.contextMenu && <ContextMenu />}

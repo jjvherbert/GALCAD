@@ -45,9 +45,11 @@ async function main() {
         try { await b.click({ timeout: 10000 }); break; } catch (e) { if (i >= 4) throw e; await p.waitForTimeout(500); }
       }
     };
-    // convergência: configura-se na secção «Convergência» do estudo (guardada no estudo)
-    const convOn = async (on) => { await node("Convergência"); const c = p.locator(`${P} label:has-text('Correr a convergência') input`); if ((await c.isChecked()) !== on) await c.click(); };
-    const gciRow = async (label) => { const t = p.locator(`${P} table.conv-table:has(caption:has-text('GCI por grandeza'))`); const row = t.locator("tbody tr", { hasText: label }); const cells = (await row.locator("td").allTextContents()); return { ext: Number(cells[6].replace(",", ".")), p: Number(cells[5].replace(",", ".")), cells }; };
+    // convergência: configura-se no pop-up «Convergência da malha» (Malha › Convergência), guardada no estudo
+    const CV = ".modal.convergence";
+    const closeConv = async () => { if (await p.$(CV)) { await p.keyboard.press("Escape"); await p.waitForSelector(CV, { state: "detached" }); } };
+    const convOn = async (on) => { await closeConv(); await node("Convergência"); const c = p.locator(`${CV} label:has-text('Correr a convergência') input`); if ((await c.isChecked()) !== on) await c.click(); };
+    const gciRow = async (label) => { const t = p.locator(`${CV} table.conv-table:has(caption:has-text('GCI por grandeza'))`); const row = t.locator("tbody tr", { hasText: label }); const cells = (await row.locator("td").allTextContents()); return { ext: Number(cells[6].replace(",", ".")), p: Number(cells[5].replace(",", ".")), cells }; };
     await ws("Simulação FEM");
     await p.waitForSelector(".sim-browser");
     check("espaço FEM: árvore e barra próprias", /Consola — estática/.test(await p.textContent(".sim-study.on")) && (await p.$$(".tabs button")).length === 6);
@@ -152,17 +154,19 @@ async function main() {
       await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao.png") });
       // convergência da malha: 3 malhas, configurada no estudo; F5 corre-a a partir de qualquer secção
       await convOn(true);
-      await p.selectOption(`${P} label.field:has-text('Modo') select`, "three");
-      check("convergência: malhas previstas visíveis antes de correr", /3 malhas previstas/.test(await p.textContent(`${P} .conv-plan`)));
+      await p.selectOption(`${CV} label.field:has-text('Modo') select`, "three");
+      check("convergência: malhas previstas visíveis antes de correr", /3 malhas previstas/.test(await p.textContent(`${CV} .conv-plan`)));
+      await closeConv();
       await node("Material");
       await p.keyboard.press("F5");
-      await p.waitForSelector(`${P} .conv-chart svg`, { timeout: 300000 });
+      // com convergência, o pop-up abre sozinho no fim do cálculo
+      await p.waitForSelector(`${CV} .conv-chart svg`, { timeout: 300000 });
       const g1 = await gciRow("Deslocamento máx.");
       check("convergência: flecha extrapolada ≈ 0,192 mm (tabela GCI)", Math.abs(g1.ext - 0.192) < 0.004 && g1.p > 0, JSON.stringify(g1.cells).slice(0, 200));
-      check("convergência: tabela das malhas e 3 gráficos", (await p.$$(`${P} table.conv-table:has(caption:has-text('Malhas e resultados')) tbody tr`)).length === 3 && (await p.$$(`${P} .conv-chart svg`)).length >= 2);
-      check("convergência: guardada no estudo (estudo guardado)", (await p.$$(`${P} .conv-runs option`)).length === 1 && /1 guardado/.test(await p.textContent(".sim-node:has-text('Convergência')")));
+      check("convergência: tabela das malhas e 3 gráficos", (await p.$$(`${CV} table.conv-table:has(caption:has-text('Malhas e resultados')) tbody tr`)).length === 3 && (await p.$$(`${CV} .conv-chart svg`)).length >= 2);
+      check("convergência: guardada no estudo (estudo guardado)", (await p.$$(`${CV} .conv-runs option`)).length === 1 && /1 guardado/.test(await p.textContent(".sim-node:has-text('Convergência')")));
       // extrair: CSV, XLSX, JSON, SVG e relatório HTML
-      const dl = async (label) => { const [d] = await Promise.all([p.waitForEvent("download"), p.click(`${P} .conv-actions button:has-text('${label}')`)]); return fs.readFileSync(await d.path()); };
+      const dl = async (label) => { const [d] = await Promise.all([p.waitForEvent("download"), p.click(`${CV} .conv-actions button:has-text('${label}')`)]); return fs.readFileSync(await d.path()); };
       const csvMalhas = (await dl("CSV malhas")).toString("utf8");
       check("extrair CSV das malhas (todas as grandezas)", csvMalhas.startsWith("\uFEFFNível;Tamanho (mm);Elementos;Tempo (s)") && /Deslocamento máx\./.test(csvMalhas) && csvMalhas.trim().split("\n").length === 4, csvMalhas.slice(0, 120));
       check("extrair CSV do GCI", /Ordem aparente p/.test((await dl("CSV GCI")).toString("utf8")));
@@ -174,6 +178,7 @@ async function main() {
       check("extrair relatório HTML (tabelas, gráficos e limites)", html.includes("<table>") && html.includes("<svg") && /não é certificação/.test(html));
       await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-convergencia.png") });
       await convOn(false);
+      await closeConv();
       // malha manual: hexaedros estruturados (painel Malha), pré-visualização com a qualidade e as arestas no 3D
       await p.click(".tabs button:has-text('Malha')");
       await p.selectOption(`${P} label.field:has(.field-label:text-is('Elementos')) select`, "hex");
@@ -215,20 +220,21 @@ async function main() {
       check("consola em C3D20R ≈ 0,192 mm", Math.abs(dh - 0.192) < 0.01 && /hexaedros de 20 nós/.test(th), th.slice(0, 160));
       // convergência ±3 níveis (7 malhas de hexaedros à volta de h): configurada e corrida a partir da secção
       await convOn(true);
-      await p.selectOption(`${P} label.field:has-text('Modo') select`, "sweep");
-      await p.fill(`${P} label.field:has-text('Níveis') input`, "3"); await p.press(`${P} label.field:has-text('Níveis') input`, "Tab");
-      await p.selectOption(`${P} label.field:has-text('Grandeza seguida') select`, "umax").catch(() => {});
-      check("varrimento: 7 malhas previstas", /7 malhas previstas/.test(await p.textContent(`${P} .conv-plan`)));
-      await p.click(`${P} button:has-text('Correr convergência')`);
+      await p.selectOption(`${CV} label.field:has-text('Modo') select`, "sweep");
+      await p.fill(`${CV} label.field:has-text('Níveis') input`, "3"); await p.press(`${CV} label.field:has-text('Níveis') input`, "Tab");
+      await p.selectOption(`${CV} label.field:has-text('Grandeza seguida') select`, "umax").catch(() => {});
+      check("varrimento: 7 malhas previstas", /7 malhas previstas/.test(await p.textContent(`${CV} .conv-plan`)));
+      await p.click(`${CV} button:has-text('Correr convergência')`);
       // espera que arranque: antes disso não há progresso e o «erro» do texto (p. ex. «ferro») fazia parar logo
-      await p.waitForSelector(`${P} .sim-progress`, { timeout: 30000 }).catch(() => {});
-      await p.waitForFunction(() => document.querySelectorAll(".sim-panel .conv-runs option").length >= 2 || (!document.querySelector(".sim-progress") && /erro|Erro|falh/.test(document.body.textContent ?? "")), null, { timeout: 900000 });
-      const sw = (await p.textContent(`${P}`)).replace(/\s+/g, " ");
-      const rows = await p.$$(`${P} table.conv-table:has(caption:has-text('Malhas e resultados')) tbody tr`);
+      await p.waitForSelector(`${CV} .sim-progress`, { timeout: 30000 }).catch(() => {});
+      await p.waitForFunction(() => document.querySelectorAll(".modal.convergence .conv-runs option").length >= 2 || (!document.querySelector(".sim-progress") && /erro|Erro|falh/.test(document.body.textContent ?? "")), null, { timeout: 900000 });
+      const sw = (await p.textContent(CV)).replace(/\s+/g, " ");
+      const rows = await p.$$(`${CV} table.conv-table:has(caption:has-text('Malhas e resultados')) tbody tr`);
       check("convergência ±3: 7 malhas, monotonia e a pedida assinalada", rows.length === 7 && /monotónica/.test(sw) && /0 \(pedida\)/.test(sw), sw.slice(0, 240));
-      check("convergência: dois estudos guardados e escolha entre eles", (await p.$$(`${P} .conv-runs option`)).length === 2);
+      check("convergência: dois estudos guardados e escolha entre eles", (await p.$$(`${CV} .conv-runs option`)).length === 2);
       await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-varrimento.png") });
       await convOn(false);
+      await closeConv();
       // dinâmica implícita (carga em degrau): pico ≈ 2× a flecha estática e a resposta no tempo
       await node("Estudo");
       await p.selectOption(`${P} label.field:has(.field-label:text-is('Tipo')) select`, "dynamic");

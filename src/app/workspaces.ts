@@ -193,7 +193,19 @@ function femEntry(ws: Workspace, s: Study | undefined): SimSection {
   return ws === "fem" && s?.physics === "fem" ? firstOpenSection(s) : "study";
 }
 
-/** Abre uma secção do modelo de simulação (árvore → painel). */
+/** Abre uma secção do modelo de simulação (árvore → painel). A convergência abre no seu pop-up
+ *  (Malha › Convergência), com a secção Malha por trás. */
 export function openSimSection(section: SimSection) {
-  store.set({ simSection: section, pickTarget: null });
+  if (section === "convergence") store.set({ simSection: "mesh", showConvergence: true, pickTarget: null });
+  else store.set({ simSection: section, pickTarget: null });
+}
+
+/** Leva ao que falta para «Calcular»: abre a secção e, se for o agente, abre a caixa e foca o campo. */
+export function goToBlocker(b: { reason: string; section: SimSection | null }) {
+  if (!b.section) return;
+  openSimSection(b.section);
+  if (b.section === "run") requestAnimationFrame(() => {
+    const d = document.querySelector<HTMLDetailsElement>(".sim-panel details.agent-box");
+    if (d) { d.open = true; d.querySelector<HTMLElement>("input[type=password], button")?.focus(); }
+  });
 }
