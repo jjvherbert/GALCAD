@@ -97,7 +97,7 @@ const FEM_TABS: Tab[] = [
     { title: "Térmicas", ids: ["sim.add.temperature", "sim.add.convection", "sim.add.heatFlux"] },
   ] },
   { id: "mesh", label: "Malha", groups: [
-    { title: "Malha", ids: ["sim.mesh.preview", "sim.mesh.finer", "sim.mesh.coarser"] },
+    { title: "Malha", ids: ["sim.mesh.preview", "sim.mesh.seedTool", "sim.mesh.finer", "sim.mesh.coarser"] },
     { title: "Convergência", ids: ["sim.convergence.run"] },
   ] },
   { id: "solve", label: "Resolver", groups: [

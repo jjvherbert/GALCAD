@@ -325,8 +325,8 @@ function App() {
           {st.analysis && !st.sketch && <AnalysisPanel />}
           {st.measuring && !st.sketch && kind === "part" && <MeasurePanel />}
           {st.sketch && <SketchEditor key={st.sketch.id} result={r} />}
-          {st.pickTarget && !st.sketch && <div class="pick-banner">Modo de seleção: {st.pickTarget.accept.map((a) => ({ face: "faces", edge: "arestas", plane: "planos", axis: "eixos", region: "regiões", point: "pontos" })[a]).join(" / ")} · Esc para terminar</div>}
-          {!st.sketch && /^seed\d+$/.test(st.pickTarget?.field ?? "") && <SeedHud />}
+          {st.pickTarget && st.pickTarget.field !== "seedtool" && !st.sketch && <div class="pick-banner">Modo de seleção: {st.pickTarget.accept.map((a) => ({ face: "faces", edge: "arestas", plane: "planos", axis: "eixos", region: "regiões", point: "pontos" })[a]).join(" / ")} · Esc para terminar</div>}
+          {!st.sketch && /^seed(\d+|tool)$/.test(st.pickTarget?.field ?? "") && <SeedHud />}
           {simWs && !st.sketch && <LiveMeshStale />}
           {st.workspace === "fem" && !st.sketch && <div class="vp-legends">{matColors && <MaterialLegend colors={matColors} />}{contacts && <ContactLegend colors={contacts} />}<LoadLegend /></div>}
         </section>
