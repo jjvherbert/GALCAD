@@ -10,8 +10,7 @@ import { EXPORTS, exportAs, exportDrawing, importStep, openProject, saveProject 
 import { drawingWindowUrl } from "./doc-window.ts";
 import { autoBalloons, importModelDims, importPmi } from "../drawing/edit.ts";
 import { WORKSPACES, openSimSection, setWorkspace } from "./workspaces.ts";
-import { addCondition, addProbe, addStudy, patchMesh, runActiveStudy, runConvergence, setStudyMaterial } from "./sim-actions.ts";
-import { SIM_MATERIALS } from "../doc/study.ts";
+import { addCondition, addProbe, addStudy, patchMesh, runActiveStudy, runConvergence } from "./sim-actions.ts";
 import { pl } from "../doc/plural.ts";
 import { TOOLS } from "./sketch-types.ts";
 import type { SketchFeatureKind } from "./store-features.ts";
@@ -211,10 +210,7 @@ export const COMMANDS: Command[] = [
     id: `sim.add.${kind}`, label, short, group: "Simulação", icon, run: () => { if (store.state.workspace !== "fem") setWorkspace("fem"); addCondition(kind); },
   })),
   { id: "sim.add.probe", label: "Sonda (grandeza média em faces ou num ponto)", short: "Sonda", group: "Simulação", icon: "⌖", run: () => { if (store.state.workspace !== "fem") setWorkspace("fem"); addProbe(); } },
-  { id: "sim.materials", label: "Materiais… (biblioteca do utilizador)", short: "Materiais…", group: "Simulação", icon: "▤", run: () => store.set({ showMaterials: true }) },
-  ...SIM_MATERIALS.map((m, i): Command => ({
-    id: `sim.material.${i}`, label: `Material: ${m.name}`, short: m.name.replace(/^Alumínio EN AW-/, "Al ").replace(/^Aço inox AISI /, "Inox ").replace(/^Aço /, "Aço ").replace(/ \(.*$/, ""), group: "Simulação", icon: "◧", run: () => setStudyMaterial(m.name),
-  })),
+  { id: "sim.materials", label: "Material… (escolher, atribuir e gerir materiais)", short: "Material…", group: "Simulação", icon: "▤", run: () => { if (store.state.workspace !== "fem") setWorkspace("fem"); store.set({ showMaterials: true, materialTarget: null }); } },
   { id: "sim.mesh.tet", label: "Malha de tetraedros (livre, qualquer geometria)", short: "Tetraedros", group: "Simulação", icon: "△", run: () => patchMesh(() => ({ element: "tet" })) },
   { id: "sim.mesh.hex", label: "Malha de hexaedros (mapeada onde a geometria permite)", short: "Hexaedros", group: "Simulação", icon: "⬛", run: () => patchMesh(() => ({ element: "hex" })) },
   { id: "sim.mesh.order", label: "Alternar elementos lineares / quadráticos", short: "Ordem 1/2", group: "Simulação", icon: "²", run: () => patchMesh((m) => ({ order: m.order === 2 ? 1 : 2 })) },

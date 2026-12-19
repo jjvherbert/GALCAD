@@ -407,9 +407,11 @@ button.mat-pick { border: 0; background: none; }
 .mat-form .row.curve > span small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
 .mat-form .row.curve textarea { width: 100%; min-width: 0; box-sizing: border-box; font: 12px/1.4 ui-monospace, Consolas, monospace; resize: vertical; }
 .mat-errors { color: var(--bad); margin: 6px 0; padding-left: 18px; font-size: 13px; }
-.mat-select { display: flex; gap: 6px; align-items: center; }
-/* width:0 — sem isto o select mede pela opção mais longa e o fieldset (min-width: min-content) alarga o painel */
-.mat-select select { flex: 1 1 0; width: 0; min-width: 0; }
+.mat-current { align-items: center; justify-content: space-between; gap: 6px; }
+.mat-current b { min-width: 0; overflow-wrap: anywhere; }
+.mat-props td:first-child { color: var(--muted); padding-right: 12px; }
+/* Rodapé visível enquanto se percorre o diálogo; em ecrã estreito os botões passam à linha seguinte. */
+.modal.materials > .actions { position: sticky; bottom: -16px; flex-wrap: wrap; justify-content: flex-end; background: var(--panel); border-top: 1px solid var(--line); margin: 10px 0 -16px; padding: 8px 0 16px; }
 @media (max-width: 480px) {
   .modal.settings .row { grid-template-columns: 1fr; gap: 4px; }
   .mat-body { grid-template-columns: 1fr; }

@@ -57,6 +57,7 @@
       "desktop/agent-host.cjs",
       "desktop/preload.cjs",
       "desktop/relocate.cjs",
+      "desktop/static-path.cjs",
       "package.json",
       "desktop/brand/splash-logo.png",
       "desktop/build/icon.png"

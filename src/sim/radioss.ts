@@ -13,6 +13,7 @@
 // bilinear por /MAT/PLAS_JOHNS (LAW2, σ = a + b·εp) e curva multilinear por /MAT/PLAS_TAB (LAW36)
 // com a curva σ(εp) em /FUNCT; a deformação plástica equivalente vem da animação EPSP.
 import { type FemCase } from "./case.ts";
+import { safeAscii } from "./safe.ts";
 import { type Msh, elementsOf, faceBlocks, solidBlocks } from "./msh.ts";
 import { SOLIDS, faceIntegrals } from "./elements.ts";
 import type { FrdBlock } from "./calculix.ts";
@@ -24,7 +25,7 @@ const F = (x: number) => {
   const s = Number.isInteger(x) && Math.abs(x) < 1e15 ? String(x) : x.toPrecision(12).replace(/\.?0+(e|$)/, "$1");
   return s.padStart(20);
 };
-const title = (s: string) => s.replace(/[^\x20-\x7e]/g, "_").slice(0, 80);
+const title = (s: string) => safeAscii(s, 80);
 /** Lista de tags em linhas de 10 inteiros (formato de /GRNOD/NODE). */
 const ids = (list: number[]) => { const out: string[] = []; for (let k = 0; k < list.length; k += 10) out.push(list.slice(k, k + 10).map(I).join("")); return out; };
 

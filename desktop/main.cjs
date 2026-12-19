@@ -17,6 +17,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { resolveStatic } = require("./static-path.cjs");
 
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
@@ -61,12 +62,13 @@ if (setupMode) {
 function serveStatic() {
   return new Promise((ok) => {
     const server = http.createServer((req, res) => {
-      const url = new URL(req.url ?? "/", "http://x");
-      let file = path.normalize(path.join(root, decodeURIComponent(url.pathname)));
-      if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
-      if (url.pathname === "/" || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, "index.html");
+      // URL/% malformado → 400 (antes a exceção rebentava o processo principal); fora de dist/ → 403
+      const r = resolveStatic(root, req.url);
+      if (!r.file) { res.writeHead(r.status).end(); return; }
+      let file = r.file;
+      if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, "index.html");
       res.writeHead(200, { "content-type": MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": "no-cache" });
-      fs.createReadStream(file).pipe(res);
+      fs.createReadStream(file).on("error", () => res.destroy()).pipe(res);
     });
     server.listen(0, "127.0.0.1", () => ok({ server, port: server.address().port }));
   });
@@ -103,7 +105,19 @@ function startAgent() {
 
 // ao sair, o fim do agente é esperado: não o reportar como falha
 let quitting = false;
-app.on("before-quit", () => { quitting = true; agentProc?.kill(); });
+// Fecho ordenado: o agente mata a árvore do solver em curso (Gmsh, ccx, aster…) e apaga a pasta do job;
+// um kill direto deixava esses processos órfãos e a pasta em %TEMP%. Espera no máximo 2 s e depois mata.
+let agentStopping = false;
+app.on("before-quit", (e) => {
+  quitting = true;
+  const child = agentProc;
+  if (!child || agentStopping) return;
+  agentStopping = true;
+  e.preventDefault();
+  const timer = setTimeout(() => child.kill(), 2000);
+  child.once("exit", () => { clearTimeout(timer); app.quit(); });
+  try { child.postMessage({ type: "shutdown" }); } catch { child.kill(); }
+});
 
 if (!setupMode && !app.requestSingleInstanceLock()) app.quit();
 

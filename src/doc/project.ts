@@ -4,6 +4,7 @@
 import type { CadDocument, Expr, Feature, StdAxis, StdPlane, TopoRef, Variable, Vec3 } from "./types.ts";
 import { parseDocument } from "./io.ts";
 import type { FemStudy } from "./study.ts";
+import { normalizeStudies } from "./study-normalize.ts";
 
 // ---------------------------------------------------------------------------
 // Propriedades (BOM, legenda)
@@ -289,7 +290,11 @@ export function parseProject(text: string): CadProject {
     if (ids.has(id)) throw new Error(`Id repetido no projeto: ${id}`);
     ids.add(id);
   }
-  const out: CadProject = { format: "cadp-project", version: 1, name: r.name ?? "Projeto", parts, assemblies: r.assemblies, drawings: r.drawings };
+  // estudos das montagens (só FEM): a mesma normalização dos estudos das peças
+  const assemblies = r.assemblies.map((a) =>
+    a && Array.isArray(a.studies) ? { ...a, studies: normalizeStudies(a.studies).filter((s): s is FemStudy => s.physics === "fem") } : a,
+  );
+  const out: CadProject = { format: "cadp-project", version: 1, name: r.name ?? "Projeto", parts, assemblies, drawings: r.drawings };
   if (Array.isArray(r.templates)) out.templates = r.templates;
   return out;
 }

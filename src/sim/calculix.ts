@@ -9,6 +9,7 @@ import { FACES, SOLIDS, type SolidType, faceIntegrals, faceKey, lineIntegrals } 
 import { stableIncrement, stableIncrementShell } from "./quality.ts";
 import { type OrthoPly, plyConstants3D, splitPlies } from "./laminate.ts";
 import { pl } from "../doc/plural.ts";
+import { safeText } from "./safe.ts";
 
 /**
  * Elemento do CalculiX: tetraedros C3D4/C3D10; hexaedros lineares com modos incompatíveis (C3D8I,
@@ -136,8 +137,9 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
   }
 
   const L: string[] = [];
-  L.push("*HEADING", `${c.title} — gerado pelo CAD protótipo`);
-  for (const h of c.hypotheses) L.push(`** ${h}`);
+  // uma linha que comece por * seria lida como um cartão (p. ex. *INCLUDE)
+  L.push("*HEADING", `${safeText(c.title).replace(/^[\s*]+/, "")} — gerado pelo CAD protótipo`);
+  for (const h of c.hypotheses) L.push(`** ${safeText(h, Infinity)}`);
   L.push("** Unidades: mm, N, MPa, t, s");
   L.push("*NODE, NSET=NALL");
   for (const [t, p] of [...m.nodes].sort((a, b) => a[0] - b[0])) if (used.has(t)) L.push(`${t}, ${fmt(p[0])}, ${fmt(p[1])}, ${fmt(p[2])}`);
@@ -180,7 +182,7 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
   const dofSets = [0, 1, 2].map((k) => c.loads.flatMap((ld) => (ld.kind === "fixed" || (ld.kind === "displacement" && !ld.csys && ld.u[k] !== null) ? [`N_${ld.group}`] : [])));
   if (!thermal) dofSets.forEach((sets, k) => { if (sets.length) L.push(`*NSET, NSET=N_R${"XYZ"[k]}`, ...sets.map((x) => `${x},`)); });
   const material = (name: string, mat: FemCase["material"]) => {
-    L.push(`*MATERIAL, NAME=${name}`, `** ${mat.name}${mat.source ? ` (${mat.source})` : ""}`);
+    L.push(`*MATERIAL, NAME=${name}`, `** ${safeText(mat.name)}${mat.source ? ` (${safeText(mat.source)})` : ""}`);
     if (thermal) {
       if (!(mat.k! > 0)) throw new Error(`Térmico: o material ${mat.name} não tem condutividade térmica k`);
       L.push("*CONDUCTIVITY", fmt(mat.k!));
