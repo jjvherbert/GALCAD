@@ -104,6 +104,8 @@ export interface State {
   materialTarget: { path: string; name: string } | null;
   /** Diálogo «Novo estudo» (FEM) aberto. */
   showNewStudy: boolean;
+  /** Pop-up «Convergência da malha» (Malha › Convergência) aberto. */
+  showConvergence: boolean;
   fileName: string;
   dirty: boolean;
   /** Sobreposições da interface (posições em coordenadas do ecrã). */
@@ -201,7 +203,7 @@ export const SESSION_KEYS = [
   "advicePreview", "sketchTool", "sketchActive",
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [
-  "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "materialTarget", "showNewStudy",
+  "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "materialTarget", "showNewStudy", "showConvergence",
   "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "settings", "userMaterials", "pmiView", "simView", "simHidden", "simShowAll", "liveMesh",
   "liveMeshError", "partitionCheck", "agent", "simBusy", "simProgress", "measuring",
 ] as const satisfies readonly (keyof State)[];

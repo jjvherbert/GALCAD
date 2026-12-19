@@ -4,7 +4,8 @@ import { useState } from "preact/hooks";
 import { type FemStudy, type Study } from "../doc/study.ts";
 import { type SimSection, desktopAgent, store, useStoreKeys } from "./store.ts";
 import { ConvergencePanel } from "./ConvergencePanel.tsx";
-import { activeStudy, runActiveStudy, updateStudy } from "./sim-actions.ts";
+import { activeStudy, runActiveStudy, runBlocker, updateStudy } from "./sim-actions.ts";
+import { goToBlocker } from "./workspaces.ts";
 import { Check, Field, Select } from "./forms.tsx";
 import { AGENT_HINT, agentStatus, exportStudyCase, resultView } from "./sim-client.ts";
 import { colourField, isMeshPreview, layerShown, toggleLayer } from "../sim/result.ts";
@@ -129,9 +130,12 @@ function MeshPreviewBox({ s, doc }: { s: Study; doc: string }) {
   return (
     <>
       <div class="row">
-        <button class="small primary" disabled={!!st.simBusy || !st.agent.token} title={st.agent.token ? undefined : AGENT_HINT} onClick={() => void runActiveStudy(true)}>{st.simBusy === "mesh" ? "A gerar a malha…" : "Pré-visualizar malha"}</button>
+        <button class="small primary" disabled={!!st.simBusy || !st.agent.token}
+          title={st.simBusy ? "A calcular…" : st.agent.token ? "Gera a malha no Gmsh e mostra a qualidade" : AGENT_HINT}
+          onClick={() => void runActiveStudy(true)}>{st.simBusy === "mesh" ? "A gerar a malha…" : "Pré-visualizar malha"}</button>
+        <button class="small" title="Estudo de convergência da malha (malhas sucessivas e GCI)" onClick={() => store.set({ showConvergence: true })}>Convergência…</button>
       </div>
-      {!st.agent.token && <><p class="field-hint">{AGENT_HINT}: a pré-visualização e a «Malha ao vivo» geram a malha no Gmsh.</p><AgentBox open /></>}
+      {!st.agent.token && <><p class="field-hint">{AGENT_HINT}. A pré-visualização e a «Malha ao vivo» geram a malha no Gmsh.</p><AgentBox open /></>}
       {st.simBusy === "mesh" && <JobProgress />}
       {res?.quality && (
         <div class="kw-item ok">
@@ -155,51 +159,68 @@ function MeshPreviewBox({ s, doc }: { s: Study; doc: string }) {
   );
 }
 
-/** Ligação ao agente local (endereço, token, solvers encontrados): partilhada com o painel Cálculos. */
+/**
+ * Ligação ao agente local, partilhada com o painel Cálculos: uma linha de estado (o `summary`) e, ao
+ * abrir, os pormenores técnicos (comando, endereço, token). O token nunca é mostrado: o campo só escreve.
+ */
 export function AgentBox({ open }: { open?: boolean } = {}) {
   const st = useStoreKeys("agent");
   const a = st.agent;
-  const [status, setStatus] = useState("");
-  if (desktopAgent()) return (
-    <details class="claude-box" open={open}>
-      <summary>Agente local <span class="muted">· embutido na app{status && ` · ${status}`}</span></summary>
-      <p class="field-hint">Os solvers (CalculiX, Gmsh, XFOIL) vêm instalados com a GALCAD e correm na sua máquina como programas separados; não é preciso configurar nada.</p>
-      <button class="small" onClick={async () => { const x = await agentStatus(a.url, a.token); setStatus(x.ok ? Object.entries(x.tools ?? {}).map(([k, t]) => `${k} ${t ? "✓" : "✗"}`).join(" · ") : x.error ?? "erro"); }}>Ver solvers</button>
-    </details>
-  );
+  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+  const check = async () => {
+    const x = await agentStatus(a.url, a.token);
+    setTest(x.ok ? { ok: true, text: Object.entries(x.tools ?? {}).map(([k, t]) => `${k} ${t ? "✓" : "✗"}`).join(" · ") } : { ok: false, text: x.error ?? "erro" });
+  };
+  const desk = desktopAgent();
+  const state = test ? (test.ok ? "ligado" : "sem ligação") : desk ? "embutido na app" : a.token ? "token definido" : "desligado";
+  const off = !desk && !a.token;
   return (
-    <details class="claude-box" open={open}>
-        <summary>Agente local {status && <span class="muted">· {status}</span>}</summary>
-        <p class="field-hint">Corre na sua máquina com Node.js: <code>node cad-runner.mjs --serve</code>. Usa o Gmsh, o CalculiX, o code_aster, o OpenFOAM, o SU2 e o XFOIL instalados (processos separados) e mostra um token para colar aqui.</p>
+    <details class={`claude-box agent-box${off ? " off" : ""}`} open={open}>
+      <summary>
+        Agente local <span class="muted">· {state}{test && ` · ${test.text}`}</span>
+        <span class="agent-action">{off ? "Ligar…" : "Detalhes"}</span>
+      </summary>
+      {desk ? <>
+        <p class="field-hint">Os solvers (CalculiX, Gmsh, XFOIL) vêm com a GALCAD e correm na sua máquina como programas separados; não há nada a configurar.</p>
+        <button class="small" onClick={() => void check()}>Ver solvers</button>
+      </> : <>
+        <p class="field-hint">Corre na sua máquina com Node.js (<code>node cad-runner.mjs --serve</code>) e usa os solvers instalados: Gmsh, CalculiX, code_aster, OpenFOAM, SU2, XFOIL. Ao arrancar mostra um token para colar aqui.</p>
         <Field label="Endereço"><input value={a.url} onChange={(e) => store.setAgentUrl((e.target as HTMLInputElement).value)} /></Field>
-        <Field label="Token"><input type="password" autocomplete="off" value={a.token} onInput={(e) => store.set({ agent: { ...a, token: (e.target as HTMLInputElement).value.trim() } })} /></Field>
-        <button class="small" onClick={async () => { const x = await agentStatus(a.url, a.token); setStatus(x.ok ? Object.entries(x.tools ?? {}).map(([k, t]) => `${k} ${t ? "✓" : "✗"}`).join(" · ") : x.error ?? "erro"); }}>Testar ligação</button>
-      </details>
+        <Field label="Token"><input type="password" autocomplete="off" placeholder={a.token ? "guardado (cole outro para trocar)" : "cole o token do agente"}
+          onInput={(e) => store.set({ agent: { ...a, token: (e.target as HTMLInputElement).value.trim() } })} /></Field>
+        <div class="row">
+          <button class="small" disabled={!a.token} title={a.token ? undefined : "Cole primeiro o token"} onClick={() => void check()}>Testar ligação</button>
+          <a class="small button" href="cad-runner.mjs" download="cad-runner.mjs">Descarregar cad-runner.mjs</a>
+        </div>
+      </>}
+    </details>
   );
 }
 
 function RunBox({ s, doc, part }: { s: Study; doc: string; part: "run" | "results" }) {
-  const st = useStoreKeys("simBusy", "agent", "simResult", "simView", "simHidden");
+  // `doc`/`simStudy`: a verificação que pode bloquear «Calcular» muda com o modelo e o estudo
+  const st = useStoreKeys("simBusy", "agent", "simResult", "simView", "simHidden", "doc", "simStudy");
   const busy = !!st.simBusy;
-  const a = st.agent;
   const res = st.simResult?.studyId === s.id && st.simResult.doc === doc ? st.simResult : null;
-  const run = (meshOnly = false) => runActiveStudy(meshOnly);
   const r = res?.result;
   const view = resultView(r);
   const v = st.simView;
+  const block = busy ? null : runBlocker();
   return (
     <>
       {part === "run" && <>
-      <div class="row">
-        <button class="small" onClick={() => void exportStudyCase(s.id)}>Exportar caso (.zip)</button>
-        <a class="small button" href="cad-runner.mjs" download="cad-runner.mjs">Agente local (cad-runner.mjs)</a>
-      </div>
       <AgentBox />
-      <p class="field-hint">{s.convergence?.enabled ? "A convergência da malha está ligada: este cálculo corre também as malhas do estudo (secção «Convergência»)." : "A convergência da malha configura-se na secção «Convergência»."}</p>
-      <div class="row">
-        {s.physics === "fem" && <button class="small" disabled={busy || !a.token} title={a.token ? undefined : AGENT_HINT} onClick={() => void run(true)}>Pré-visualizar malha</button>}
-        <button class="small primary" disabled={busy || !a.token} title={a.token ? undefined : AGENT_HINT} onClick={() => void run()}>{st.simBusy === "run" ? "A calcular…" : "Calcular no agente local"}</button>
+      <div class="row conv-line">
+        <span class="field-hint">Convergência da malha: {s.convergence?.enabled ? "ligada (este cálculo corre também as malhas do estudo)" : "desligada"}</span>
+        <button class="small" onClick={() => store.set({ showConvergence: true })}>Convergência…</button>
       </div>
+      <div class="row">
+        <button class={`small primary${block ? " is-disabled" : ""}`} disabled={busy} aria-disabled={block ? "true" : undefined}
+          title={block ? `Falta: ${block.reason}${block.section ? " (clique para lá ir)" : ""}` : "F5"}
+          onClick={() => block ? goToBlocker(block) : void runActiveStudy()}>{st.simBusy === "run" ? "A calcular…" : "Calcular no agente local"}</button>
+        <button class="small" onClick={() => void exportStudyCase(s.id)}>Exportar caso (.zip)</button>
+      </div>
+      {block && <p class="field-hint run-blocker">Falta: {block.reason}</p>}
       {busy && <JobProgress />}
       {r && <p class="muted">Resultado disponível em «Resultados».</p>}
       </>}
