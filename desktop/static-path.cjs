@@ -24,4 +24,26 @@ function resolveStatic(root, reqUrl, p = nodePath) {
   return { file };
 }
 
-module.exports = { resolveStatic };
+/**
+ * Content-Security-Policy das respostas do servidor estático (cabeçalho: cobre também os workers).
+ * - 'unsafe-eval': o Embind (planegcs/opencascade) e o worker de scripts usam o construtor Function.
+ * - 'wasm-unsafe-eval': compilação dos módulos WebAssembly.
+ * - style-src 'unsafe-inline': a UI usa atributos style.
+ * - connect-src: o agente de simulação local (127.0.0.1, porta dinâmica) e a API do copiloto.
+ * Sem scripts inline: o tema inicial vem de /theme-boot.js.
+ */
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'",
+  "worker-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self' http://127.0.0.1:* https://api.anthropic.com",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+module.exports = { resolveStatic, CSP };

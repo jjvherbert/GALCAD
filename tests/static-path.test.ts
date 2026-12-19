@@ -1,12 +1,14 @@
 // Servidor estático da app desktop: o caminho pedido não pode sair de dist/ nem rebentar com % malformado.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { resolveStatic } = require("../desktop/static-path.cjs") as {
+const { resolveStatic, CSP } = require("../desktop/static-path.cjs") as {
   resolveStatic: (root: string, url: string | undefined, p?: typeof path) => { file?: string; status?: number };
+  CSP: string;
 };
 
 test("servidor estático (win32): dentro de dist serve, irmã dist-x e .. dão 403, % malformado dá 400", () => {
@@ -38,4 +40,18 @@ test("servidor estático (posix): mesmas regras", () => {
   assert.equal(resolveStatic(root, "/%2e%2e/%2e%2e/etc/passwd", p).file, "/opt/app/dist/etc/passwd");
   assert.equal(resolveStatic(root, "/..%2f..%2fetc%2fpasswd", p).status, 403);
   assert.equal(resolveStatic(root, "/%zz", p).status, 400);
+});
+
+test("CSP da app desktop: sem scripts inline, só ligações locais e ao copiloto", () => {
+  const d = Object.fromEntries(CSP.split(";").map((x) => x.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
+  assert.deepEqual(d["default-src"], ["'self'"]);
+  assert.ok(!d["script-src"].includes("'unsafe-inline'"));
+  assert.ok(d["script-src"].includes("'wasm-unsafe-eval'"));
+  assert.deepEqual(d["connect-src"], ["'self'", "http://127.0.0.1:*", "https://api.anthropic.com"]);
+  assert.deepEqual(d["object-src"], ["'none'"]);
+  // a página não pode ter <script> inline (seria bloqueado pela CSP): todos têm src
+  const html = fs.readFileSync(path.join(import.meta.dirname, "..", "index.html"), "utf8");
+  const tags = html.match(/<script\b[^>]*>/g) ?? [];
+  assert.ok(tags.length > 0);
+  for (const t of tags) assert.match(t, /\bsrc=/, `script inline em index.html: ${t}`);
 });
