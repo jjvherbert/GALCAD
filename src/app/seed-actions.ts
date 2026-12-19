@@ -8,12 +8,83 @@ import { store } from "./store.ts";
 import { activeStudy, cancelActiveStudy, currentGeom, patchMesh, runActiveStudy } from "./sim-actions.ts";
 import { type LiveRun, fullCovers, keyDoc, liveMeshKey, liveMeshScheduler, lru, materialsRev } from "./live-mesh.ts";
 import { geomRev } from "./workflow.ts";
-import type { State } from "./store-state.ts";
+import { type State, pickHandlers } from "./store-state.ts";
+import { type SeedSide, newSeedWithEdge, seedRef, setSeedBias, toggleSeedEdge } from "./seed-tool.ts";
 
-/** Índice da seed cuja lista de arestas está em seleção no 3D (pickTarget `seed<i>`). */
+/** Campo de seleção da ferramenta «Divisões em aresta» (a seed é criada no primeiro clique). */
+export const SEED_TOOL = "seedtool";
+
+// sessão da ferramenta: seed em edição, se foi criada por ela (Esc apaga-a) ou o estado antes (Esc repõe)
+let tool: { index: number | null; created: boolean; snapshot: MeshSeed | null } = { index: null, created: false, snapshot: null };
+let lastPointer: { x: number; y: number } | null = null, listening = false;
+
+/** Índice da seed cuja lista de arestas está em seleção no 3D (pickTarget `seed<i>` ou a ferramenta). */
 export function activeSeedIndex(): number | null {
-  const m = /^seed(\d+)$/.exec(store.state.pickTarget?.field ?? "");
+  const f = store.state.pickTarget?.field ?? "";
+  if (f === SEED_TOOL) return tool.index;
+  const m = /^seed(\d+)$/.exec(f);
   return m ? Number(m[1]) : null;
+}
+
+const femSeeds = (): MeshSeed[] => { const s = activeStudy("fem"); return s?.physics === "fem" ? s.mesh.seeds ?? [] : []; };
+
+/** Último clique no viewport (coordenadas do ecrã): o HUD da ferramenta abre junto dele. */
+export function seedToolPointer() { return lastPointer; }
+
+/** «Divisões em aresta»: clique nas arestas, escreva o n.º de elementos, Enter. Adota a seed em seleção no painel. */
+export function startSeedTool() {
+  if (store.state.pickTarget?.field === SEED_TOOL) { confirmSeedTool(); return; }
+  const i = activeSeedIndex(), sd = i != null ? femSeeds()[i] : undefined;
+  tool = sd ? { index: i, created: false, snapshot: sd } : { index: null, created: false, snapshot: null };
+  if (!listening && typeof window !== "undefined") {
+    listening = true;
+    window.addEventListener("pointerdown", (e) => { if ((e.target as Element | null)?.closest?.(".viewport")) lastPointer = { x: e.clientX, y: e.clientY }; }, true);
+  }
+  store.set({ pickTarget: { field: SEED_TOOL, accept: ["edge", "face"] } });
+}
+
+pickHandlers.set(SEED_TOOL, (p) => {
+  const ref = seedRef(p);
+  if (!ref) return;
+  const seeds = femSeeds();
+  if (tool.index == null || !seeds[tool.index]) {
+    tool = { index: seeds.length, created: true, snapshot: null };
+    patchMesh((m) => ({ seeds: [...(m.seeds ?? []), newSeedWithEdge(ref)] }));
+  } else {
+    const i = tool.index;
+    patchMesh((m) => ({ seeds: (m.seeds ?? []).map((x, k) => (k === i ? toggleSeedEdge(x, ref) : x)) }));
+  }
+});
+
+/** Enter: fica a seed como está (sem arestas, a seed criada pela ferramenta não fica). */
+export function confirmSeedTool() {
+  const sd = tool.index != null ? femSeeds()[tool.index] : undefined;
+  if (tool.created && sd && !sd.edges.length) { cancelSeedTool(); return; }
+  tool = { index: null, created: false, snapshot: null };
+  store.set({ pickTarget: null });
+}
+
+/** Esc: apaga a seed criada pela ferramenta ou repõe a seed adotada como estava. */
+export function cancelSeedTool() {
+  const { index: i, created, snapshot } = tool;
+  tool = { index: null, created: false, snapshot: null };
+  if (i != null && femSeeds()[i]) {
+    if (created) patchMesh((m) => ({ seeds: (m.seeds ?? []).filter((_, k) => k !== i) }));
+    else if (snapshot) patchMesh((m) => ({ seeds: (m.seeds ?? []).map((x, k) => (k === i ? snapshot : x)) }));
+  }
+  store.set({ pickTarget: null });
+}
+
+/** Valor escrito no HUD (já validado). */
+export function setSeedValue(value: number) {
+  if (activeSeed()?.value !== value) patchSeed(() => ({ value }));
+}
+
+/** Botões ◀ ◆ ▶ do HUD: elementos pequenos no início, uniforme ou no fim. */
+export function setActiveSeedBias(side: SeedSide) {
+  const i = activeSeedIndex();
+  if (i == null || !activeSeed()) return;
+  patchMesh((m) => ({ seeds: (m.seeds ?? []).map((x, k) => (k === i ? setSeedBias(x, side) : x)) }));
 }
 
 /** Seed ativa do estudo FEM em edição. */
@@ -63,9 +134,15 @@ export function addSeed() {
   store.set({ pickTarget: { field: `seed${n}`, accept: ["edge", "face"] } });
 }
 
-/** Teclas da seed ativa (+/=, −, B); devolve true quando a tecla foi tratada. */
+/** Teclas da seed ativa (+/=, −, B; Enter/Esc na ferramenta); devolve true quando a tecla foi tratada. */
 export function handleSeedKey(e: KeyboardEvent): boolean {
-  if (activeSeedIndex() == null || e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (store.state.pickTarget?.field === SEED_TOOL && (e.key === "Enter" || e.key === "Escape")) {
+    if (e.key === "Enter") confirmSeedTool(); else cancelSeedTool();
+    e.preventDefault();
+    return true;
+  }
+  if (activeSeedIndex() == null) return false;
   const k = e.key.toLowerCase();
   if (k === "+" || k === "=") stepSeed(1);
   else if (k === "-" || k === "_") stepSeed(-1);
