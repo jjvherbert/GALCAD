@@ -1,7 +1,7 @@
 // Barra de comandos: marca, seletor do espaço de trabalho (como no Fusion), menu Ficheiro, ações rápidas
 // e os separadores do CommandManager (como no SolidWorks) do espaço de trabalho ativo.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { FROM_SKETCH, commandAvailable, commandById, runCommand } from "./commands.ts";
+import { FROM_SKETCH, commandAvailable, commandById, openShortcutBar, runCommand } from "./commands.ts";
 import { FeatureTip, HELP } from "./featurehelp.tsx";
 import { EXPORTS } from "./fileio.ts";
 import { store, useStoreKeys } from "./store.ts";
@@ -59,11 +59,12 @@ export function Toolbar() {
     );
   };
 
-  // «Esboço» fixo à esquerda da fita (como no SolidWorks): cria um esboço e, com um aberto, sai dele;
-  // no esboço de centros de um furo, o passo seguinte é o próprio Furo
+  // «Esboço» fixo à esquerda da fita (como no SolidWorks): cria um esboço. Com um aberto, sair/cancelar
+  // fica só no canto ✓/✕ do esboço (um único par); no esboço de centros de um furo, o passo seguinte é o próprio Furo
   const sketchButton = () => {
     if (!modelingAllowed(st.workspace, st.active.kind)) return null;
-    const id = !sketching ? "sketch.new" : st.sketch!.intent === "hole" ? "sk.hole" : "sk.exit";
+    if (sketching && st.sketch!.intent !== "hole") return null;
+    const id = !sketching ? "sketch.new" : "sk.hole";
     const c = commandById.get(id);
     if (!c) return null;
     const key = c.keys?.[0];
@@ -126,7 +127,7 @@ export function Toolbar() {
         {/* botão de reconstrução só onde se modela (como no SolidWorks); Ctrl+B funciona em todo o lado */}
         {st.workspace === "design" && st.active.kind !== "drawing" && <button title="Reconstruir o modelo (Ctrl+B)" aria-label="Reconstruir" onClick={() => runCommand("edit.rebuild")}>⟳</button>}
         <button title="Definições (Ctrl+,)" aria-label="Definições" onClick={() => runCommand("edit.settings")}>⚙</button>
-        <button title="Barra de atalhos (S)" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); store.set({ shortcutBar: { at: [r.left, r.bottom + 4] } }); }} aria-label="Comandos">🔍<span class="tb-lb"> Comandos <kbd>S</kbd></span></button>
+        <button title="Barra de atalhos (S)" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); openShortcutBar([r.left, r.bottom + 4]); }} aria-label="Comandos">🔍<span class="tb-lb"> Comandos <kbd>S</kbd></span></button>
         <nav class="tabs" role="tablist" aria-label="CommandManager">
           {tabs.map((t) => <button key={t.id} role="tab" aria-selected={current.id === t.id} class={current.id === t.id ? "on" : ""} onClick={() => { if (sketching) { setSkTab(t.id); return; } setTab({ ...tabs0, [key]: t.id }); const sec = TAB_SECTION[t.id]; if (sim && sec) openSimSection(sec); }}>{t.label}</button>)}
         </nav>

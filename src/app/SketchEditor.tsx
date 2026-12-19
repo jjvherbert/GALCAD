@@ -642,7 +642,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
         {mouse && <span class="muted">x {fmt(mouse[0])} · y {fmt(mouse[1])} mm</span>}
         {msg && <span class="msg">{msg}</span>}
         <span class="grow" />
-        <span class="muted hint">Roda: zoom · arrastar no vazio, botão do meio ou Ctrl+botão direito: deslocar · arrastar com o botão direito: gestos · clique direito: menu · Shift: seleção múltipla</span>
+        <span class="muted hint" title="Deslocar: arrastar no vazio, botão do meio ou Ctrl+botão direito. Botão direito: clique abre o menu, arrastar faz gestos.">Roda: zoom · arrastar no vazio: deslocar · botão direito: menu e gestos · Shift: vários</span>
       </div>
     </div>
   );

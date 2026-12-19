@@ -15,7 +15,9 @@ import { VIRTUAL_FROM, scrollToRow, treeWindow } from "./tree-window.ts";
 
 
 export function FeatureTree() {
-  const { doc, result, selectedFeature, settings } = useStoreKeys("doc", "result", "selectedFeature", "settings");
+  const { doc, result, selectedFeature, settings, sketch } = useStoreKeys("doc", "result", "selectedFeature", "settings", "sketch");
+  // durante o esboço a árvore fica visível só para consulta: sem menus, arrastos nem edição
+  const locked = !!sketch;
   const [menu, setMenu] = useState<{ id: string; anchor: Anchor } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export function FeatureTree() {
     return (
       <li key={f.id}
         class={`feat ${state} ${nest?.child ? "child" : ""} ${nest?.inFolder ? "in-folder" : ""} ${selectedFeature === f.id ? "selected" : ""} ${dragId === f.id ? "dragging" : ""} ${dropHere ? (dropHere.bad ? "drop-bad" : "drop-ok") : ""}`}
-        draggable={!filtering}
+        draggable={!filtering && !locked}
         onDragStart={() => setDragId(f.id)}
         onDragEnd={() => { setDragId(null); setDrop(null); }}
         onDragOver={(e) => {
@@ -117,9 +119,9 @@ export function FeatureTree() {
         onClick={() => store.set({ selectedFeature: f.id })}
         onMouseEnter={() => store.set({ hoverFeature: f.id })}
         onMouseLeave={() => store.set({ hoverFeature: null })}
-        onDblClick={() => store.editFeature(f.id)}
+        onDblClick={() => { if (!locked) store.editFeature(f.id); }}
         // clique direito abre o mesmo menu do ⋯, no ponteiro (como na árvore do SolidWorks)
-        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); store.set({ selectedFeature: f.id }); setMenu({ id: f.id, anchor: pointAnchor(e.clientX, e.clientY) }); }}
+        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); store.set({ selectedFeature: f.id }); if (!locked) setMenu({ id: f.id, anchor: pointAnchor(e.clientX, e.clientY) }); }}
         // 1.ª linha = nome completo: a árvore corta nomes longos com reticências
         title={dropHere?.bad ? `Não pode ir para aqui: ${dropHere.bad}` : [`${def.prefix}${f.name} · ${featureLabel(f)}`, ...(s?.error ? [s.error] : [...(s?.warnings ?? []), def.hint])].filter(Boolean).join("\n")}>
         {nest?.kids?.length ? (
@@ -139,8 +141,8 @@ export function FeatureTree() {
         {kidBadge === "error" && <span class="badge err" aria-label="Erro no esboço">✕</span>}
         {kidBadge === "warning" && <span class="badge warn" aria-label="Aviso no esboço">⚠</span>}
         {s?.ms !== undefined && s.ms > 200 && <span class="ms">{s.ms} ms</span>}
-        <button class="icon menu-btn" data-menu-anchor aria-label={`Ações de ${f.name}`} aria-haspopup="menu" aria-expanded={menu?.id === f.id}
-          onClick={(e) => { e.stopPropagation(); setMenu(menu?.id === f.id ? null : { id: f.id, anchor: anchorOf(e.currentTarget) }); }}>⋯</button>
+        {!locked && <button class="icon menu-btn" data-menu-anchor aria-label={`Ações de ${f.name}`} aria-haspopup="menu" aria-expanded={menu?.id === f.id}
+          onClick={(e) => { e.stopPropagation(); setMenu(menu?.id === f.id ? null : { id: f.id, anchor: anchorOf(e.currentTarget) }); }}>⋯</button>}
         {menu?.id === f.id && (
           <FloatingMenu anchor={menu.anchor} class="tree-menu" label={`Ações de ${f.name}`} onClose={() => setMenu(null)}>
             <button role="menuitem" onClick={() => store.editFeature(f.id)}>Editar</button>
@@ -188,7 +190,7 @@ export function FeatureTree() {
     const mid = `pasta:${p.id}`;
     return (
       <li key={mid} class="feat folder"
-        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: mid, anchor: pointAnchor(e.clientX, e.clientY) }); }}
+        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (!locked) setMenu({ id: mid, anchor: pointAnchor(e.clientX, e.clientY) }); }}
         onMouseEnter={() => store.set({ hoverFeature: mid })} onMouseLeave={() => store.set({ hoverFeature: null })}>
         <button class="icon twisty" aria-expanded={expanded} aria-label={`${expanded ? "Recolher" : "Expandir"} ${p.name}`}
           onClick={(e) => { e.stopPropagation(); const n = new Set(openFolders); if (expanded) n.delete(p.id); else n.add(p.id); setOpenFolders(n); }}>{expanded ? "▾" : "▸"}</button>
@@ -198,12 +200,12 @@ export function FeatureTree() {
             onKeyDown={(e) => { if (e.key === "Enter") { store.renameFolder(p.id, (e.target as HTMLInputElement).value); setRenamingFolder(null); } if (e.key === "Escape") setRenamingFolder(null); }}
             onBlur={(e) => { store.renameFolder(p.id, (e.target as HTMLInputElement).value); setRenamingFolder(null); }} />
         ) : (
-          <span class="name" title={p.name} onDblClick={() => setRenamingFolder(p.id)}>{p.name}<span class="kind"> · Pasta ({p.features.length})</span></span>
+          <span class="name" title={p.name} onDblClick={() => { if (!locked) setRenamingFolder(p.id); }}>{p.name}<span class="kind"> · Pasta ({p.features.length})</span></span>
         )}
         {worst === "error" && <span class="badge err" aria-label="Erro na pasta">✕</span>}
         {worst === "warning" && <span class="badge warn" aria-label="Aviso na pasta">⚠</span>}
-        <button class="icon menu-btn" data-menu-anchor aria-label={`Ações de ${p.name}`} aria-haspopup="menu" aria-expanded={menu?.id === mid}
-          onClick={(e) => { e.stopPropagation(); setMenu(menu?.id === mid ? null : { id: mid, anchor: anchorOf(e.currentTarget) }); }}>⋯</button>
+        {!locked && <button class="icon menu-btn" data-menu-anchor aria-label={`Ações de ${p.name}`} aria-haspopup="menu" aria-expanded={menu?.id === mid}
+          onClick={(e) => { e.stopPropagation(); setMenu(menu?.id === mid ? null : { id: mid, anchor: anchorOf(e.currentTarget) }); }}>⋯</button>}
         {menu?.id === mid && (
           <FloatingMenu anchor={menu.anchor} class="tree-menu" label={`Ações de ${p.name}`} onClose={() => setMenu(null)}>
             <button role="menuitem" onClick={() => setRenamingFolder(p.id)}>Renomear</button>
@@ -257,7 +259,7 @@ export function FeatureTree() {
       const kids = children.get(f.id) ?? [];
       // expande sozinha quando o esboço absorvido está selecionado (ex.: clique no 3D)
       const expanded = open.has(f.id) || kids.some((j) => doc.features[j].id === selectedFeature);
-      if (i >= rb && !barDone) { barDone = true; entries.push(<RollbackBar key="rollback" />); }
+      if (i >= rb && !barDone) { barDone = true; entries.push(<RollbackBar key="rollback" locked={locked} />); }
       const p = folderOf(doc, f.id), info = p && folderInfo.get(p.id);
       if (p && info && p.features.every((x) => (indexOf.get(x) ?? Infinity) >= i)) entries.push(folderRow(p, info.expanded, info.states));
       if (info && !info.expanded) return;
@@ -301,13 +303,13 @@ export function FeatureTree() {
   );
 }
 
-function RollbackBar({ end }: { end?: boolean }) {
+function RollbackBar({ end, locked }: { end?: boolean; locked?: boolean }) {
   return (
     <li class={`rollback ${end ? "end" : ""}`}
       onDragOver={(e) => e.preventDefault()}
       title={end ? undefined : "As features abaixo desta linha estão suspensas (não entram no modelo); as novas entram aqui"}>
       <span>{end ? "Fim do modelo" : "Modelo recuado até aqui"}</span>
-      {!end && <button class="small" onClick={() => store.setRollback(undefined)}>Avançar até ao fim</button>}
+      {!end && !locked && <button class="small" onClick={() => store.setRollback(undefined)}>Avançar até ao fim</button>}
     </li>
   );
 }
