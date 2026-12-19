@@ -32,7 +32,8 @@ test("forças avaliam variáveis e escalam pela maior da mesma grandeza", () => 
   assert.equal(g[1].scale, 0.25);
   assert.equal(g[2].scale, 1, "a pressão compara-se só com pressões");
   assert.deepEqual(g.map((x) => x.color), [0xf59e0b, 0xf59e0b, 0xdc2626], "a cor é a do tipo, a mesma das faces");
-  assert.equal(glyphMagnitude(g[0]), "1000 N");
+  assert.equal(glyphMagnitude(g[0]), "Fz −1000 N", "com sinal: aponta para −z");
+  assert.equal(glyphMagnitude({ kind: "force", mag: 5, vec: [3, 0, -4] }), "(3; 0; −4) N");
 });
 
 test("referencial local retangular roda a força para globais", () => {
@@ -54,7 +55,7 @@ test("cargas por avaliar, nulas ou sem força ficam sem seta", () => {
   assert.equal(g.length, 1);
   assert.equal(g[0].kind, "gravity");
   assert.equal(g[0].index, 4);
-  assert.equal(glyphMagnitude(g[0]), "9.81 m/s²");
+  assert.equal(glyphMagnitude(g[0]), "gz −9.81 m/s²");
 });
 
 test("faces dos conjuntos entram e a chave do 3D é aplicada", () => {

@@ -128,6 +128,8 @@ code { background: var(--panel2); padding: 0 4px; border-radius: 4px; }
 .field { display: flex; flex-direction: column; gap: 2px; }
 .field-label { font-size: 12px; color: var(--muted); }
 .field-hint { font-size: 11px; color: var(--muted); }
+/* «?» com a referência técnica no tooltip, para não encher a explicação de citações */
+.info-tip { display: inline-grid; place-items: center; width: 14px; height: 14px; border: 1px solid currentColor; border-radius: 50%; font-size: 10px; font-weight: 700; line-height: 1; cursor: help; vertical-align: 1px; }
 .field select, .field > input { width: 100%; }
 .expr { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 .expr input { border: 0; flex: 1; background: none; }
@@ -159,6 +161,9 @@ code { background: var(--panel2); padding: 0 4px; border-radius: 4px; }
 .info td:last-child { text-align: right; padding-left: 8px; }
 .info .note { font-size: 11px; color: var(--muted); }
 input.tiny { width: 56px; padding: 0 2px; }
+.info table.mass-props { table-layout: fixed; }
+.mass-props td:first-child { width: 12em; }
+.mass-props input.tiny { text-align: right; }
 
 .modal-back { position: fixed; inset: 0; background: rgb(0 0 0 / 0.35); display: grid; place-items: center; z-index: 50; }
 .modal { background: var(--panel); border-radius: 12px; padding: 16px; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; box-shadow: 0 16px 48px rgb(0 0 0 / 0.3); }
@@ -167,6 +172,7 @@ input.tiny { width: 56px; padding: 0 2px; }
 table.vars { width: 100%; border-collapse: collapse; }
 table.vars th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; }
 table.vars td { padding: 2px; }
+table.vars td.vars-empty { padding: 10px 2px; }
 table.vars input { width: 100%; }
 table.vars tr.invalid input { border-color: var(--bad); }
 .shell-editor { max-height: none; overflow: visible; display: grid; gap: 6px; }
@@ -350,6 +356,8 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .assembly-tree .feat.suppressed { opacity: .5; }
 .assembly-tree .feat.error .name { color: var(--bad); }
 .assembly-tree .grow { flex: 1; }
+.assembly-tree .feat .name { flex: 0 1 auto; min-width: 0; }
+.assembly-tree .feat > .muted { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .assembly-tree .icon { border: 0; background: none; padding: 0 3px; }
 .ref-value { font-size: 12px; margin: 2px 0 4px; word-break: break-all; }
 .ok { color: var(--good); }
@@ -712,9 +720,9 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .sim-leaves li.off .lb { text-decoration: line-through; }
 .kw-item.off { border-style: dashed; }
 .section-panel { animation: rise .2s var(--ease) both; }
-.pm-head { display: flex; align-items: baseline; gap: 8px; padding: 2px 0 8px; margin-bottom: 8px; border-bottom: 2px solid var(--ws-accent); }
-.pm-title { font-size: 16px; font-weight: 700; color: var(--ws-accent); }
-.sec-showall { margin-left: auto; }
+.pm-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 2px 0 8px; margin-bottom: 8px; border-bottom: 2px solid var(--ws-accent); }
+.pm-title { flex-basis: 100%; font-size: 16px; font-weight: 700; color: var(--ws-accent); }
+.sec-showall { margin-left: auto; white-space: nowrap; }
 .sec-showall[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--ws-accent); color: var(--ws-accent); }
 .sim-progress { position: relative; overflow: hidden; margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: var(--accent-soft); font-size: 12px; }
 .sim-job .sim-progress { display: flex; align-items: center; gap: 8px; }
@@ -915,7 +923,7 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .step-bar { margin: 0 0 10px; }
 .step-bar ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 2px; overflow-x: auto; }
 .step-bar li { flex: 1 1 auto; }
-.step-dot { width: 100%; display: grid; justify-items: center; gap: 2px; padding: 4px 2px; border: 0; border-bottom: 2px solid var(--line); background: none; color: var(--muted); font-size: 10px; }
+.step-dot { width: 100%; display: grid; justify-items: center; gap: 2px; padding: 4px 2px; border: 0; border-bottom: 2px solid var(--line); background: none; color: color-mix(in srgb, var(--muted) 60%, var(--text)); font-size: 11px; }
 .step-dot .n { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; display: grid; place-items: center; font-weight: 700; font-size: 10px; }
 .step-dot .lb { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step-dot.doing { color: var(--ws-accent); }

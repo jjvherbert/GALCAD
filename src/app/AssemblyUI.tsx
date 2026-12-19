@@ -58,7 +58,7 @@ export function AssemblyTree() {
         {a.components.map((c, i) => (
           <li key={c.id} class={`feat ${c.suppressed ? "suppressed" : ""} ${st.componentEdit === c.id ? "selected" : ""}`}
             onMouseEnter={() => store.set({ hoverFeature: `@${c.id}` })} onMouseLeave={() => store.set({ hoverFeature: null })}
-            onDblClick={() => store.set({ componentEdit: c.id })}>
+            onDblClick={() => store.set({ componentEdit: c.id })} title={`${c.name} · ${srcName(c)}`}>
             <span class="ic">{c.ref.kind === "part" ? "▮" : "⧉"}</span>
             <span class="name">{(c.fixed ?? i === 0) ? "(f) " : ""}{c.name}</span>
             <span class="muted">{srcName(c)}{r?.partErrors[partKey(c)] ? " ⚠" : ""}</span>

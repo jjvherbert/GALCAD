@@ -182,7 +182,7 @@ async function main() {
       await p.click(`${P} button:has-text('Pré-visualizar malha')`);
       await p.waitForSelector(`${P} details.quality`, { timeout: 120000 });
       const q = (await p.textContent(`${P} details.quality`)).replace(/\s+/g, " ");
-      check("pré-visualização: qualidade dos hexaedros", /Jacobiano escalado\s*1\.00 · 1\.00 · 1\.00/.test(q) && /Empeno/.test(q), q.slice(0, 200));
+      check("pré-visualização: qualidade dos hexaedros", /Jacobiano escalado\s*1,00 · 1,00 · 1,00/.test(q) && /Empeno/.test(q), q.slice(0, 200));
       check("pré-visualização: malha estruturada no 3D", /\d+ hexaedros de (?:8|20) nós/.test(await p.textContent(`${P} .info-table`)) && (await p.$eval(".viewport", (e) => e.dataset.sim)) === "1");
       await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-malha.png") });
       // C9c: histogramas por métrica e sugestões; «Aceitar todas» é um só passo de desfazer
