@@ -6,7 +6,7 @@ import type { CfdStudy, FemStudy, Study } from "../doc/study.ts";
 import type { CadDocument } from "../doc/types.ts";
 import { deletePartition, focusPartition, setPartitionSuppressed } from "./partition-actions.ts";
 import { partitionLabel, partitionSummary } from "./partition-label.ts";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { type SimSection, store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
 import { CONDITION_COLORS, activeStudies, activeStudy, deleteStudy, updateStudy } from "./sim-actions.ts";
@@ -101,6 +101,12 @@ export function SimBrowser() {
   // `project`/`active`/`simStudy`: lidos por `activeAssembly`/`activeStudy`
   const st = useStoreKeys("workspace", "doc", "simResult", "simSection", "simStudy", "simTried", "project", "active");
   const [renaming, setRenaming] = useState<string | null>(null);
+  // a secção muda também pelo separador e pelos passos: tirar o foco ao nó antigo, senão o anel de
+  // foco parece uma segunda seleção
+  useEffect(() => {
+    const a = document.activeElement;
+    if (a instanceof HTMLElement && a.matches(".sim-node:not(.on)")) a.blur();
+  }, [st.simSection]);
   const physics = st.workspace === "cfd" ? "cfd" : "fem";
   const asm = !!store.activeAssembly();
   const studies = activeStudies(physics);

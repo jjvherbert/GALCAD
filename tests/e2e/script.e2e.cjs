@@ -42,7 +42,7 @@ async function main() {
     await p.click(".script-panel button:has-text('Aplicar ao modelo')"); await settle();
     await p.click(".script-panel button:has-text('Árvore')");
     const vol1 = await p.textContent(".side-info");
-    check("aplicar ao modelo: L = 120 (volume 12 cm³)", /Volume\s*12\s*cm³/.test(vol1) && vol1 !== vol0, vol1.slice(0, 120));
+    check("aplicar ao modelo: L = 120 (volume 12 cm³)", /Volume \(cm³\)\s*12(?![\d,])/.test(vol1) && vol1 !== vol0, vol1.slice(0, 120));
     await p.keyboard.press("Control+z"); await settle();
     check("desfazer repõe o modelo", (await p.textContent(".side-info")) === vol0);
     await p.click(".commands button[title^='Scripts']");

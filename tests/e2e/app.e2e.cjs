@@ -57,7 +57,7 @@ async function main() {
     const skStatus = (text) => p.waitForFunction((t) => document.querySelector(".sk-status span")?.textContent === t, text, { timeout: 5000 });
     // a câmara do esboço acabou a animação de entrada (as coordenadas do canvas já são as finais)
     const sketchReady = () => p.waitForSelector(".sk-canvas.entered");
-    const volume = async () => num((await p.textContent(".side-info")).match(/Volume\s*([\d\s,.]+)\s*cm³/)[1]);
+    const volume = async () => num((await p.textContent(".side-info")).match(/Volume \(cm³\)\s*([\d\s,.]+)/)[1]);
     const states = () => p.$$eval(".feat:not(.origin):not(.solids):not(.solid)", (els) => els.map((e) => e.className.replace("feat", "").replace("selected", "").trim()));
     const step = (name) => console.log(`✓ ${name}`);
     // as Variáveis vivem no separador Parâmetros; volta-se ao separador onde se estava (clique DOM, a caixa já está aberta)

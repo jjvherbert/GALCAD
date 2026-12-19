@@ -93,9 +93,20 @@ export function loadGlyphs(s: FemStudy, scope: Scope, key: (name: string) => str
 
 const fmt = (x: number) => (Math.abs(x) >= 1e4 || (Math.abs(x) < 1e-2 && x !== 0) ? x.toExponential(2) : String(+x.toPrecision(3)));
 
-/** Intensidade com unidades, para a legenda (gravidade em m/s²). */
-export function glyphMagnitude(g: Pick<LoadGlyph, "kind" | "mag" | "p">): string {
-  if (g.kind === "pressure") return `${fmt(g.p ?? g.mag)} MPa`;
-  if (g.kind === "gravity") return `${fmt(g.mag / 1000)} m/s²`;
-  return `${fmt(g.mag)} N`;
+/** Número com o sinal tipográfico (−), para não se perder o sentido da carga. */
+const sfmt = (x: number) => fmt(x).replace(/^-/, "−");
+
+/**
+ * Valor com sinal e unidades, para a legenda (gravidade em m/s²): só uma componente → «Fz −100 N»;
+ * várias → «(10; 0; −100) N». O sinal diz o sentido face aos eixos globais.
+ */
+export function glyphMagnitude(g: Pick<LoadGlyph, "kind" | "mag" | "p" | "vec">): string {
+  if (g.kind === "pressure") return `${sfmt(g.p ?? g.mag)} MPa`;
+  const grav = g.kind === "gravity";
+  const unit = grav ? "m/s²" : "N";
+  if (!g.vec) return `${fmt(grav ? g.mag / 1000 : g.mag)} ${unit}`;
+  const v = g.vec.map((x) => (grav ? x / 1000 : x));
+  const nz = v.flatMap((x, i) => (x !== 0 ? [i] : []));
+  if (nz.length === 1) return `${grav ? "g" : "F"}${"xyz"[nz[0]]} ${sfmt(v[nz[0]])} ${unit}`;
+  return `(${v.map(sfmt).join("; ")}) ${unit}`;
 }

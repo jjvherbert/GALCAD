@@ -176,7 +176,7 @@ async function main() {
     await settle();
     check("clique escolhe a lente", (await p.$$eval(".reflist li", (e) => e.length)) === 1);
     await p.click(".property-panel button:has-text('Aceitar')"); await settle();
-    const vol = Number((await p.textContent(".side-info")).match(/Volume\s*([\d\s,.]+)\s*cm³/)[1].replace(/\s/g, "").replace(",", "."));
+    const vol = Number((await p.textContent(".side-info")).match(/Volume \(cm³\)\s*([\d\s,.]+)/)[1].replace(/\s/g, "").replace(",", "."));
     const lens = (2 * 400 * Math.acos(0.5) - 10 * Math.sqrt(1200)) * 10 / 1000;
     check("volume da lente", Math.abs(vol - lens) < 0.01, `${vol} vs ${lens.toFixed(3)}`);
     await b.close();
