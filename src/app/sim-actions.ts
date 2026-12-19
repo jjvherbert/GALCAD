@@ -5,13 +5,14 @@ import { type ConvergenceConfig, DEFAULT_CONVERGENCE, type StoredConvergence, ty
 import type { AssemblyDoc } from "../doc/project.ts";
 import { CONDITION_TERMS, type ConditionKind } from "../sim/terms.ts";
 import { store } from "./store.ts";
+import type { SimSection } from "./store-state.ts";
 import { type GeomSnapshot, assemblySnapshot, geomRev, markDonePatch, partSnapshot, stepIssues, studyTypeLabel, touchUser, typeOf, blockingCheck } from "./workflow.ts";
 import { allMaterials } from "./material-library.ts";
 import { type LoadGlyph, loadGlyphs } from "./load-glyphs.ts";
 import { type ProbeMarker, probeMarkers } from "./probe-markers.ts";
 import { type MaterialColors, materialColors } from "./material-colors.ts";
 import { materialsRev, meshStamp } from "./live-mesh.ts";
-import { CancelledError, type RunResult, agentJob, cancelAgentJob, previewStudyMesh, runStudy } from "./sim-client.ts";
+import { AGENT_HINT, CancelledError, type RunResult, agentJob, cancelAgentJob, previewStudyMesh, runStudy } from "./sim-client.ts";
 
 /** Estudos do documento ativo (peça ou montagem), opcionalmente só de uma física. */
 export function activeStudies(physics?: "fem" | "cfd"): Study[] {
@@ -95,6 +96,20 @@ export function deleteStudy(id: string) {
   store.set({ simStudy: null, simResult: null });
 }
 
+/** O que impede «Calcular» agora (o 1.º em falta) e a secção onde se resolve; `null` se pode calcular. */
+export interface RunBlocker { reason: string; section: SimSection | null }
+
+export function runBlocker(): RunBlocker | null {
+  const st = store.state;
+  const s = activeStudy(st.workspace === "cfd" ? "cfd" : st.workspace === "fem" ? "fem" : undefined);
+  if (!s) return { reason: "Crie primeiro um estudo", section: "study" };
+  if (st.simBusy) return { reason: "A calcular…", section: null };
+  const err = blockingCheck(s, !!store.activeAssembly()).find((i) => i.level === "erro");
+  if (err) return { reason: err.text, section: err.where === "sets" ? "conditions" : err.where };
+  if (!st.agent.token) return { reason: AGENT_HINT, section: "run" };
+  return null;
+}
+
 /** Resultado de `runActiveStudy`: `skipped` quando nem começou (sem estudo, ocupado, inválido). */
 export interface RunOutcome { ok: boolean; cancelled?: boolean; skipped?: boolean; error?: string; result?: RunResult }
 
@@ -135,7 +150,7 @@ export async function runActiveStudy(meshOnly = false, o: { live?: boolean } = {
     // limites da malha e de cada passo do solver: os das Definições
     const opts = { signal: ac.signal, meshTimeout: st.settings.meshTimeout, solveTimeout: st.settings.solveTimeout };
     const { result } = meshOnly ? await previewStudyMesh(s.id, st.agent.url, st.agent.token, opts) : await runStudy(s.id, st.agent.url, st.agent.token, conv, opts);
-    store.set({ simResult: { doc, studyId: s.id, result, ...(full ? { full } : {}) }, liveMeshError: null, simView: { field: 0, disp: 0, scale: 0, hidden: [] }, simHidden: false, message: `${meshOnly ? "Malha gerada" : result.convergence ? "Convergência calculada" : "Calculado"} em ${result.seconds.toFixed(1)} s`, ...(!o.live && (st.workspace === "fem" || st.workspace === "cfd") ? { simSection: meshOnly ? "mesh" : result.convergence ? "convergence" : "results" } : {}) });
+    store.set({ simResult: { doc, studyId: s.id, result, ...(full ? { full } : {}) }, liveMeshError: null, simView: { field: 0, disp: 0, scale: 0, hidden: [] }, simHidden: false, message: `${meshOnly ? "Malha gerada" : result.convergence ? "Convergência calculada" : "Calculado"} em ${result.seconds.toFixed(1)} s`, ...(!o.live && (st.workspace === "fem" || st.workspace === "cfd") ? { simSection: meshOnly ? "mesh" : "results", ...(result.convergence ? { showConvergence: true } : {}) } : {}) });
     // cálculo feito: os passos «Verificar» e «Correr» ficam concluídos com a geometria e os dados de agora
     if (!meshOnly && s.physics === "fem") markStepsDone(s.id, ["verificar", "correr"]);
     // o estudo de convergência fica guardado no estudo (últimos 6) para consultar, comparar e exportar

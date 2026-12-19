@@ -75,7 +75,7 @@ export function ConvergencePanel({ s }: { s: Study }) {
 
   return (
     <>
-      <p class="field-hint">Configure aqui o estudo de convergência da malha: corre com o cálculo (F5) e fica guardado no estudo, com as tabelas, os gráficos e o relatório para extrair. Estimativa de incerteza de discretização (GCI, Celik et al. 2008 / ASME V&V 20), não uma garantia.</p>
+      <p class="field-hint">Corre com o cálculo (F5) e fica guardado no estudo, com tabelas, gráficos e relatório. O GCI (Celik et al. 2008 / ASME V&V 20) estima a incerteza da malha; não é uma garantia.</p>
       <fieldset class="checklist">
         <legend class="field-label">Configuração</legend>
         <Check label="Correr a convergência com o cálculo (F5)" value={cfg.enabled} onChange={(enabled) => setConvergence({ enabled })} />

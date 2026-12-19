@@ -19,7 +19,7 @@ export const STEP_ORDER: StepId[] = ["estudo", "material", "interacoes", "cargas
 
 export const STEP_LABEL: Record<StepId, string> = {
   estudo: "Estudo", material: "Material", interacoes: "Interações", cargas: "Cargas e apoios",
-  malha: "Malha", verificar: "Verificar", correr: "Correr", resultados: "Resultados",
+  malha: "Malha", verificar: "Verificar", correr: "Resolver", resultados: "Resultados",
 };
 
 /** Rótulo na barra de passos, onde o espaço é curto (o título do botão leva o nome inteiro). */
