@@ -17,6 +17,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { resolveStatic } = require("./static-path.cjs");
 
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
@@ -61,12 +62,13 @@ if (setupMode) {
 function serveStatic() {
   return new Promise((ok) => {
     const server = http.createServer((req, res) => {
-      const url = new URL(req.url ?? "/", "http://x");
-      let file = path.normalize(path.join(root, decodeURIComponent(url.pathname)));
-      if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
-      if (url.pathname === "/" || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, "index.html");
+      // URL/% malformado → 400 (antes a exceção rebentava o processo principal); fora de dist/ → 403
+      const r = resolveStatic(root, req.url);
+      if (!r.file) { res.writeHead(r.status).end(); return; }
+      let file = r.file;
+      if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, "index.html");
       res.writeHead(200, { "content-type": MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": "no-cache" });
-      fs.createReadStream(file).pipe(res);
+      fs.createReadStream(file).on("error", () => res.destroy()).pipe(res);
     });
     server.listen(0, "127.0.0.1", () => ok({ server, port: server.address().port }));
   });
