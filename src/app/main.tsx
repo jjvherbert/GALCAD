@@ -291,9 +291,10 @@ function App() {
             )}
           </aside>
         )}
-        {!simWs && kind === "part" && !st.sketch && (
-          <aside class="side">
-            {st.choosingPlane ? <PlaneChooser /> : st.edit ? <PropertyPanel /> : st.sidePanel === "knowledge" ? <KnowledgePanel /> : st.sidePanel === "pmi" ? <PmiPanel /> : st.sidePanel === "script" ? <ScriptPanel /> : st.sidePanel === "galkeel" ? <GalkeelPanel /> : st.sidePanel === "calc" ? <CalcPanel /> : (
+        {!simWs && kind === "part" && (
+          <aside class={st.sketch ? "side side-sketch" : "side"}>
+            {/* no esboço a árvore fica à vista para consulta (como no SolidWorks); os painéis voltam ao sair */}
+            {st.sketch ? <FeatureTree /> : st.choosingPlane ? <PlaneChooser /> : st.edit ? <PropertyPanel /> : st.sidePanel === "knowledge" ? <KnowledgePanel /> : st.sidePanel === "pmi" ? <PmiPanel /> : st.sidePanel === "script" ? <ScriptPanel /> : st.sidePanel === "galkeel" ? <GalkeelPanel /> : st.sidePanel === "calc" ? <CalcPanel /> : (
               <>
                 <FeatureTree />
                 <div class="side-info">

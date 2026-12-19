@@ -161,7 +161,7 @@ export const COMMANDS: Command[] = [
   { id: "edit.repeat", label: "Repetir último comando", short: "Repetir", group: "Editar", keys: ["Enter"], run: repeatLast },
   { id: "edit.variables", label: "Variáveis globais e equações", short: "Variáveis", group: "Editar", icon: "𝑥", run: () => { if (!store.state.sketch) store.set({ showVariables: true }); } },
   { id: "edit.settings", label: "Definições…", short: "Definições…", group: "Editar", keys: ["Ctrl+,"], icon: "⚙", run: () => store.set({ showSettings: true }) },
-  { id: "ui.shortcutBar", label: "Barra de atalhos", short: "Barra de atalhos", group: "Editar", keys: ["S"], run: () => store.set({ shortcutBar: { at: lastPointer } }) },
+  { id: "ui.shortcutBar", label: "Barra de atalhos", short: "Barra de atalhos", group: "Editar", keys: ["S"], run: () => openShortcutBar() },
   { id: "edit.escape", label: "Cancelar / limpar seleção", short: "Cancelar", group: "Editar", keys: ["Escape"], run: escape },
   // features
   ...(["sketch", "extrude", "revolve", "sweep", "loft", "rib", "hole", "fillet", "chamfer", "shell", "draft", "linearPattern", "circularPattern", "mirror", "plane", "axis", "csys"] as FeatureType[]).map(featureCommand),
@@ -316,6 +316,12 @@ function setStyle(s: "shadedEdges" | "shaded" | "wireframe") {
 /** Última posição do rato (para abrir menus junto ao cursor). */
 let lastPointer: [number, number] = [innerWidth / 2, innerHeight / 2];
 addEventListener("pointermove", (e: PointerEvent) => { lastPointer = [e.clientX, e.clientY]; }, { passive: true });
+
+/** A única barra de atalhos: a tecla S abre-a junto ao cursor, o botão «Comandos» por baixo dele. */
+export function openShortcutBar(at: [number, number] = lastPointer) {
+  store.closeOverlays();
+  store.set({ shortcutBar: { at } });
+}
 
 /** Texto normalizado de uma tecla ("Ctrl+Shift+Z"). Meta (Cmd) conta como Ctrl. */
 export function keyString(e: KeyboardEvent): string {
