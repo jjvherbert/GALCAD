@@ -108,7 +108,7 @@ async function main() {
         for (let i = 1; i <= 8; i++) await p.mouse.move(tx, ty - i * 6);
         await p.mouse.up();
         const depthSel = ".property-panel label.field:has-text('Profundidade') input";
-        await p.waitForFunction((s) => document.querySelector(s)?.value !== "35", depthSel, { timeout: 5000 }).catch(() => {});
+        await until(p, () => [...document.querySelectorAll(".property-panel label.field")].find((l) => /Profundidade/.test(l.textContent))?.querySelector("input")?.value !== "35");
         const dv = await p.$eval(depthSel, (e) => e.value);
         check("arrastar a seta muda a profundidade", dv !== "35" && Number(dv) > 0, dv);
       }

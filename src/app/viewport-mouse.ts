@@ -130,7 +130,13 @@ export function onDown(v: MouseHost, s: MouseState, e: PointerEvent) {
 export function onMove(v: MouseHost, s: MouseState, e: PointerEvent) {
   const p = v.local(e);
   const d = s.drag;
-  if (!d) { const h = v.hitTest(e); v.setHover(h); v.updateSnap(e, h); return; }
+  if (!d) {
+    // em cima da ponta da seta: é ela que se agarra, não a face por trás
+    const onHandle = !!v.depthHandle && handleHit(v.depthHandle, v.camera, v.renderer.domElement, e);
+    v.renderer.domElement.style.cursor = onHandle ? "move" : "";
+    const h = onHandle ? null : v.hitTest(e);
+    v.setHover(h); v.updateSnap(e, h); return;
+  }
   const dx = p[0] - d.last[0], dy = p[1] - d.last[1];
   if (!d.moved && Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) > 4) {
     d.moved = true;
