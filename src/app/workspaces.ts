@@ -114,7 +114,7 @@ const CFD_TABS: Tab[] = [
   { id: "study", label: "Estudo", groups: [{ title: "Novo estudo", ids: ["sim.new.cfdInternal", "sim.new.cfdExternal"] }] },
   { id: "fluid", label: "Fluido e fronteiras", groups: [], hint: "O fluido, a entrada e a saída definem-se no painel à direita." },
   { id: "mesh", label: "Malha", groups: [{ title: "Convergência", ids: ["sim.convergence.run"] }] },
-  { id: "check", label: "Verificação", groups: [], hint: "O painel à direita lista o que falta ou está mal no modelo; corrija antes de calcular." },
+  { id: "check", label: "Verificação", groups: [], hint: "A lista do que falta ou está mal aparece no painel à direita." },
   { id: "solve", label: "Resolver", groups: [{ title: "Calcular", ids: ["sim.run"] }] },
   { id: "results", label: "Resultados", groups: [{ title: "Resultados", ids: ["sim.toggleResult"] }] },
 ];
