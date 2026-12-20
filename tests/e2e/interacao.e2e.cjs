@@ -158,7 +158,9 @@ async function main() {
       // R4: conjuntos, simetria, verificação do modelo e compatibilidade por solver
       await p.click(".sim-node:has-text('Cargas e apoios')");
       await p.click(".sim-panel .kw-item:has(.row b:text-is('Força')) .kw-toggle");
-      await p.click(`.sim-panel .kw-item:has(.row b:text-is('Força')) button:has-text('guardar faces como conjunto')`);
+      // O toggle alterna: se a Força já estava aberta, fechou — reabre (o botão de conjunto é da condição aberta).
+      if (await p.$(".sim-panel .kw-item.closed:has(.row b:text-is('Força'))")) await p.click(".sim-panel .kw-item:has(.row b:text-is('Força')) .kw-toggle");
+      await p.click(".sim-panel button:has-text('guardar faces de «Força» como conjunto')");
       check("→ conjunto: a condição passa a usar o conjunto", (await p.$$(".sim-panel .set-chips .chip.on")).length === 1 && /Conjuntos \(1\)/.test(await p.textContent(".sim-panel .sets-box summary")));
       await p.click(".tabs button:has-text('Cargas e apoios')");
       await p.click(".cmd:has-text('Simetria')");
