@@ -140,6 +140,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
         {s.nonlinear?.plasticity && (curve
           ? <p class="field-hint">Curva σ–εp com {curve.length} pontos, de {curve[0][0]} a {curve[curve.length - 1][0]} MPa; plástico perfeito depois do último. Edita-se em «Material…».</p>
           : <p class="field-hint">O módulo tangente de referência é aproximado (≈ E/100). Se a plasticidade for decisiva, use a curva do certificado em «Material…».</p>)}
+        {m.name === "Personalizado" && <p class="field-hint">Valores alterados aqui só valem neste estudo. Para os reutilizar, guarde-os em «Material…».</p>}
         {m.source && <p class="muted">{m.source}</p>}
       </fieldset>}
       {section === "conditions" && <>

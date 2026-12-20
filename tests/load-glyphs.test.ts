@@ -1,8 +1,8 @@
 // Setas das cargas na vista 3D (C1c): avaliação, escala relativa e cores por carga.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { glyphMagnitude, loadGlyphs } from "../src/app/load-glyphs.ts";
-import type { FemLoad, FemStudy } from "../src/doc/study.ts";
+import { cfdGlyphs, glyphMagnitude, loadGlyphs } from "../src/app/load-glyphs.ts";
+import type { CfdStudy, FemLoad, FemStudy } from "../src/doc/study.ts";
 
 const face = (name: string) => ({ kind: "face" as const, name });
 const study = (loads: FemLoad[], sets?: unknown[]) => ({ loads, sets } as unknown as FemStudy);
@@ -62,4 +62,13 @@ test("faces dos conjuntos entram e a chave do 3D é aplicada", () => {
   const sets = [{ id: "s1", name: "S", faces: [face("X")] }];
   const [g] = loadGlyphs(study([{ kind: "pressure", faces: [face("A")], sets: ["s1"], p: 1 }], sets), scope({}), (n) => `k:${n}`);
   assert.deepEqual(g.faces, ["k:A", "k:X"]);
+});
+
+test("CFD interno: seta a entrar na entrada (com |U|) e a sair na saída; externo fica sem setas", () => {
+  const cfd = (regime: string) => ({ regime, inlet: { faces: [face("I")], velocity: ["V", 0, 0] }, outlet: { faces: [face("O")] } } as unknown as CfdStudy);
+  const [i, o] = cfdGlyphs(cfd("internal"), scope({ V: 2 }), (n) => `k:${n}`);
+  assert.deepEqual([i.faces, i.p, i.label, i.text], [["k:I"], 1, "Entrada", "U 2 m/s"]);
+  assert.deepEqual([o.faces, o.p, o.label, o.text], [["k:O"], -1, "Saída", "p = 0"]);
+  assert.equal(cfdGlyphs(cfd("internal"), scope({}))[0].text, "");
+  assert.deepEqual(cfdGlyphs(cfd("external"), scope({ V: 2 })), []);
 });

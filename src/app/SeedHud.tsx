@@ -3,8 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { store, useStoreKeys } from "./store.ts";
 import { SEED_TOOL, activeSeed, activeSeedIndex, cancelSeedTool, confirmSeedTool, cycleSeedBias, seedBiasName, seedToolPointer, setActiveSeedBias, setSeedValue, stepSeed } from "./seed-actions.ts";
-import { type SeedSide, parseSeedValue, seedBiasSide } from "./seed-tool.ts";
-import { pl } from "../doc/plural.ts";
+import { type SeedSide, parseSeedValue, seedBiasSide, seedRefCount } from "./seed-tool.ts";
 import { AGENT_HINT } from "./sim-client.ts";
 
 /** Opção «Malha ao vivo» (no painel da seed e no editor da malha): regenera a malha após cada alteração. */
@@ -44,7 +43,7 @@ export function SeedHud() {
         <button class="icon" aria-label="Mais" title="Mais (+, Shift+roda)" onClick={() => stepSeed(sd.mode === "count" ? 1 : -1)}>+</button>
       </span>
       <button class="small" title="Mudar a distribuição (B)" onClick={cycleSeedBias}>{seedBiasName(sd)}</button>
-      <span class="muted seed-hud-hint">{pl(sd.edges.length, "aresta", "arestas")} · clique nas arestas</span>
+      <span class="muted seed-hud-hint">{seedRefCount(sd.edges)} · clique em arestas ou faces</span>
       <LiveMeshToggle />
       <button class="small" onClick={() => store.set({ pickTarget: null })}>Concluir</button>
     </div>
@@ -113,7 +112,7 @@ function SeedToolHud() {
           <button key={icon} class={`icon${side === s ? " on" : ""}`} aria-pressed={side === s} aria-label={title} title={title} onClick={() => { setActiveSeedBias(s); input.current?.focus(); }}>{icon}</button>
         ))}
       </span>
-      <span class="muted seed-hud-hint">{pl(edges, "aresta", "arestas")}{side === "other" ? ` · ${seedBiasName(sd)}` : ""} · Enter confirma · Esc cancela</span>
+      <span class="muted seed-hud-hint">{seedRefCount(sd.edges)}{side === "other" ? ` · ${seedBiasName(sd)}` : ""} · Enter confirma · Esc cancela</span>
       <LiveMeshToggle />
       <button class="small" onClick={confirmSeedTool}>OK</button>
     </div>
