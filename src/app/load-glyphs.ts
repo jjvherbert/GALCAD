@@ -1,9 +1,9 @@
 // Setas das cargas na vista 3D (C1c): o que desenhar por cada carga estrutural, já avaliado. Puro (sem
 // three.js nem store) para se poder testar; o desenho fica em `viewport-loads.ts`.
-import { type FemStudy, loadEdges, loadFaces } from "../doc/study.ts";
+import { type CfdStudy, type FemStudy, loadEdges, loadFaces } from "../doc/study.ts";
 import { evalExpr, type Scope } from "../doc/expr.ts";
 import { csysAxes, csysToGlobal, type V3 } from "../sim/case.ts";
-import { conditionColor } from "../sim/terms.ts";
+import { CONDITION_TERMS, conditionColor } from "../sim/terms.ts";
 
 export type GlyphKind = "force" | "pointForce" | "coupling" | "pressure" | "gravity";
 
@@ -25,6 +25,9 @@ export interface LoadGlyph {
   mag: number;
   /** Comprimento relativo da seta (0.25..1) face à maior carga da mesma grandeza. */
   scale: number;
+  /** Fronteiras do CFD: nome e valor já escritos para a legenda (em vez de «C1 …» e da intensidade). */
+  label?: string;
+  text?: string;
 }
 
 /** Grandeza física (as setas só se comparam dentro da mesma). */
@@ -89,6 +92,26 @@ export function loadGlyphs(s: FemStudy, scope: Scope, key: (name: string) => str
     color: conditionColor(g.kind),
     scale: Math.max(0.25, g.mag / max.get(glyphQuantity(g.kind))!),
   }));
+}
+
+/**
+ * Setas da entrada e da saída do estudo CFD interno, com o desenho da pressão: na entrada entram no
+ * fluido, na saída saem dele. O externo não tem faces de fronteira no corpo (a caixa não se desenha).
+ */
+export function cfdGlyphs(s: CfdStudy, scope: Scope, key: (name: string) => string = (n) => n): LoadGlyph[] {
+  if (s.regime !== "internal") return [];
+  const out: LoadGlyph[] = [];
+  const inFaces = (s.inlet?.faces ?? []).map((f) => key(f.name));
+  if (inFaces.length) {
+    let text = "";
+    try {
+      text = `U ${fmt(len(s.inlet!.velocity.map((x) => evalExpr(x, scope)) as V3))} m/s`;
+    } catch { /* velocidade por avaliar: só o nome */ }
+    out.push({ kind: "pressure", index: 0, faces: inFaces, edges: [], p: 1, mag: 1, scale: 1, color: CONDITION_TERMS.inlet.color, label: CONDITION_TERMS.inlet.name, text });
+  }
+  const outFaces = (s.outlet?.faces ?? []).map((f) => key(f.name));
+  if (outFaces.length) out.push({ kind: "pressure", index: 1, faces: outFaces, edges: [], p: -1, mag: 1, scale: 1, color: CONDITION_TERMS.outlet.color, label: CONDITION_TERMS.outlet.name, text: "p = 0" });
+  return out;
 }
 
 const fmt = (x: number) => (Math.abs(x) >= 1e4 || (Math.abs(x) < 1e-2 && x !== 0) ? x.toExponential(2) : String(+x.toPrecision(3)));

@@ -631,7 +631,7 @@ export function CfdEditor({ s, up, section }: { s: CfdStudy; up: (p: Partial<Cfd
     <>
       {section === "study" && <>
         <Select label="Solver" value={s.solver} options={[["openfoam", "OpenFOAM"], ["su2", "SU2"]]} onChange={(solver) => up({ solver })} />
-        <p class="field-hint">{s.solver === "openfoam" ? "simpleFoam, com malha snappyHexMesh." : "Incompressível, com malha Gmsh."}</p>
+        <p class="field-hint" title={s.solver === "openfoam" ? "Solver simpleFoam, malha snappyHexMesh" : "SU2 INC_RANS / INC_NAVIER_STOKES, malha Gmsh"}>Incompressível, em regime permanente. {s.solver === "openfoam" ? "Malha de hexaedros ajustada às superfícies, com camadas finas junto às paredes." : "Malha de tetraedros."}</p>
         <Select label="Regime" value={s.regime} options={[["internal", "Interno"], ["external", "Externo"]]} onChange={(regime) => up({ regime })} />
         <p class="field-hint">{s.regime === "internal" ? "O corpo é o volume de fluido (conduta, câmara)." : "O corpo é um obstáculo dentro de uma caixa de fluido."}</p>
       </>}
