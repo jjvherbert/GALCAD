@@ -169,6 +169,22 @@ export function SimLegend() {
   );
 }
 
+/** A mesma escala de cores sobre a vista 3D, enquanto o resultado está à vista (FEM e CFD). */
+export function ViewportResultLegend() {
+  const st = useStoreKeys("workspace", "simHidden", "active", "simResult", "simView");
+  if ((st.workspace !== "fem" && st.workspace !== "cfd") || st.simHidden || st.active.kind === "drawing" || st.simResult?.doc !== st.active.id) return null;
+  const view = resultView(st.simResult?.result);
+  const k = view ? colourField(view, st.simView) : null;
+  const f = k === null ? undefined : view?.fields[k];
+  if (!f || !view || !fieldRange(view, k!, st.simView.hidden)) return null;
+  return (
+    <div class="load-legend result-legend" role="group" aria-label="Legenda dos resultados">
+      <b>{f.name}</b>
+      <SimLegend />
+    </div>
+  );
+}
+
 /** Sonda: clicar num ponto da peça e ver os valores de todos os campos (e o deslocamento da deformada) ali. */
 export function ResultProbe() {
   const st = useStoreKeys("simResult", "simView", "pickTarget");

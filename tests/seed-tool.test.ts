@@ -1,12 +1,21 @@
 // Ferramenta «Divisões em aresta» (SE1): criar a seed, juntar/tirar arestas, distribuição e valor escrito.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { newSeedWithEdge, parseSeedValue, seedBiasSide, seedRef, setSeedBias, toggleSeedEdge } from "../src/app/seed-tool.ts";
+import { newSeedWithEdge, parseSeedValue, seedBiasSide, seedRef, seedRefCount, setSeedBias, toggleSeedEdge } from "../src/app/seed-tool.ts";
 import type { MeshSeed } from "../src/doc/study.ts";
 
 const hint = { type: "line" } as never;
 const e1 = { kind: "edge" as const, name: "e1", hint };
 const e2 = { kind: "edge" as const, name: "e2", hint };
+
+test("a contagem distingue arestas de faces", () => {
+  const f1 = { kind: "face" as const, name: "f1", hint };
+  assert.equal(seedRefCount([e1]), "1 aresta");
+  assert.equal(seedRefCount([e1, e2]), "2 arestas");
+  assert.equal(seedRefCount([f1]), "1 face");
+  assert.equal(seedRefCount([e1, f1, f1]), "1 aresta + 2 faces");
+  assert.equal(seedRefCount([]), "0 arestas");
+});
 
 test("a referência vem da aresta ou face clicada (com o componente) e ignora o resto", () => {
   assert.deepEqual(seedRef({ kind: "edge", name: "e1", hint, type: "line" }), e1);
