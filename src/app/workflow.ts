@@ -1,4 +1,4 @@
-// Fluxo de trabalho guiado de um estudo FEM (C1a): passos pela ordem, estado de cada um
+// Fluxo de trabalho guiado de um estudo FEM ou CFD (C1a): passos pela ordem, estado de cada um
 // (por fazer / em curso / concluído / desatualizado, com a razão), validação por passo e o que
 // pode ser feito agora. Puro: não importa o store nem o núcleo (os testes correm em node), e
 // recebe a geometria já resumida em impressões digitais (`partSnapshot` / `assemblySnapshot`).
@@ -6,7 +6,7 @@
 // Um passo concluído guarda a impressão digital dos seus dados, dos passos a montante de que
 // depende e da geometria. Muda os seus dados → «em curso»; muda algo a montante → «desatualizado».
 
-import { type FemStudy, type Study, type StepId, type StepStamp, type StudyWorkflow, STRUCT_LOADS, THERMAL_LOADS, newFemStudy } from "../doc/study.ts";
+import { type CfdStudy, type FemStudy, type Study, type StepId, type StepStamp, type StudyWorkflow, STRUCT_LOADS, THERMAL_LOADS, newFemStudy } from "../doc/study.ts";
 import type { AssemblyDoc } from "../doc/project.ts";
 import type { CadDocument } from "../doc/types.ts";
 import { type CheckItem, type CheckLevel, type CheckWhere, checkStudy } from "../sim/modelcheck.ts";
@@ -22,8 +22,13 @@ export const STEP_LABEL: Record<StepId, string> = {
   malha: "Malha", verificar: "Verificar", correr: "Resolver", resultados: "Resultados",
 };
 
+type Physics = Study["physics"];
+
+/** Nome do passo: no CFD as «cargas» são o fluido e as fronteiras (como na árvore). */
+export const stepLabel = (id: StepId, physics: Physics = "fem"): string => (physics === "cfd" && id === "cargas" ? "Fluido e fronteiras" : STEP_LABEL[id]);
+
 /** Rótulo na barra de passos, onde o espaço é curto (o título do botão leva o nome inteiro). */
-export const stepShort = (id: StepId): string => (id === "cargas" ? "Cargas" : STEP_LABEL[id]);
+export const stepShort = (id: StepId, physics: Physics = "fem"): string => (id === "cargas" ? (physics === "cfd" ? "Fronteiras" : "Cargas") : STEP_LABEL[id]);
 
 /** Secção do painel de simulação onde se trabalha cada passo. */
 export const STEP_SECTION: Record<StepId, SimSection> = {
@@ -37,8 +42,9 @@ export const WHERE_STEP: Record<CheckWhere, StepId> = {
   sets: "cargas", mesh: "malha", probes: "malha", run: "correr",
 };
 
-/** As interações (contacto) só existem nas montagens. */
-export function stepsFor(assembly: boolean): StepId[] {
+/** As interações (contacto) só existem nas montagens; o CFD não tem material nem interações. */
+export function stepsFor(assembly: boolean, physics: Physics = "fem"): StepId[] {
+  if (physics === "cfd") return STEP_ORDER.filter((s) => s !== "material" && s !== "interacoes");
   return assembly ? STEP_ORDER : STEP_ORDER.filter((s) => s !== "interacoes");
 }
 
@@ -84,8 +90,27 @@ export const STEP_FIELDS: Record<StepId, (keyof FemStudy)[]> = {
   verificar: [], correr: [], resultados: [],
 };
 
+/** O mesmo no CFD: as iterações são do «Resolver». */
+export const CFD_STEP_FIELDS: Record<StepId, (keyof CfdStudy)[]> = {
+  estudo: ["regime", "solver", "turbulence"],
+  material: [], interacoes: [],
+  cargas: ["fluid", "inlet", "outlet", "freestream"],
+  malha: ["mesh", "convergence"],
+  verificar: [], correr: ["iterations"], resultados: [],
+};
+
+export const stepFields = (physics: Physics, step: StepId): string[] => (physics === "cfd" ? CFD_STEP_FIELDS : STEP_FIELDS)[step];
+
 /** De que depende cada passo: "geom" e os passos a montante. */
-function inputsOf(step: StepId, assembly: boolean): { geom: boolean; up: StepId[] } {
+function inputsOf(step: StepId, assembly: boolean, physics: Physics = "fem"): { geom: boolean; up: StepId[] } {
+  if (physics === "cfd") {
+    switch (step) {
+      case "estudo": return { geom: false, up: [] };
+      case "cargas": case "malha": return { geom: true, up: ["estudo"] };
+      case "correr": return { geom: true, up: ["estudo", "cargas", "malha"] };
+      default: return { geom: true, up: ["estudo", "cargas", "malha", "correr"] };
+    }
+  }
   switch (step) {
     case "estudo": case "material": return { geom: false, up: [] };
     case "interacoes": return { geom: true, up: [] };
@@ -113,11 +138,11 @@ export function stableJson(v: unknown): string {
 }
 
 /** Impressão digital dos dados de um passo ("" nos passos sem dados próprios). */
-export function ownHash(s: FemStudy, step: StepId): string {
-  const fields = STEP_FIELDS[step];
+export function ownHash(s: Study, step: StepId): string {
+  const fields = stepFields(s.physics, step);
   if (!fields.length) return "";
   const pick: Record<string, unknown> = {};
-  for (const f of fields) pick[f] = s[f];
+  for (const f of fields) pick[f] = (s as unknown as Record<string, unknown>)[f];
   return hashText(stableJson(pick));
 }
 
@@ -167,8 +192,8 @@ export function geomRev(g: GeomSnapshot): string {
 
 // ---------- estado dos passos ----------
 
-export function stampStep(s: FemStudy, step: StepId, geom: GeomSnapshot, assembly = false, warn = false): StepStamp {
-  const inp = inputsOf(step, assembly);
+export function stampStep(s: Study, step: StepId, geom: GeomSnapshot, assembly = false, warn = false): StepStamp {
+  const inp = inputsOf(step, assembly, s.physics);
   const stamp: StepStamp = { own: ownHash(s, step) };
   if (warn) stamp.warn = true;
   if (inp.up.length) stamp.up = Object.fromEntries(inp.up.map((u) => [u, ownHash(s, u)]));
@@ -197,54 +222,54 @@ function geomReasons(before: Record<string, string>, now: GeomSnapshot): string[
 /** `warn`: concluído com avisos (só quando `state` é «concluído»). */
 export interface StepInfo { id: StepId; label: string; section: SimSection; state: StepState; reasons: string[]; reason: string; warn?: boolean }
 
-export function stepState(s: FemStudy, step: StepId, geom: GeomSnapshot, assembly = false): Omit<StepInfo, "id" | "label" | "section"> {
+export function stepState(s: Study, step: StepId, geom: GeomSnapshot, assembly = false): Omit<StepInfo, "id" | "label" | "section"> {
   const stamp = s.workflow?.done?.[step];
   if (!stamp) {
     // o material vem atribuído à partida: tem dados, falta só confirmá-lo
-    const touched = STEP_FIELDS[step].some((f) => s.workflow?.user?.includes(f)) || (step === "material" && !!s.material);
+    const touched = stepFields(s.physics, step).some((f) => s.workflow?.user?.includes(f)) || (step === "material" && s.physics === "fem" && !!s.material);
     return { state: touched ? "em curso" : "por fazer", reasons: [], reason: "" };
   }
   if (stamp.own !== ownHash(s, step)) return { state: "em curso", reasons: [], reason: "" };
   const reasons: string[] = [];
   if (stamp.geom) reasons.push(...geomReasons(stamp.geom, geom));
-  for (const u of inputsOf(step, assembly).up) {
+  for (const u of inputsOf(step, assembly, s.physics).up) {
     const was = stamp.up?.[u];
-    if (was !== undefined && was !== ownHash(s, u)) reasons.push(`passo «${STEP_LABEL[u]}» alterado`);
+    if (was !== undefined && was !== ownHash(s, u)) reasons.push(`passo «${stepLabel(u, s.physics)}» alterado`);
   }
   if (!reasons.length) return stamp.warn ? { state: "concluído", reasons, reason: "", warn: true } : { state: "concluído", reasons, reason: "" };
   return { state: "desatualizado", reasons, reason: reasons.slice(0, 2).join("; ") + (reasons.length > 2 ? "…" : "") };
 }
 
-export function stepStates(s: FemStudy, geom: GeomSnapshot, assembly = false): StepInfo[] {
-  return stepsFor(assembly).map((id) => ({ id, label: STEP_LABEL[id], section: STEP_SECTION[id], ...stepState(s, id, geom, assembly) }));
+export function stepStates(s: Study, geom: GeomSnapshot, assembly = false): StepInfo[] {
+  return stepsFor(assembly, s.physics).map((id) => ({ id, label: stepLabel(id, s.physics), section: STEP_SECTION[id], ...stepState(s, id, geom, assembly) }));
 }
 
 /** Primeiro passo por concluir (ou os resultados, se tudo estiver feito). */
-export function firstOpenStep(s: FemStudy, geom: GeomSnapshot, assembly = false): StepId {
+export function firstOpenStep(s: Study, geom: GeomSnapshot, assembly = false): StepId {
   return stepStates(s, geom, assembly).find((i) => i.state !== "concluído")?.id ?? "resultados";
 }
 
 /** Passo seguinte na ordem (o último fica onde está). */
-export function nextStep(step: StepId, assembly = false): StepId {
-  const order = stepsFor(assembly);
+export function nextStep(step: StepId, assembly = false, physics: Physics = "fem"): StepId {
+  const order = stepsFor(assembly, physics);
   const i = order.indexOf(step);
   return order[Math.min(i + 1, order.length - 1)] ?? step;
 }
 
-export function markDonePatch(s: FemStudy, step: StepId, geom: GeomSnapshot, assembly = false, warn = false): Pick<FemStudy, "workflow"> {
+export function markDonePatch(s: Study, step: StepId, geom: GeomSnapshot, assembly = false, warn = false): { workflow: StudyWorkflow } {
   const wf: StudyWorkflow = s.workflow ?? {};
   return { workflow: { ...wf, done: { ...wf.done, [step]: stampStep(s, step, geom, assembly, warn) } } };
 }
 
 /** Erros (bloqueiam a conclusão) e avisos (concluído com avisos) de um passo; «verificar» e «correr» veem o estudo todo. */
-export function stepIssues(s: FemStudy, step: StepId, assembly = false): { errors: Issue[]; warnings: Issue[] } {
+export function stepIssues(s: Study, step: StepId, assembly = false): { errors: Issue[]; warnings: Issue[] } {
   const all = validate(s, step, assembly);
   return { errors: all.filter((i) => i.level === "erro"), warnings: all.filter((i) => i.level === "aviso") };
 }
 
 /** Regista os campos mudados à mão (a escolha do tipo de estudo deixa-os estar). */
-export function touchUser(s: FemStudy, patch: Partial<FemStudy>): Pick<FemStudy, "workflow"> | undefined {
-  const owned = new Set<string>(STEP_ORDER.flatMap((st) => STEP_FIELDS[st]));
+export function touchUser(s: Study, patch: Partial<Study>): { workflow: StudyWorkflow } | undefined {
+  const owned = new Set<string>(STEP_ORDER.flatMap((st) => stepFields(s.physics, st)));
   const fields = Object.keys(patch).filter((k) => owned.has(k));
   const user = s.workflow?.user ?? [];
   const add = fields.filter((f) => !user.includes(f));
@@ -280,7 +305,7 @@ export function blockingCheck(s: Study, assembly = false): CheckItem[] {
 }
 
 /** Avisos e erros de um passo (o «Verificar» e o «Correr» recebem todos), com os níveis de `blockingCheck`. */
-export function validate(s: FemStudy, step: StepId | "todos", assembly = false): Issue[] {
+export function validate(s: Study, step: StepId | "todos", assembly = false): Issue[] {
   const all = step === "todos" || step === "verificar" || step === "correr";
   const out: Issue[] = [];
   for (const c of blockingCheck(s, assembly)) {
@@ -291,11 +316,11 @@ export function validate(s: FemStudy, step: StepId | "todos", assembly = false):
 }
 
 /** Pode correr se a verificação completa não tiver erros (não exige os passos marcados). */
-export function canRun(s: FemStudy, assembly = false): boolean {
+export function canRun(s: Study, assembly = false): boolean {
   return !validate(s, "todos", assembly).some((i) => i.level === "erro");
 }
 
-export interface EnableCtx { busy?: boolean; study?: FemStudy; assembly?: boolean; running?: boolean; hasResult?: boolean }
+export interface EnableCtx { busy?: boolean; study?: Study; assembly?: boolean; running?: boolean; hasResult?: boolean }
 
 /** O comando está disponível agora? Se não, porquê (para o tooltip do botão). */
 export function isEnabled(cmd: string, ctx: EnableCtx): { ok: boolean; reason: string } {
