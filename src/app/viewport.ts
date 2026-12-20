@@ -422,6 +422,8 @@ export class Viewport {
     this.disposeGroup(this.bodyGroup);
     const prev = this.mesh;
     this.mesh = mesh;
+    // o realce indexa faces/arestas da malha anterior: com outra malha (ou nenhuma) ficaria a apontar para o vazio
+    if (mesh !== prev && (this.hover?.kind === "face" || this.hover?.kind === "edge")) { this.hover = null; this.onHover(null); }
     this.faceMesh = null;
     this.edgeLines = null;
     if (this.loadGlyphList.length && mesh !== prev) this.rebuildLoads();
