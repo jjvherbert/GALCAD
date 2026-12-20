@@ -648,7 +648,6 @@ export function CfdEditor({ s, up, section }: { s: CfdStudy; up: (p: Partial<Cfd
       </>}
       {section === "mesh" && <><div class="row">
         <ExprInput label="Tamanho das células" unit="mm" value={s.mesh.size} onChange={(size) => up({ mesh: { ...s.mesh, size: size ?? 5 } })} />
-        <Field label="Iterações"><input type="number" min="10" value={s.iterations} onChange={(e) => up({ iterations: Number((e.target as HTMLInputElement).value) || 500 })} /></Field>
       </div>
       {s.solver === "openfoam" && (
         <div class="row3">
@@ -657,6 +656,10 @@ export function CfdEditor({ s, up, section }: { s: CfdStudy; up: (p: Partial<Cfd
           <Field label="Camadas"><input type="number" min="0" max="10" value={s.mesh.layers ?? 3} onChange={(e) => up({ mesh: { ...s.mesh, layers: Number((e.target as HTMLInputElement).value) } })} /></Field>
         </div>
       )}
+      </>}
+      {section === "run" && <>
+        <Field label="Iterações"><input type="number" min="10" value={s.iterations} onChange={(e) => up({ iterations: Number((e.target as HTMLInputElement).value) || 500 })} /></Field>
+        <p class="field-hint">Passos do cálculo: mais iterações convergem melhor, mas demoram mais.</p>
       </>}
     </>
   );

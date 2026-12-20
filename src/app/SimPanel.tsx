@@ -38,7 +38,7 @@ export function SimPanel() {
   return (
     <div class="knowledge-panel sim-panel section-panel" key={`${s?.id ?? ""}:${sec}`} onKeyDown={(e) => {
       // Ctrl+Enter conclui o passo (o atalho global ignora os campos, e aqui é dentro deles que se escreve)
-      if (s?.physics === "fem" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); (e.target as HTMLElement).blur?.(); completeAndNext(); }
+      if (s && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); (e.target as HTMLElement).blur?.(); completeAndNext(); }
     }}>
       <div class="pm-head">
         <span class="pm-title">{title}</span>
@@ -48,7 +48,7 @@ export function SimPanel() {
             onClick={() => store.set({ simShowAll: !st.simShowAll })}>Ver tudo</button>
         )}
       </div>
-      {s?.physics === "fem" && <StepBar s={s} section={sec} />}
+      {s && <StepBar s={s} section={sec} />}
       {s?.physics === "fem" && sec === "study" && <StudyTypeSelect s={s} />}
       {s && sec === "study" && <Field label="Nome"><input value={s.name} onChange={(e) => up({ name: (e.target as HTMLInputElement).value })} /></Field>}
       {s?.physics === "fem" && <FemEditor s={s} up={up} assembly={!!asm} section={sec} />}
@@ -60,7 +60,7 @@ export function SimPanel() {
       {s && sec === "convergence" && <ConvergencePanel s={s} />}
       {s && sec === "check" && <CheckPanel s={s} assembly={!!asm} up={up} />}
       {s && (sec === "run" || sec === "results") && <RunBox s={s} doc={docId} part={sec} />}
-      {s?.physics === "fem" && <StepFooter s={s} section={sec} assembly={!!asm} />}
+      {s && <StepFooter s={s} section={sec} assembly={!!asm} />}
       {!s && <div class="sim-empty">
         <p class="field-hint">{physics === "cfd"
           ? "Sem estudo CFD. Crie um em «Novo estudo», no separador «Estudo» da barra."
@@ -77,7 +77,7 @@ const stateClass = (i: StepInfo) => `${STATE_CLASS[i.state]}${i.warn && i.state 
 const stateText = (i: StepInfo) => i.warn && i.state === "concluído" ? "concluído com avisos" : i.state;
 
 /** Progresso dos passos (só indicador): para mudar de passo usa-se a árvore do estudo. */
-function StepBar({ s, section }: { s: FemStudy; section: SimSection }) {
+function StepBar({ s, section }: { s: Study; section: SimSection }) {
   const steps = activeStepStates(s);
   const cur = sectionStep(section);
   return (
@@ -87,7 +87,7 @@ function StepBar({ s, section }: { s: FemStudy; section: SimSection }) {
           <li key={x.id}>
             <span class={`step-dot ${stateClass(x)}${x.id === cur ? " on" : ""}`} aria-current={x.id === cur ? "step" : undefined}
               title={`${k + 1}. ${x.label}: ${stateText(x)}${x.reason ? ` — ${x.reason}` : ""}`}>
-              <span class="n">{x.state === "concluído" ? (x.warn ? "!" : "✓") : k + 1}</span><span class="lb">{stepShort(x.id)}</span>
+              <span class="n">{x.state === "concluído" ? (x.warn ? "!" : "✓") : k + 1}</span><span class="lb">{stepShort(x.id, s.physics)}</span>
             </span>
           </li>
         ))}
@@ -103,7 +103,7 @@ function StudyTypeSelect({ s }: { s: FemStudy }) {
 }
 
 /** Rodapé do passo: o estado (com a razão), o primeiro erro ou aviso e «Concluir e seguir» (Ctrl+Enter). */
-function StepFooter({ s, section, assembly }: { s: FemStudy; section: SimSection; assembly: boolean }) {
+function StepFooter({ s, section, assembly }: { s: Study; section: SimSection; assembly: boolean }) {
   const step = sectionStep(section);
   const info = activeStepStates(s).find((i) => i.id === step);
   if (!info) return null;
