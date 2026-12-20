@@ -16,6 +16,7 @@ import { MaterialsDialog } from "./MaterialsDialog.tsx";
 import { NewStudyDialog } from "./NewStudyDialog.tsx";
 import { ConvergenceDialog } from "./ConvergenceDialog.tsx";
 import { AsmMassDialog } from "./AsmMassDialog.tsx";
+import { InsertComponentDialog } from "./InsertComponentDialog.tsx";
 import { MassBlock, SheetsBlock, StatusBlock } from "./InfoPanel.tsx";
 import { describeName } from "./forms.tsx";
 import { handleKey, runCommand, setCommandViewport } from "./commands.ts";
@@ -77,7 +78,7 @@ function App() {
     "project", "active", "doc", "result", "asmResult", "simResult", "interference", "analysis", "measuring", "dirty", "settings",
     "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
-    "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps",
+    "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps", "showInsert",
     "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "pmiView", "simView", "simHidden", "simSection", "simShowAll", "liveMesh", "liveMeshError", "agent", "simBusy", "advicePreview",
   );
   const host = useRef<HTMLDivElement>(null);
@@ -250,7 +251,7 @@ function App() {
       if (t?.tagName === "SUMMARY" && (e.key === "Enter" || e.key === " ")) return;
       // no esboço, o editor trata as suas teclas; aqui só as de ficheiro
       if (store.state.sketch && !((e.ctrlKey || e.metaKey) && ["s", "o", "n", ","].includes(e.key.toLowerCase()))) return;
-      if (store.state.showVariables || store.state.showSettings || store.state.showMaterials || store.state.showNewStudy || store.state.showConvergence || store.state.showMassProps) return;
+      if (store.state.showVariables || store.state.showSettings || store.state.showMaterials || store.state.showNewStudy || store.state.showConvergence || store.state.showMassProps || store.state.showInsert) return;
       if (handleSeedKey(e)) return;
       handleKey(e);
     };
@@ -315,7 +316,7 @@ function App() {
         <section class="view" style={kind === "drawing" ? { display: "none" } : undefined}>
           <div ref={host} class="viewport" />
           {!st.sketch && <HeadsUpToolbar />}
-          {kind === "assembly" && st.asmResult && !st.asmResult.instances.length && <div class="pick-banner">Montagem vazia: ＋ Inserir (separador Montagem ou árvore) para adicionar peças</div>}
+          {kind === "assembly" && st.asmResult && !st.asmResult.instances.length && <div class="pick-banner">Montagem vazia: Montagem › Inserir para adicionar peças</div>}
           {st.analysis && !st.sketch && <AnalysisPanel />}
           {st.measuring && !st.sketch && kind === "part" && <MeasurePanel />}
           {st.sketch && <SketchEditor key={st.sketch.id} result={r} />}
@@ -350,6 +351,7 @@ function App() {
       {st.showNewStudy && <NewStudyDialog />}
       {st.showConvergence && <ConvergenceDialog />}
       {st.showMassProps && <AsmMassDialog />}
+      {st.showInsert && <InsertComponentDialog />}
       {showProps && <PartPropertiesDialog onClose={() => setShowProps(false)} />}
       {(st.contextMenu || st.shortcutBar || st.orientationMenu) && <div class="overlay-catcher" onPointerDown={() => store.closeOverlays()} onContextMenu={(e) => { e.preventDefault(); store.closeOverlays(); }} />}
       {st.contextMenu && <ContextMenu />}

@@ -29,11 +29,9 @@ export function refLabel(r: MateRef): string {
 
 /** Árvore da montagem (FeatureManager da montagem). */
 export function AssemblyTree() {
-  const st = useStoreKeys("asmResult", "project", "componentEdit", "interference", "active", "insertMenu");
+  const st = useStoreKeys("asmResult", "project", "componentEdit", "interference", "active");
   const a = store.activeAssembly();
   if (!a) return null;
-  const menu = st.insertMenu;
-  const setMenu = (v: boolean) => store.set({ insertMenu: v });
   const r = st.asmResult;
   const p = st.project;
   const srcName = (c: Component) => (c.ref.kind === "part" ? p.parts : p.assemblies).find((x) => x.id === c.ref.id)?.name ?? "?";
@@ -42,16 +40,6 @@ export function AssemblyTree() {
       <div class="tree-head">
         <b>{a.name}</b>
         <span class={`muted ${r && !r.ok ? "err" : ""}`}>{r ? (r.ok ? (r.dof ? pl(r.dof, "grau de liberdade livre", "graus de liberdade livres") : "Totalmente definida") : "Restrições por resolver") : "…"}</span>
-      </div>
-      <div class="dropdown">
-        <button class="small" onClick={() => setMenu(!menu)}>＋ Inserir componente</button>
-        {menu && (
-          <div class="menu" role="menu" onClick={() => setMenu(false)}>
-            {p.parts.map((x) => <button role="menuitem" key={x.id} onClick={() => store.insertComponent({ kind: "part", id: x.id })}>▮ {x.name}</button>)}
-            {p.assemblies.filter((x) => x.id !== a.id).map((x) => <button role="menuitem" key={x.id} onClick={() => store.insertComponent({ kind: "assembly", id: x.id })}>⧉ {x.name}</button>)}
-            {!p.parts.length && p.assemblies.length < 2 && <span class="muted">Sem peças no projeto para inserir.</span>}
-          </div>
-        )}
       </div>
       <h3>Componentes</h3>
       <ul class="tree">
@@ -67,7 +55,7 @@ export function AssemblyTree() {
             {c.ref.kind === "part" && <button class="icon" title="Abrir a peça" aria-label={`Abrir ${srcName(c)}`} onClick={() => store.setActive({ kind: "part", id: c.ref.id })}>↗</button>}
           </li>
         ))}
-        {!a.components.length && <li class="muted">Insira peças ou subconjuntos do projeto.</li>}
+        {!a.components.length && <li class="muted">Insira peças ou subconjuntos em Montagem › Inserir.</li>}
       </ul>
       <h3>Restrições</h3>
       <ul class="tree">
