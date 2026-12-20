@@ -53,6 +53,13 @@ test("rebuild transfere os buffers da malha; sem malha não transfere nada", asy
   assert.deepEqual(empty.transfer, []);
 });
 
+test("rebuild passa a feature em edição e transfere também a malha da ferramenta", async () => {
+  const { svc, calls } = fake({ rebuild: { mesh: mesh(), previewTool: { mesh: mesh(), op: "cut" } } });
+  const r = await run(svc, { type: "rebuild", doc: {}, preview: "f3" });
+  assert.equal(calls[0][1][3], "f3");
+  assert.equal(r.transfer.length, 8);
+});
+
 test("assembly, interference, export, curvature e normals transferem os seus buffers", async () => {
   const { svc } = fake();
   const asm = await run(svc, { type: "assembly", project: {}, asmId: "x" });
@@ -86,7 +93,7 @@ test("a lista de transferência sai sem buffers repetidos", async () => {
 test("cada handler passa os argumentos do pedido ao serviço", async () => {
   const { svc, calls } = fake();
   const doc = {}, parts: never[] = [], project = {};
-  await run(svc, { type: "rebuild", doc, force: true, parts });
+  await run(svc, { type: "rebuild", doc, force: true, parts, preview: "f2" });
   await run(svc, { type: "snapshot", doc, parts, feature: "f1" });
   await run(svc, { type: "studyCase", doc, parts, study: "s1" });
   await run(svc, { type: "panels", doc, parts, faces: ["F1"] });
@@ -101,7 +108,7 @@ test("cada handler passa os argumentos do pedido ao serviço", async () => {
   await run(svc, { type: "meshSeeds", doc, parts, study: "s1" });
   await run(svc, { type: "meshAdvice", doc, parts, study: "s1", worst: [] });
   assert.deepEqual(calls, [
-    ["rebuild", [doc, true, parts]],
+    ["rebuild", [doc, true, parts, "f2"]],
     ["snapshot", [doc, parts, "f1"]],
     ["studyCase", [doc, parts, "s1"]],
     ["panels", [doc, parts, ["F1"]]],

@@ -10,8 +10,12 @@ import type { FeatureStatus } from "./rebuild.ts";
 export type ExportFormat = "step" | "step242" | "stl" | "3mf" | "obj" | "glb";
 
 export type Request =
-  /** `parts`: as outras peças de que esta depende (referências externas), para as reconstruir. */
-  | { type: "rebuild"; doc: CadDocument; force?: boolean; parts?: PartDoc[] }
+  /**
+   * `parts`: as outras peças de que esta depende (referências externas), para as reconstruir.
+   * `preview`: feature em edição; se juntar ou cortar material, a malha é a do estado antes dela
+   * e o volume da ferramenta vem à parte em `previewTool`.
+   */
+  | { type: "rebuild"; doc: CadDocument; force?: boolean; parts?: PartDoc[]; preview?: string }
   | { type: "snapshot"; doc: PartDoc; parts: PartDoc[]; feature: string }
   /** Ficheiros do caso de simulação de um estudo da peça (pré-processador). */
   | { type: "studyCase"; doc: PartDoc; parts: PartDoc[]; study: string }
@@ -236,6 +240,8 @@ export interface RebuildResponse {
   config?: string;
   /** PMI: texto, valor medido, âncora e erros de cada item (Fase 5). */
   pmi?: import("./pmi.ts").PmiState[];
+  /** Volume da ferramenta da feature em edição (pré-visualização translúcida), sem a operação aplicada. */
+  previewTool?: { mesh: MeshData; op: "add" | "cut" };
 }
 
 export interface ExportResponse {
