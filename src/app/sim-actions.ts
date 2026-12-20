@@ -8,7 +8,7 @@ import { store } from "./store.ts";
 import type { SimSection } from "./store-state.ts";
 import { type GeomSnapshot, assemblySnapshot, geomRev, markDonePatch, partSnapshot, stepIssues, studyTypeLabel, touchUser, typeOf, blockingCheck } from "./workflow.ts";
 import { allMaterials } from "./material-library.ts";
-import { type LoadGlyph, loadGlyphs } from "./load-glyphs.ts";
+import { type LoadGlyph, cfdGlyphs, loadGlyphs } from "./load-glyphs.ts";
 import { type ProbeMarker, probeMarkers } from "./probe-markers.ts";
 import { type MaterialColors, materialColors } from "./material-colors.ts";
 import { materialsRev, meshStamp } from "./live-mesh.ts";
@@ -334,16 +334,16 @@ export function conditionFaceColors(): Map<string, number> | null {
   return out;
 }
 
-/** Setas das cargas do estudo estrutural ativo (C1c), com as variáveis do modelo reconstruído. */
+/** Setas das cargas do estudo estrutural ativo (C1c), ou da entrada/saída do CFD, com as variáveis do modelo reconstruído. */
 export function loadGlyphSpecs(): LoadGlyph[] {
   const st = store.state;
-  if (st.workspace !== "fem") return [];
-  const s = activeStudy("fem");
-  if (!s || s.physics !== "fem") return [];
+  if (st.workspace !== "fem" && st.workspace !== "cfd") return [];
+  const s = activeStudy(st.workspace);
+  if (!s || s.physics !== st.workspace) return [];
   const asm = !!store.activeAssembly();
   const key = (n: string) => (asm ? n.replace(/\/(?=[^/]*$)/, "|") : n);
   const vals = st.result?.variables.values ?? {};
-  return loadGlyphs(s, (n) => vals[n], key);
+  return s.physics === "fem" ? loadGlyphs(s, (n) => vals[n], key) : cfdGlyphs(s, (n) => vals[n], key);
 }
 
 /** Pontos de sonda do estudo estrutural ativo (C1c), com as variáveis do modelo reconstruído. */

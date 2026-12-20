@@ -30,6 +30,7 @@ import { contactColors, type ContactColors } from "./contact-colors.ts";
 import { ContactLegend } from "./ContactLegend.tsx";
 import { MaterialLegend } from "./MaterialLegend.tsx";
 import { LoadLegend } from "./LoadLegend.tsx";
+import { ViewportResultLegend } from "./SimResults.tsx";
 import { activeSeedIndex, handleSeedKey, lastSeedPreview, scheduleLiveMesh, scheduleSeedPreview, stepSeed } from "./seed-actions.ts";
 import { LiveMeshStale, SeedHud } from "./SeedHud.tsx";
 import { SimBrowser } from "./SimBrowser.tsx";
@@ -325,7 +326,7 @@ function App() {
           {st.pickTarget && st.pickTarget.field !== "seedtool" && !st.sketch && <div class="pick-banner">Modo de seleção: {st.pickTarget.accept.map((a) => ({ face: "faces", edge: "arestas", plane: "planos", axis: "eixos", region: "regiões", point: "pontos" })[a]).join(" / ")} · Esc para terminar</div>}
           {!st.sketch && /^seed(\d+|tool)$/.test(st.pickTarget?.field ?? "") && <SeedHud />}
           {simWs && !st.sketch && <LiveMeshStale />}
-          {st.workspace === "fem" && !st.sketch && <div class="vp-legends">{matColors && <MaterialLegend colors={matColors} />}{contacts && <ContactLegend colors={contacts} />}<LoadLegend /></div>}
+          {simWs && !st.sketch && <div class="vp-legends">{st.workspace === "fem" && matColors && <MaterialLegend colors={matColors} />}{st.workspace === "fem" && contacts && <ContactLegend colors={contacts} />}<ViewportResultLegend /><LoadLegend /></div>}
         </section>
         {simWs && kind !== "drawing" && <aside class="side side-right ws-side" key={`ws-r-${st.workspace}`}><SimPanel /></aside>}
       </div>
