@@ -370,6 +370,14 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .modal.family { width: min(420px, calc(100vw - 32px)); }
 .modal.mass { width: min(420px, calc(100vw - 32px)); }
 .modal.mass .info h3 { display: none; }
+.modal.insert { width: min(460px, calc(100vw - 32px)); display: grid; gap: 8px; }
+.modal.insert input[type="search"] { width: 100%; }
+.modal.insert ul { list-style: none; margin: 0; padding: 0; max-height: min(360px, 50vh); overflow: auto; }
+.modal.insert button.link { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 5px 8px; border-radius: 6px; color: inherit; cursor: pointer; min-height: 32px; }
+.modal.insert button.link.cur, .modal.insert button.link:focus-visible { background: var(--hover, rgb(127 127 127 / 0.12)); }
+.modal.insert .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal.insert .kind, .modal.insert .muted { color: var(--muted); }
+.modal.insert p { margin: 0; }
 .modal.new-study { width: min(640px, calc(100vw - 32px)); }
 .modal.convergence { width: min(620px, calc(100vw - 32px)); display: grid; gap: 6px; }
 .modal-head { display: flex; align-items: center; gap: 8px; }

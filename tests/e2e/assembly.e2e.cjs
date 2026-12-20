@@ -98,6 +98,24 @@ async function main() {
     check("aceitar uma sugestão", (await p.$$(".sug")).length === nSug - 1 && /Processo/.test(await p.textContent(".bom-table")));
     await p.click(".bom-panel button:has-text('Árvore')");
 
+    // inserir componente: entrada única em Montagem › Inserir, pop-up com pesquisa
+    check("árvore sem lista de inserir", !(await p.$(".assembly-tree .dropdown")));
+    const nCubo = ((await p.textContent(".assembly-tree")).match(/Cubo<\d+>/g) ?? []).length;
+    await p.click("[role=tab]:has-text('Montagem')");
+    await p.click(".commands button[title^='Inserir componente']");
+    await p.waitForSelector(".modal.insert");
+    check("inserir abre pop-up com pesquisa", await p.$eval(".modal.insert input[type=search]", (e) => e === document.activeElement));
+    await p.keyboard.type("cubo"); await p.waitForTimeout(150);
+    const opts = await p.$$eval(".modal.insert [role=option]", (els) => els.map((e) => e.textContent));
+    check("pesquisa filtra a lista", opts.length === 1 && /Cubo/.test(opts[0]), opts.join(" | "));
+    await p.keyboard.press("Enter"); await settle();
+    const nCubo2 = ((await p.textContent(".assembly-tree")).match(/Cubo<\d+>/g) ?? []).length;
+    check("inserir pela pesquisa acrescenta componente", !(await p.$(".modal.insert")) && nCubo2 === nCubo + 1, `${nCubo} → ${nCubo2}`);
+    await p.click(".commands button[title^='Inserir componente']");
+    await p.waitForSelector(".modal.insert");
+    await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+    check("pop-up de inserir fecha com Esc", !(await p.$(".modal.insert")));
+
     // nova peça e voltar
     await p.click(".doc-tab:has-text('Base')"); await settle();
     check("voltar à peça", /Extrusão1/.test(await p.textContent(".side")));
