@@ -297,7 +297,7 @@ export function FeatureTree() {
         {win ? entries.slice(win.start, win.end) : entries}
         {win && win.end < entries.length && <li key="v-baixo" class="vspace" aria-hidden="true" style={{ height: `${(entries.length - win.end) * rowH.current}px` }} />}
       </ul>
-      {!doc.features.length && <p class="muted empty">Comece por um <b>Esboço</b> num plano, ou importe um STEP ou STL.</p>}
+      {!doc.features.length && !sketch && <p class="muted empty">Comece por um <b>Esboço</b> num plano, ou importe um STEP ou STL.</p>}
       {family && doc.features.some((f) => f.id === family) && <FamilyDialog id={family} onClose={() => setFamily(null)} />}
     </div>
   );

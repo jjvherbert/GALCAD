@@ -127,7 +127,7 @@ export function Toolbar() {
         {/* botão de reconstrução só onde se modela (como no SolidWorks); Ctrl+B funciona em todo o lado */}
         {st.workspace === "design" && st.active.kind !== "drawing" && <button title="Reconstruir o modelo (Ctrl+B)" aria-label="Reconstruir" onClick={() => runCommand("edit.rebuild")}>⟳</button>}
         <button title="Definições (Ctrl+,)" aria-label="Definições" onClick={() => runCommand("edit.settings")}>⚙</button>
-        <button title="Barra de atalhos (S)" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); openShortcutBar([r.left, r.bottom + 4]); }} aria-label="Comandos">🔍<span class="tb-lb"> Comandos <kbd>S</kbd></span></button>
+        <button title={sketching ? "Barra de atalhos" : "Barra de atalhos (S)"} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); openShortcutBar([r.left, r.bottom + 4]); }} aria-label="Comandos">🔍<span class="tb-lb"> Comandos{!sketching && <> <kbd>S</kbd></>}</span></button>
         <nav class="tabs" role="tablist" aria-label="CommandManager">
           {tabs.map((t) => <button key={t.id} role="tab" aria-selected={current.id === t.id} class={current.id === t.id ? "on" : ""} onClick={() => { if (sketching) { setSkTab(t.id); return; } setTab({ ...tabs0, [key]: t.id }); const sec = tabSection(st.workspace, t.id); if (sim && sec) openSimSection(sec); }}>{t.label}</button>)}
         </nav>
