@@ -281,7 +281,7 @@ function App() {
         {simWs && kind !== "drawing" && <aside class="side ws-side" key={`ws-${st.workspace}`}><SimBrowser /></aside>}
         {!simWs && kind === "assembly" && (
           <aside class="side">
-            {st.mateEdit ? <MatePanel /> : st.componentEdit ? <ComponentPanel /> : st.sidePanel === "bom" ? <BomPanel /> : (
+            {st.mateEdit ? <MatePanel /> : st.componentEdit ? <ComponentPanel /> : (
               <AssemblyTree />
             )}
           </aside>
@@ -327,6 +327,7 @@ function App() {
         </section>
         {simWs && kind !== "drawing" && <aside class="side side-right ws-side" key={`ws-r-${st.workspace}`}><SimPanel /></aside>}
       </div>
+      {!simWs && kind === "assembly" && st.sidePanel === "bom" && <BomPanel />}
       <footer class="statusbar" data-rebuild={st.rebuildPending ? "pending" : "idle"}>
         {/* texto curto para quem modela; o tempo e o aproveitamento da cache ficam na dica (e em data-reused para os testes) */}
         <span class={st.busy || st.kernelBusy ? "busy" : ""} title={r && !st.busy && !st.kernelBusy ? `Reconstruído em ${r.ms} ms; ${r.reused} reaproveitadas da reconstrução anterior` : undefined} data-reused={r?.reused}>{st.busy ? "A reconstruir…" : st.kernelBusy ? "Núcleo ocupado…" : r ? "Reconstruído" : "A carregar o núcleo geométrico…"}</span>
