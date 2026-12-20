@@ -18,6 +18,7 @@ import { type Theme, themes } from "./viewport-style.ts";
 import { type SimView, stepSimAnim } from "./viewport-sim.ts";
 import type { PlaneMesh } from "./viewport-scene.ts";
 import type { PoleNet } from "./viewport-poles.ts";
+import * as handle from "./viewport-handle.ts";
 import type { PmiItem, PmiLabel } from "./viewport-pmi.ts";
 import * as select from "./viewport-select.ts";
 import type { Hit, RegionMesh } from "./viewport-select.ts";
@@ -102,6 +103,11 @@ export class Viewport {
   poleAxis: "free" | "X" | "Y" | "Z" = "free";
   onPoleSelect: (i: number, j: number) => void = () => {};
   onPoleMoved: (i: number, j: number, d: Vec3) => void = () => {};
+  private handleGroup = new THREE.Group();
+  /** Seta de profundidade da extrusão em edição (vem da pré-visualização); null = não há. */
+  get depthHandle(): handle.DepthHandle | null { return this.previewTool?.handle ?? null; }
+  /** Fim do arrasto da seta: profundidade nova (mm). */
+  onHandleMoved: (depth: number) => void = () => {};
   mats: content.FaceMats = { shaded: null, zebra: null, highlight: null };
   settings: Settings;
 
@@ -166,6 +172,7 @@ export class Viewport {
       this.stepAnim(); this.stepFlash(); if (this.animate) stepSimAnim(this.simGroup, performance.now()); this.renderer.render(this.scene, this.camera); this.placePmi();
       placeSeedLabels(this.seedLabels, this.camera, this.renderer.domElement);
       placeSeedLabels(this.probeLabels, this.camera, this.renderer.domElement);
+      this.placeHandleTip();
     });
   }
 
@@ -449,6 +456,23 @@ export class Viewport {
     if (!this.toolGroup.parent) this.scene.add(this.toolGroup);
     if (t) content.buildTool(this.toolGroup, t.mesh, t.op === "cut" ? this.theme.cut : this.theme.preview);
     this.el.dataset.previewTool = t?.op ?? "";
+    this.drawHandle();
+  }
+
+  /** Desenha a seta de profundidade; `depth` = valor provisório durante o arrasto. */
+  drawHandle(depth?: number) {
+    this.disposeGroup(this.handleGroup);
+    if (!this.handleGroup.parent) this.scene.add(this.handleGroup);
+    handle.drawHandle(this.handleGroup, this.depthHandle, this.previewTool?.op === "cut" ? this.theme.cut : 0xd97706, this.el.dataset, depth);
+    this.handleDrag = depth;
+  }
+
+  private handleDrag: number | undefined;
+  /** Publica a posição da ponta no ecrã (muda com a câmara), para os testes de interface a arrastarem. */
+  private placeHandleTip() {
+    const h = this.depthHandle;
+    const s = h ? handle.tipOnScreen(h, this.camera, this.renderer.domElement, this.handleDrag).join(",") : "";
+    if (this.el.dataset.handleTip !== s) this.el.dataset.handleTip = s;
   }
 
   /** Mostra as regiões escolhíveis de um esboço (contornos selecionados), por cima do modelo. */

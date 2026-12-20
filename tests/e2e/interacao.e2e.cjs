@@ -98,6 +98,20 @@ async function main() {
       await p.waitForFunction(() => document.querySelector(".viewport").dataset.previewTool === "add", null, { timeout: 15000 }).catch(() => {});
       check("pré-visualização: volume da ferramenta a acrescentar", (await ds(p, "previewTool")) === "add", await ds(p, "previewTool"));
       check("o corpo mostrado é o de antes da feature (sem faces dela)", Number(await ds(p, "previewFaces")) === 0, await ds(p, "previewFaces"));
+      // seta de profundidade: arrastar a ponta muda o campo «Profundidade»
+      await until(p, () => !!document.querySelector(".viewport").dataset.handleTip);
+      const arrow = String(await ds(p, "handleTip") || "");
+      check("seta de profundidade publicada", /^-?\d+,-?\d+$/.test(arrow), arrow);
+      if (arrow) {
+        const [tx, ty] = arrow.split(",").map(Number);
+        await p.mouse.move(tx, ty); await p.mouse.down();
+        for (let i = 1; i <= 8; i++) await p.mouse.move(tx, ty - i * 6);
+        await p.mouse.up();
+        const depthSel = ".property-panel label.field:has-text('Profundidade') input";
+        await p.waitForFunction((s) => document.querySelector(s)?.value !== "35", depthSel, { timeout: 5000 }).catch(() => {});
+        const dv = await p.$eval(depthSel, (e) => e.value);
+        check("arrastar a seta muda a profundidade", dv !== "35" && Number(dv) > 0, dv);
+      }
       check("o cartão começa fechado", (await p.$eval(".help-card", (e) => e.open)) === false);
       await p.click(".help-card summary");
       const helpSaved = (v) => p.evaluate((x) => JSON.parse(localStorage.getItem("cad-prototipo:settings") || "{}").helpExpanded === x, v);

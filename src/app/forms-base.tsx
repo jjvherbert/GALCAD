@@ -29,8 +29,11 @@ export function Field({ label, children, hint }: { label: string; children: Comp
 }
 
 /** Campo numérico que aceita expressões com variáveis ("L/2", "10 cm"). */
-export function ExprInput({ label, value, onChange, unit = "mm", allowEmpty, free }: { label: string; value: Expr | undefined; onChange: (v: Expr | undefined) => void; unit?: string; allowEmpty?: boolean; free?: string[] }) {
+export function ExprInput({ label, value, onChange, unit = "mm", allowEmpty, free, autoFocus }: { label: string; value: Expr | undefined; onChange: (v: Expr | undefined) => void; unit?: string; allowEmpty?: boolean; free?: string[]; autoFocus?: boolean }) {
   const st = useStoreKeys("result");
+  const input = useRef<HTMLInputElement>(null);
+  // só ao montar: o campo aparece por uma ação do utilizador (p. ex. ligar uma opção)
+  useEffect(() => { if (autoFocus) input.current?.focus(); }, []);
   const text = value === undefined ? "" : String(value);
   let shown = "", err = "";
   if (text.trim()) {
@@ -43,7 +46,7 @@ export function ExprInput({ label, value, onChange, unit = "mm", allowEmpty, fre
   return (
     <Field label={label} hint={err || shown}>
       <div class={`expr ${err ? "invalid" : ""}`}>
-        <input value={text} spellcheck={false} aria-invalid={!!err}
+        <input ref={input} value={text} spellcheck={false} aria-invalid={!!err}
           onInput={(e) => {
             const t = (e.target as HTMLInputElement).value;
             const num = Number(t.replace(",", "."));
