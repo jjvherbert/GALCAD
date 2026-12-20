@@ -6,7 +6,7 @@ import { FeatureTip, HELP } from "./featurehelp.tsx";
 import { EXPORTS } from "./fileio.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { runBlocker } from "./sim-actions.ts";
-import { SECTION_TAB, TAB_SECTION, WORKSPACES, goToBlocker, modelingAllowed, openSimSection, setWorkspace, workspaceDef, workspaceTabs } from "./workspaces.ts";
+import { WORKSPACES, goToBlocker, modelingAllowed, openSimSection, sectionTab, setWorkspace, tabSection, workspaceDef, workspaceTabs } from "./workspaces.ts";
 import logo from "../../desktop/brand/splash-logo.png";
 
 
@@ -78,14 +78,14 @@ export function Toolbar() {
   };
 
   const ws = workspaceDef(st.workspace);
-  const tabs = workspaceTabs(st.workspace, st.active.kind).filter((t) => t.groups.some((g) => g.ids.length > 0)); // sem o separador «Módulos» vazio
+  const tabs = workspaceTabs(st.workspace, st.active.kind).filter((t) => t.hint || t.groups.some((g) => g.ids.length > 0)); // sem o separador «Módulos» vazio
   // separador escolhido por espaço de trabalho (cada espaço lembra o seu)
   const key = `${st.workspace}:${st.active.kind}`;
   // com um esboço aberto a aba Esboço passa à frente (como o SolidWorks ao editar um esboço);
   // na simulação o separador segue a secção ativa (o CFD não tem «Propriedades»: cai no último escolhido)
   const sim = st.workspace === "fem" || st.workspace === "cfd";
   const tipBlock = tip?.id === "sim.run" && !busy ? runBlocker() : null;
-  const current = (sketching ? tabs.find((t) => t.id === skTab) ?? tabs.find((t) => t.id === "sketch") : undefined) ?? (sim ? tabs.find((t) => t.id === SECTION_TAB[st.simSection]) : undefined) ?? tabs.find((t) => t.id === tabs0[key]) ?? (st.workspace === "fem" ? tabs.find((t) => t.id === "loads") : undefined) ?? tabs[0];
+  const current = (sketching ? tabs.find((t) => t.id === skTab) ?? tabs.find((t) => t.id === "sketch") : undefined) ?? (sim ? tabs.find((t) => t.id === sectionTab(st.workspace, st.simSection)) : undefined) ?? tabs.find((t) => t.id === tabs0[key]) ?? (st.workspace === "fem" ? tabs.find((t) => t.id === "loads") : undefined) ?? tabs[0];
   return (
     <header class="toolbar" style={{ "--ws-accent": ws.accent }} onClick={() => menu && setMenu(null)}>
       <div class="tb-row">
@@ -129,7 +129,7 @@ export function Toolbar() {
         <button title="Definições (Ctrl+,)" aria-label="Definições" onClick={() => runCommand("edit.settings")}>⚙</button>
         <button title="Barra de atalhos (S)" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); openShortcutBar([r.left, r.bottom + 4]); }} aria-label="Comandos">🔍<span class="tb-lb"> Comandos <kbd>S</kbd></span></button>
         <nav class="tabs" role="tablist" aria-label="CommandManager">
-          {tabs.map((t) => <button key={t.id} role="tab" aria-selected={current.id === t.id} class={current.id === t.id ? "on" : ""} onClick={() => { if (sketching) { setSkTab(t.id); return; } setTab({ ...tabs0, [key]: t.id }); const sec = TAB_SECTION[t.id]; if (sim && sec) openSimSection(sec); }}>{t.label}</button>)}
+          {tabs.map((t) => <button key={t.id} role="tab" aria-selected={current.id === t.id} class={current.id === t.id ? "on" : ""} onClick={() => { if (sketching) { setSkTab(t.id); return; } setTab({ ...tabs0, [key]: t.id }); const sec = tabSection(st.workspace, t.id); if (sim && sec) openSimSection(sec); }}>{t.label}</button>)}
         </nav>
       </div>
       {/* a chave refaz o painel a cada mudança: os grupos entram com a animação de transição */}
@@ -138,6 +138,7 @@ export function Toolbar() {
         {current.groups.map((g) => (
           <div class="group" key={g.title} aria-label={g.title}>{g.ids.map(cmdButton)}</div>
         ))}
+        {current.hint && <p class="tb-hint">{current.hint}</p>}
       </div>
       {tip && HELP[tip.id] && <FeatureTip h={{ ...HELP[tip.id], what: `${HELP[tip.id].what}${commandById.get(tip.id)?.keys?.[0] ? ` Atalho: ${commandById.get(tip.id)!.keys![0]}.` : ""}` }} note={tip.id === "sim.run" ? tipBlock && `Falta: ${tipBlock.reason}${tipBlock.section ? " (clique para lá ir)" : ""}` : undefined} x={tip.x} y={tip.y} />}
     </header>

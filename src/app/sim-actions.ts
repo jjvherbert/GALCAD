@@ -35,8 +35,8 @@ export function saveStudies(next: Study[], label = "Estudos", merge = true) {
 
 /** `label` dá à alteração um passo de desfazer próprio (sem se fundir com as edições contínuas dos campos). */
 export function updateStudy(id: string, patch: Partial<Study>, label?: string) {
-  // no FEM, mexer num campo de um passo ainda sem carimbo põe-no «em curso» (fluxo guiado)
-  saveStudies(activeStudies().map((x) => (x.id === id ? ({ ...x, ...patch, ...(x.physics === "fem" ? touchUser(x, patch as Partial<FemStudy>) : undefined) } as Study) : x)), label, !label);
+  // mexer num campo de um passo ainda sem carimbo põe-no «em curso» (fluxo guiado)
+  saveStudies(activeStudies().map((x) => (x.id === id ? ({ ...x, ...patch, ...touchUser(x, patch) } as Study) : x)), label, !label);
 }
 
 /** Geometria do documento ativo para os carimbos dos passos: a peça, ou a montagem com a revisão de cada peça. */
@@ -152,7 +152,7 @@ export async function runActiveStudy(meshOnly = false, o: { live?: boolean } = {
     const { result } = meshOnly ? await previewStudyMesh(s.id, st.agent.url, st.agent.token, opts) : await runStudy(s.id, st.agent.url, st.agent.token, conv, opts);
     store.set({ simResult: { doc, studyId: s.id, result, ...(full ? { full } : {}) }, liveMeshError: null, simView: { field: 0, disp: 0, scale: 0, hidden: [] }, simHidden: false, message: `${meshOnly ? "Malha gerada" : result.convergence ? "Convergência calculada" : "Calculado"} em ${result.seconds.toFixed(1)} s`, ...(!o.live && (st.workspace === "fem" || st.workspace === "cfd") ? { simSection: meshOnly ? "mesh" : "results", ...(result.convergence ? { showConvergence: true } : {}) } : {}) });
     // cálculo feito: os passos «Verificar» e «Correr» ficam concluídos com a geometria e os dados de agora
-    if (!meshOnly && s.physics === "fem") markStepsDone(s.id, ["verificar", "correr"]);
+    if (!meshOnly) markStepsDone(s.id, ["verificar", "correr"]);
     // o estudo de convergência fica guardado no estudo (últimos 6) para consultar, comparar e exportar
     if (result.convergence) {
       const cur = activeStudies().find((x) => x.id === s.id);
@@ -176,13 +176,13 @@ export async function runActiveStudy(meshOnly = false, o: { live?: boolean } = {
   }
 }
 
-/** Marca passos do fluxo guiado como concluídos no estudo FEM indicado (carimbo com os dados atuais; com avisos, fica «concluído com avisos»). */
+/** Marca passos do fluxo guiado como concluídos no estudo indicado (carimbo com os dados atuais; com avisos, fica «concluído com avisos»). */
 export function markStepsDone(id: string, steps: Parameters<typeof markDonePatch>[1][], label = "Concluir passo") {
   const asm = !!store.activeAssembly();
   const geom = currentGeom();
   saveStudies(activeStudies().map((x) => {
-    if (x.id !== id || x.physics !== "fem") return x;
-    let n: FemStudy = x;
+    if (x.id !== id) return x;
+    let n: Study = x;
     for (const step of steps) n = { ...n, ...markDonePatch(n, step, geom, asm, stepIssues(n, step, asm).warnings.length > 0) };
     return n;
   }), label);
