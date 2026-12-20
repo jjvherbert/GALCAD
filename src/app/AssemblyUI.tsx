@@ -59,9 +59,9 @@ export function AssemblyTree() {
           <li key={c.id} class={`feat ${c.suppressed ? "suppressed" : ""} ${st.componentEdit === c.id ? "selected" : ""}`}
             onMouseEnter={() => store.set({ hoverFeature: `@${c.id}` })} onMouseLeave={() => store.set({ hoverFeature: null })}
             onDblClick={() => store.set({ componentEdit: c.id })} title={`${c.name} · ${srcName(c)}`}>
-            <span class="ic">{c.ref.kind === "part" ? "▮" : "⧉"}</span>
-            <span class="name">{(c.fixed ?? i === 0) ? "(f) " : ""}{c.name}</span>
-            <span class="muted">{srcName(c)}{r?.partErrors[partKey(c)] ? " ⚠" : ""}</span>
+            <span class="ic" title={c.ref.kind === "part" ? "Peça" : "Subconjunto"}>{c.ref.kind === "part" ? "▮" : "⧉"}</span>
+            <span class="name">{(c.fixed ?? i === 0) && <span title="Fixo: não se move com as restrições">(f) </span>}{c.name}</span>
+            <span class="muted">{srcName(c)}{r?.partErrors[partKey(c)] ? <span class="warn" title={`${pl(r.partErrors[partKey(c)], "operação com erro", "operações com erro")} na peça`}> ⚠</span> : ""}</span>
             <span class="grow" />
             <button class="icon" title="Propriedades do componente" aria-label={`Propriedades de ${c.name}`} onClick={() => store.set({ componentEdit: c.id })}>⚙</button>
             {c.ref.kind === "part" && <button class="icon" title="Abrir a peça" aria-label={`Abrir ${srcName(c)}`} onClick={() => store.setActive({ kind: "part", id: c.ref.id })}>↗</button>}
@@ -77,7 +77,7 @@ export function AssemblyTree() {
             <li key={m.id} class={`feat ${m.suppressed ? "suppressed" : s && !s.ok ? "error" : ""}`} title={s?.error ?? `${refLabel(m.a)}\n${refLabel(m.b)}`} onDblClick={() => store.editMate(m.id)}>
               <span class="ic">{MATE_ICONS[m.kind]}</span>
               <span class="name">{m.name}</span>
-              {s && !s.ok && <span class="err">✕</span>}
+              {s && !s.ok && <span class="err" title={s.error ?? "Restrição não cumprida"}>✕</span>}
               <span class="grow" />
               <button class="icon" title="Editar" aria-label={`Editar ${m.name}`} onClick={() => store.editMate(m.id)}>✎</button>
               <button class="icon" title={m.suppressed ? "Reativar" : "Suprimir"} aria-label={`${m.suppressed ? "Reativar" : "Suprimir"} ${m.name}`} onClick={() => store.toggleMate(m.id)}>{m.suppressed ? "▶" : "⏸"}</button>
@@ -178,7 +178,8 @@ export function MatePanel() {
       <MateRefField field="mateB" label="Referência 2" value={m.b} onChange={(b) => up({ b })} />
       {needsValue && <ExprInput label={m.kind === "angle" ? "Ângulo" : "Distância"} unit={m.kind === "angle" ? "°" : "mm"} value={m.value} onChange={(value) => up({ value })} />}
       {m.kind !== "lock" && m.kind !== "perpendicular" && (
-        <Select label="Alinhamento" value={m.align ?? "default"} options={[["default", "Automático (faces frente a frente; eixos livres)"], ["anti", "Anti-alinhado"], ["aligned", "Alinhado"]]}
+        <Select label="Alinhamento" value={m.align ?? "default"} options={[["default", "Automático"], ["aligned", "Alinhado"], ["anti", "Oposto"]]}
+          title="Automático: faces planas frente a frente; eixos sem sentido imposto"
           onChange={(v) => up({ align: v === "default" ? undefined : (v as "aligned" | "anti") })} />
       )}
       {missing ? <p class="muted">Escolha a referência {missing} no modelo.</p> : status && (status.ok ? <p class="ok">✓ Cumprido</p> : <p class="err" role="alert">✕ {status.error ?? `Não cumprido (resíduo ${fmt(status.residual, 4)})`}</p>)}
@@ -187,8 +188,14 @@ export function MatePanel() {
   );
 }
 
+/** Estado do componente em texto (a árvore mostra-o só com ícones). */
+function compState(c: Component, idx: number, errors: number): string {
+  return [c.ref.kind === "part" ? "Peça" : "Subconjunto", (c.fixed ?? idx === 0) ? "fixo" : "flutuante", c.suppressed && "suprimido",
+    errors > 0 && pl(errors, "operação com erro", "operações com erro")].filter(Boolean).join(" · ");
+}
+
 export function ComponentPanel() {
-  const st = useStoreKeys("componentEdit", "project", "active");
+  const st = useStoreKeys("componentEdit", "project", "active", "asmResult");
   const a = store.activeAssembly();
   const c = a?.components.find((x) => x.id === st.componentEdit);
   if (!a || !c) return null;
@@ -205,6 +212,7 @@ export function ComponentPanel() {
         <h2>{c.name}</h2>
         <div class="actions"><button class="primary" onClick={() => store.set({ componentEdit: null })} title="Fechar (as alterações já estão aplicadas)">✓ Fechar</button></div>
       </header>
+      <p class="muted comp-state">{compState(c, idx, st.asmResult?.partErrors[partKey(c)] ?? 0)}</p>
       <Field label="Nome"><input value={c.name} onChange={(ev) => set({ name: (ev.target as HTMLInputElement).value })} /></Field>
       <Check label="Fixo (não se move com as restrições)" value={c.fixed ?? idx === 0} onChange={(fixed) => set({ fixed })} />
       {(() => {

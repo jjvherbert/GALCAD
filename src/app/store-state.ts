@@ -106,6 +106,8 @@ export interface State {
   showNewStudy: boolean;
   /** Pop-up «Convergência da malha» (Malha › Convergência) aberto. */
   showConvergence: boolean;
+  /** Pop-up «Propriedades de massa» da montagem (Avaliar) aberto. */
+  showMassProps: boolean;
   fileName: string;
   dirty: boolean;
   /** Sobreposições da interface (posições em coordenadas do ecrã). */
@@ -203,7 +205,7 @@ export const SESSION_KEYS = [
   "advicePreview", "sketchTool", "sketchActive",
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [
-  "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "materialTarget", "showNewStudy", "showConvergence",
+  "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "materialTarget", "showNewStudy", "showConvergence", "showMassProps",
   "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "settings", "userMaterials", "pmiView", "simView", "simHidden", "simShowAll", "liveMesh",
   "liveMeshError", "partitionCheck", "agent", "simBusy", "simProgress", "measuring",
 ] as const satisfies readonly (keyof State)[];

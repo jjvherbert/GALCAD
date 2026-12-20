@@ -368,6 +368,8 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 /* Definições */
 .modal.settings { width: min(560px, calc(100vw - 32px)); }
 .modal.family { width: min(420px, calc(100vw - 32px)); }
+.modal.mass { width: min(420px, calc(100vw - 32px)); }
+.modal.mass .info h3 { display: none; }
 .modal.new-study { width: min(640px, calc(100vw - 32px)); }
 .modal.convergence { width: min(620px, calc(100vw - 32px)); display: grid; gap: 6px; }
 .modal-head { display: flex; align-items: center; gap: 8px; }

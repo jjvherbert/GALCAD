@@ -226,6 +226,7 @@ export const COMMANDS: Command[] = [
   { id: "asm.insert", label: "Inserir componente (peça ou subconjunto)", short: "Inserir", group: "Montagem", icon: "＋", run: () => { if (store.state.active.kind === "assembly") store.set({ insertMenu: !store.state.insertMenu, mateEdit: null, componentEdit: null }); } },
   { id: "asm.bom", label: "Lista de materiais (BOM) e assistente", short: "BOM", group: "Montagem", icon: "☰", run: () => { if (store.state.active.kind === "assembly") store.set({ sidePanel: store.state.sidePanel === "bom" ? null : "bom", mateEdit: null, componentEdit: null }); } },
   { id: "asm.interference", label: "Deteção de interferências", short: "Interferências", group: "Montagem", icon: "⧯", run: () => { if (store.state.active.kind === "assembly") void store.checkInterference(); } },
+  { id: "asm.massProps", label: "Propriedades de massa da montagem", short: "Massa", group: "Montagem", icon: "⚖", run: () => { if (store.state.active.kind === "assembly") store.set({ showMassProps: true }); } },
   // desenho
   ...([
     ["dr.view.projected", "Vista projetada", "⊞", "projected"], ["dr.view.section", "Vista de corte", "⊟", "section"], ["dr.view.detail", "Vista de pormenor", "⊙", "detail"], ["dr.view.aux", "Vista auxiliar", "⟋", "auxiliary"],
