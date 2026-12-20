@@ -65,6 +65,30 @@ export function buildOverlay(group: THREE.Group, meshes: MeshData[]) {
   }
 }
 
+/**
+ * Volume da ferramenta da feature em edição (pré-visualização como no SolidWorks): faces translúcidas
+ * e arestas na cor dada. Duas passagens — uma ténue que se vê através do corpo (um corte fica quase
+ * todo dentro dele) e outra normal — para o volume ler-se sem esconder o corpo original.
+ */
+export function buildTool(group: THREE.Group, mesh: MeshData, color: number) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(mesh.vertices, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(mesh.normals, 3));
+  g.setIndex(new THREE.BufferAttribute(mesh.triangles, 1));
+  const face = (hidden: boolean) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, metalness: 0, roughness: 0.7, transparent: true, opacity: hidden ? 0.14 : 0.3, depthWrite: false, depthTest: !hidden, side: THREE.DoubleSide });
+  const hiddenFaces = new THREE.Mesh(g, face(true));
+  const faces = new THREE.Mesh(g, face(false));
+  faces.userData.shared = true; // a geometria é a mesma das faces escondidas (liberta-se uma vez)
+  const eg = new THREE.BufferGeometry();
+  eg.setAttribute("position", new THREE.BufferAttribute(mesh.lines, 3));
+  const hiddenEdges = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.45, depthTest: false }));
+  const edges = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color }));
+  edges.userData.shared = true;
+  hiddenFaces.renderOrder = hiddenEdges.renderOrder = 4;
+  faces.renderOrder = edges.renderOrder = 5;
+  group.add(hiddenFaces, faces, hiddenEdges, edges);
+}
+
 /** Regiões escolhíveis de um esboço (no referencial do esboço) em `group`, por cima do modelo. */
 export function buildRegions(group: THREE.Group, sketch: string, view: RebuildResponse["sketches"][string]): RegionMesh[] {
   const out: RegionMesh[] = [];

@@ -188,8 +188,9 @@ export class KernelClient {
     }
   }
 
-  rebuild(doc: CadDocument, force = false, parts: PartDoc[] = []): Promise<RebuildResponse | null> {
-    return this.coalesce<RebuildResponse>({ type: "rebuild", doc, parts }, force);
+  /** `preview`: feature em edição, para a pré-visualização translúcida da ferramenta. */
+  rebuild(doc: CadDocument, force = false, parts: PartDoc[] = [], preview?: string): Promise<RebuildResponse | null> {
+    return this.coalesce<RebuildResponse>({ type: "rebuild", doc, parts, preview }, force);
   }
 
   studyCase(doc: PartDoc, parts: PartDoc[], study: string): Promise<StudyCaseResponse> {
