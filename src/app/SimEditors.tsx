@@ -10,6 +10,7 @@ import { addSeed, seedBiasName } from "./seed-actions.ts";
 import { PlaneSelect, SketchSelect } from "./forms-select.tsx";
 import { ShellEditor } from "./ShellEditor.tsx";
 import { LiveMeshToggle } from "./SeedHud.tsx";
+import { seedRefCount } from "./seed-tool.ts";
 import { conditionName, conditionOption } from "../sim/terms.ts";
 import { pl } from "../doc/plural.ts";
 
@@ -126,9 +127,9 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
           <button class="small" title="Escolher, atribuir e gerir materiais" onClick={() => store.set({ showMaterials: true, materialTarget: null })}>Material…</button>
         </div>
         <div class="row3">
-          <Field label="Módulo de Young E (MPa)"><NumInput value={m.E} onValue={(v) => up({ material: { ...m, name: "Personalizado", E: v } })} /></Field>
-          <Field label="Coeficiente de Poisson ν"><NumInput value={m.nu} onValue={(v) => up({ material: { ...m, name: "Personalizado", nu: v } })} /></Field>
-          <Field label="Massa volúmica ρ (g/cm³)"><NumInput value={m.density} onValue={(v) => up({ material: { ...m, name: "Personalizado", density: v } })} /></Field>
+          <Field label="Módulo de Young E (MPa)"><NumInput value={m.E} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, E: v } })} /></Field>
+          <Field label="Coeficiente de Poisson ν"><NumInput value={m.nu} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, nu: v } })} /></Field>
+          <Field label="Massa volúmica ρ (g/cm³)"><NumInput value={m.density} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, density: v } })} /></Field>
         </div>
         <div class="row3">
           <Field label="Condutividade (W/(m·K))"><NumInput value={m.k} onValue={(v) => up({ material: { ...m, k: v } })} /></Field>
@@ -140,6 +141,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
         {s.nonlinear?.plasticity && (curve
           ? <p class="field-hint">Curva σ–εp com {curve.length} pontos, de {curve[0][0]} a {curve[curve.length - 1][0]} MPa; plástico perfeito depois do último. Edita-se em «Material…».</p>
           : <p class="field-hint">O módulo tangente de referência é aproximado (≈ E/100). Se a plasticidade for decisiva, use a curva do certificado em «Material…».</p>)}
+        {m.name === "Personalizado" && <p class="field-hint">Valores alterados aqui só valem neste estudo. Para os reutilizar, guarde-os em «Material…».</p>}
         {m.source && <p class="muted">{m.source}</p>}
       </fieldset>}
       {section === "conditions" && <>
@@ -441,7 +443,7 @@ function SeedRow({ sd, i, onChange, onRemove }: { sd: MeshSeed; i: number; onCha
       <div class="kw-head">
         <span class="kw-title">Divisões {i + 1}</span>
         <button class={`small ${picking ? "on" : ""}`} onClick={() => store.set({ pickTarget: picking ? null : { field, accept: ["edge", "face"] } })}>
-          {picking ? "Concluir" : sd.edges.length ? pl(sd.edges.length, "aresta", "arestas") : "Escolher arestas"}
+          {picking ? "Concluir" : sd.edges.length ? seedRefCount(sd.edges) : "Escolher arestas"}
         </button>
         <button class="icon" aria-label={`Retirar divisões ${i + 1}`} onClick={onRemove}>✕</button>
       </div>
@@ -631,7 +633,7 @@ export function CfdEditor({ s, up, section }: { s: CfdStudy; up: (p: Partial<Cfd
     <>
       {section === "study" && <>
         <Select label="Solver" value={s.solver} options={[["openfoam", "OpenFOAM"], ["su2", "SU2"]]} onChange={(solver) => up({ solver })} />
-        <p class="field-hint">{s.solver === "openfoam" ? "simpleFoam, com malha snappyHexMesh." : "Incompressível, com malha Gmsh."}</p>
+        <p class="field-hint" title={s.solver === "openfoam" ? "Solver simpleFoam, malha snappyHexMesh" : "SU2 INC_RANS / INC_NAVIER_STOKES, malha Gmsh"}>Incompressível, em regime permanente. {s.solver === "openfoam" ? "Malha de hexaedros ajustada às superfícies, com camadas finas junto às paredes." : "Malha de tetraedros."}</p>
         <Select label="Regime" value={s.regime} options={[["internal", "Interno"], ["external", "Externo"]]} onChange={(regime) => up({ regime })} />
         <p class="field-hint">{s.regime === "internal" ? "O corpo é o volume de fluido (conduta, câmara)." : "O corpo é um obstáculo dentro de uma caixa de fluido."}</p>
       </>}

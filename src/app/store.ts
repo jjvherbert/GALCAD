@@ -220,7 +220,7 @@ export class Store {
       try {
         if (active.kind === "part") {
           const doc = this.displayDoc();
-          const r = await this.kernel.rebuild(doc, force, externalParts(this.state.project, doc));
+          const r = await this.kernel.rebuild(doc, force, externalParts(this.state.project, doc), this.state.sketch ? undefined : this.state.edit?.id);
           if (r) this.kernelStale = false;
           if (r?.mass) this.modelBoxes.set(active.id, r.mass.bbox);
           if (r && this.state.active === active) { this.set({ result: r, error: null }); void this.refreshAnalysis(); }

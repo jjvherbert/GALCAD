@@ -91,6 +91,9 @@ export class Viewport {
   lastResult: RebuildResponse | null = null;
   analysis: Analysis | null = null;
   private overlayGroup = new THREE.Group();
+  private toolGroup = new THREE.Group();
+  /** Ferramenta da feature em edição (volume a acrescentar ou a tirar); null = sem pré-visualização translúcida. */
+  previewTool: RebuildResponse["previewTool"] | null = null;
   private analysisGroup = new THREE.Group();
   poleGroup = new THREE.Group();
   poleNet: PoleNet | null = null;
@@ -139,7 +142,7 @@ export class Viewport {
     this.gestureEl = Object.assign(document.createElement("div"), { className: "gesture-trail" });
     el.append(this.boxEl, this.gestureEl);
     new ResizeObserver(() => this.resize()).observe(el);
-    const setTheme = () => { this.theme = themes[resolvedTheme()]; this.scene.background = new THREE.Color(this.theme.bg); this.recolor(); };
+    const setTheme = () => { this.theme = themes[resolvedTheme()]; this.scene.background = new THREE.Color(this.theme.bg); this.setPreviewTool(this.previewTool); this.recolor(); };
     onThemeChange(setTheme);
     setTheme();
     this.resize();
@@ -405,6 +408,7 @@ export class Viewport {
   update(result: RebuildResponse | null, doc: CadDocument, opts: { hideSketch?: string; showPlanes: boolean }) {
     this.lastResult = result;
     this.setMesh(result?.mesh ?? null);
+    this.setPreviewTool(result?.previewTool ?? null);
     this.setReferences(result, doc, opts.showPlanes || this.settings.showPlanes);
     this.setSketches(result, doc, opts.hideSketch);
     this.applyDisplayStyle();
@@ -418,6 +422,8 @@ export class Viewport {
     this.disposeGroup(this.bodyGroup);
     const prev = this.mesh;
     this.mesh = mesh;
+    // o realce indexa faces/arestas da malha anterior: com outra malha (ou nenhuma) ficaria a apontar para o vazio
+    if (mesh !== prev && (this.hover?.kind === "face" || this.hover?.kind === "edge")) { this.hover = null; this.onHover(null); }
     this.faceMesh = null;
     this.edgeLines = null;
     if (this.loadGlyphList.length && mesh !== prev) this.rebuildLoads();
@@ -434,6 +440,15 @@ export class Viewport {
     if (!this.overlayGroup.parent) this.scene.add(this.overlayGroup);
     content.buildOverlay(this.overlayGroup, meshes);
     this.el.dataset.overlay = String(meshes.length);
+  }
+
+  /** Volume da ferramenta em edição, translúcido: amarelo se acrescenta material, vermelho se o tira. */
+  setPreviewTool(t: RebuildResponse["previewTool"] | null) {
+    this.previewTool = t;
+    this.disposeGroup(this.toolGroup);
+    if (!this.toolGroup.parent) this.scene.add(this.toolGroup);
+    if (t) content.buildTool(this.toolGroup, t.mesh, t.op === "cut" ? this.theme.cut : this.theme.preview);
+    this.el.dataset.previewTool = t?.op ?? "";
   }
 
   /** Mostra as regiões escolhíveis de um esboço (contornos selecionados), por cima do modelo. */

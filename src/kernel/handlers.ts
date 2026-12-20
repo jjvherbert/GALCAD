@@ -23,8 +23,10 @@ const none = <K extends RequestType>(result: ResponseMap[K]): Handled<K> => ({ r
 export function makeHandlers(s: HandlerService): Handlers {
   return {
     rebuild: async (r) => {
-      const result = await s.rebuild(r.doc, r.force, r.parts);
-      return { result, transfer: result.mesh ? meshBuffers(result.mesh) : [] };
+      const result = await s.rebuild(r.doc, r.force, r.parts, r.preview);
+      const transfer = result.mesh ? meshBuffers(result.mesh) : [];
+      if (result.previewTool) transfer.push(...meshBuffers(result.previewTool.mesh));
+      return { result, transfer };
     },
     snapshot: async (r) => none(await s.snapshot(r.doc, r.parts, r.feature)),
     studyCase: async (r) => none(await s.studyCase(r.doc, r.parts, r.study)),
