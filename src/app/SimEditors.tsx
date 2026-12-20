@@ -10,6 +10,7 @@ import { addSeed, seedBiasName } from "./seed-actions.ts";
 import { PlaneSelect, SketchSelect } from "./forms-select.tsx";
 import { ShellEditor } from "./ShellEditor.tsx";
 import { LiveMeshToggle } from "./SeedHud.tsx";
+import { seedRefCount } from "./seed-tool.ts";
 import { conditionName, conditionOption } from "../sim/terms.ts";
 import { pl } from "../doc/plural.ts";
 
@@ -442,7 +443,7 @@ function SeedRow({ sd, i, onChange, onRemove }: { sd: MeshSeed; i: number; onCha
       <div class="kw-head">
         <span class="kw-title">Divisões {i + 1}</span>
         <button class={`small ${picking ? "on" : ""}`} onClick={() => store.set({ pickTarget: picking ? null : { field, accept: ["edge", "face"] } })}>
-          {picking ? "Concluir" : sd.edges.length ? pl(sd.edges.length, "aresta", "arestas") : "Escolher arestas"}
+          {picking ? "Concluir" : sd.edges.length ? seedRefCount(sd.edges) : "Escolher arestas"}
         </button>
         <button class="icon" aria-label={`Retirar divisões ${i + 1}`} onClick={onRemove}>✕</button>
       </div>
