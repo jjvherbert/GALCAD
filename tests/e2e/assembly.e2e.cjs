@@ -88,15 +88,25 @@ async function main() {
     const [dl] = await Promise.all([p.waitForEvent("download"), p.click(".bom-panel button:has-text('CSV')")]);
     const csv = fs.readFileSync(await dl.path(), "utf8");
     check("CSV da BOM", csv.startsWith("\uFEFFItem;Qtd.") && /\n2;2;GK-002;Bloco;Alumínio EN AW-6082 T6;0,022;0,043/.test(csv), csv.slice(0, 120).replace(/\r?\n/g, " | "));
+    check("árvore visível com a BOM aberta", await p.isVisible(".assembly-tree"));
+    const colW = () => p.$eval(".bom-table col:nth-child(4)", (c) => parseFloat(c.style.width));
+    const w0 = await colW();
+    const gb = await (await p.$(".bom-table th:nth-child(4) .col-grip")).boundingBox();
+    await p.mouse.move(gb.x + 3, gb.y + 5); await p.mouse.down(); await p.mouse.move(gb.x + 83, gb.y + 5, { steps: 4 }); await p.mouse.up();
+    const w1 = await colW();
+    check("redimensionar coluna", w1 > w0 + 40, `${w0} → ${w1}`);
+    await p.click(".bom-panel button:has-text('Mais')");
+    await p.click(".bom-panel [role=menuitemcheckbox]:has-text('Sugestões com o Claude')");
     check("Claude só com chave", await p.$eval(".claude-box button", (e) => e.disabled));
-    await p.click(".bom-panel button:has-text('Analisar (local)')");
+    await p.click(".bom-panel button:has-text('Analisar')");
     await p.waitForSelector(".sug", { timeout: 60000 });
     const nSug = (await p.$$(".sug")).length;
     check("sugestões locais", nSug >= 4, String(nSug));
     const accept = p.locator(".sug:has(.tag:has-text('Processo')) button:has-text('Aceitar')").first();
     await accept.click(); await p.waitForTimeout(400);
     check("aceitar uma sugestão", (await p.$$(".sug")).length === nSug - 1 && /Processo/.test(await p.textContent(".bom-table")));
-    await p.click(".bom-panel button:has-text('Árvore')");
+    await p.click("button[aria-label='Fechar a lista de materiais']");
+    check("fechar a BOM", !(await p.$(".bom-panel")));
 
     // inserir componente: entrada única em Montagem › Inserir, pop-up com pesquisa
     check("árvore sem lista de inserir", !(await p.$(".assembly-tree .dropdown")));
