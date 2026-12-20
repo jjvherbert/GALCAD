@@ -72,6 +72,21 @@ const summary = (m: SimMaterial) =>
   `E ${show(m.E)} MPa · ν ${show(m.nu)} · ρ ${show(m.density)}${m.yield ? ` · cedência ${show(m.yield)} MPa` : ""}` +
   (m.plasticCurve?.length ? ` · curva ${m.plasticCurve.length} pts` : "");
 
+/** Propriedades de um material, só leitura. */
+function MatProps({ m }: { m: SimMaterial }) {
+  return (
+    <>
+      <table class="info-table mat-props">
+        {FIELDS.filter(([k]) => m[k] !== undefined).map(([k, label, unit, scale]) => (
+          <tr key={k}><td>{label}</td><td>{show(m[k], scale)} {unit}</td></tr>
+        ))}
+        {!!m.plasticCurve?.length && <tr><td>Curva plástica σ–εp</td><td>{m.plasticCurve.length} pontos</td></tr>}
+      </table>
+      {m.source && <p class="muted">{m.source}</p>}
+    </>
+  );
+}
+
 export function MaterialsDialog() {
   const { userMaterials: user, materialTarget: target } = useStoreKeys("userMaterials", "materialTarget");
   const study = currentFemStudy();
@@ -115,6 +130,7 @@ export function MaterialsDialog() {
     store.set({ showMaterials: false, materialTarget: null });
   };
   const copyName = (name: string) => {
+    if (!validateMaterial({ name, E: 1, nu: 0, density: 1 }, user).length) return name;
     for (let i = 1; ; i++) {
       const n = i === 1 ? `${name} (cópia)` : `${name} (cópia ${i})`;
       if (!validateMaterial({ name: n, E: 1, nu: 0, density: 1 }, user).length) return n;
@@ -180,15 +196,16 @@ export function MaterialsDialog() {
             {editing === undefined ? (picked ? (
               <>
                 <h3>{picked.name}</h3>
-                <table class="info-table mat-props">
-                  {FIELDS.filter(([k]) => picked[k] !== undefined).map(([k, label, unit, scale]) => (
-                    <tr key={k}><td>{label}</td><td>{show(picked[k], scale)} {unit}</td></tr>
-                  ))}
-                  {!!picked.plasticCurve?.length && <tr><td>Curva plástica σ–εp</td><td>{picked.plasticCurve.length} pontos</td></tr>}
-                </table>
-                {picked.source && <p class="muted">{picked.source}</p>}
+                <MatProps m={picked} />
                 <p class="muted">Material de referência, só leitura. Para o alterar, duplique-o.</p>
                 <div class="actions"><span class="grow" /><button onClick={() => open(null, { ...toDraft(picked), name: copyName(picked.name) })}>Duplicar</button></div>
+              </>
+            ) : current ? (
+              <>
+                <h3>{current.name} <small class="muted">(atual)</small></h3>
+                <MatProps m={current} />
+                <p class="muted">Não está na biblioteca: foi alterado no painel do estudo ou vem de outro computador. Guarde-o para o reutilizar noutros estudos.</p>
+                <div class="actions"><span class="grow" /><button onClick={() => open(null, { ...toDraft(current), name: copyName(current.name) })}>Guardar nos meus materiais</button></div>
               </>
             ) : <p class="muted">Escolha um material da lista, ou crie um novo.</p>) : (
               <>

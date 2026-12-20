@@ -3,6 +3,15 @@
 import type { MeshSeed } from "../doc/study.ts";
 import type { TopoRef } from "../doc/types-base.ts";
 import type { Pick } from "./store-state.ts";
+import { pl } from "../doc/plural.ts";
+
+/** Contagem das referências da seed para o HUD: «2 arestas», «1 face», «1 aresta + 2 faces». */
+export function seedRefCount(refs: readonly TopoRef[]): string {
+  const faces = refs.filter((r) => r.kind === "face").length, edges = refs.length - faces;
+  if (!faces) return pl(edges, "aresta", "arestas");
+  if (!edges) return pl(faces, "face", "faces");
+  return `${pl(edges, "aresta", "arestas")} + ${pl(faces, "face", "faces")}`;
+}
 
 /** Referência persistente à aresta (ou face: conta como as suas arestas) clicada no 3D. */
 export function seedRef(p: Pick): TopoRef | null {
