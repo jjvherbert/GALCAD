@@ -1,5 +1,4 @@
 // Arranque da aplicação e disposição geral.
-import { partDensity } from "../assembly/bom.ts";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import gcsWasm from "@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url";
@@ -16,6 +15,8 @@ import { SettingsDialog } from "./SettingsDialog.tsx";
 import { MaterialsDialog } from "./MaterialsDialog.tsx";
 import { NewStudyDialog } from "./NewStudyDialog.tsx";
 import { ConvergenceDialog } from "./ConvergenceDialog.tsx";
+import { AsmMassDialog } from "./AsmMassDialog.tsx";
+import { InsertComponentDialog } from "./InsertComponentDialog.tsx";
 import { MassBlock, SheetsBlock, StatusBlock } from "./InfoPanel.tsx";
 import { describeName } from "./forms.tsx";
 import { handleKey, runCommand, setCommandViewport } from "./commands.ts";
@@ -77,7 +78,7 @@ function App() {
     "project", "active", "doc", "result", "asmResult", "simResult", "interference", "analysis", "measuring", "dirty", "settings",
     "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
-    "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence",
+    "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps", "showInsert",
     "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "pmiView", "simView", "simHidden", "simSection", "simShowAll", "liveMesh", "liveMeshError", "agent", "simBusy", "advicePreview",
   );
   const host = useRef<HTMLDivElement>(null);
@@ -250,7 +251,7 @@ function App() {
       if (t?.tagName === "SUMMARY" && (e.key === "Enter" || e.key === " ")) return;
       // no esboço, o editor trata as suas teclas; aqui só as de ficheiro
       if (store.state.sketch && !((e.ctrlKey || e.metaKey) && ["s", "o", "n", ","].includes(e.key.toLowerCase()))) return;
-      if (store.state.showVariables || store.state.showSettings || store.state.showMaterials || store.state.showNewStudy || store.state.showConvergence) return;
+      if (store.state.showVariables || store.state.showSettings || store.state.showMaterials || store.state.showNewStudy || store.state.showConvergence || store.state.showMassProps || store.state.showInsert) return;
       if (handleSeedKey(e)) return;
       handleKey(e);
     };
@@ -280,14 +281,8 @@ function App() {
         {simWs && kind !== "drawing" && <aside class="side ws-side" key={`ws-${st.workspace}`}><SimBrowser /></aside>}
         {!simWs && kind === "assembly" && (
           <aside class="side">
-            {st.mateEdit ? <MatePanel /> : st.componentEdit ? <ComponentPanel /> : st.sidePanel === "bom" ? <BomPanel /> : (
-              <>
-                <AssemblyTree />
-                <div class="side-info">
-                  <MassBlock mass={st.asmResult?.mass ?? null} density={null} onDensity={() => {}}
-                    totalMass={st.asmResult?.instances.reduce((m, i) => m + ((st.asmResult!.partMass[i.part]?.volume ?? 0) / 1000) * partDensity(st.project, i.part), 0)} />
-                </div>
-              </>
+            {st.mateEdit ? <MatePanel /> : st.componentEdit ? <ComponentPanel /> : (
+              <AssemblyTree />
             )}
           </aside>
         )}
@@ -321,7 +316,7 @@ function App() {
         <section class="view" style={kind === "drawing" ? { display: "none" } : undefined}>
           <div ref={host} class="viewport" />
           {!st.sketch && <HeadsUpToolbar />}
-          {kind === "assembly" && st.asmResult && !st.asmResult.instances.length && <div class="pick-banner">Montagem vazia: ＋ Inserir (separador Montagem ou árvore) para adicionar peças</div>}
+          {kind === "assembly" && st.asmResult && !st.asmResult.instances.length && <div class="pick-banner">Montagem vazia: Montagem › Inserir para adicionar peças</div>}
           {st.analysis && !st.sketch && <AnalysisPanel />}
           {st.measuring && !st.sketch && kind === "part" && <MeasurePanel />}
           {st.sketch && <SketchEditor key={st.sketch.id} result={r} />}
@@ -332,6 +327,7 @@ function App() {
         </section>
         {simWs && kind !== "drawing" && <aside class="side side-right ws-side" key={`ws-r-${st.workspace}`}><SimPanel /></aside>}
       </div>
+      {!simWs && kind === "assembly" && st.sidePanel === "bom" && <BomPanel />}
       <footer class="statusbar" data-rebuild={st.rebuildPending ? "pending" : "idle"}>
         {/* texto curto para quem modela; o tempo e o aproveitamento da cache ficam na dica (e em data-reused para os testes) */}
         <span class={st.busy || st.kernelBusy ? "busy" : ""} title={r && !st.busy && !st.kernelBusy ? `Reconstruído em ${r.ms} ms; ${r.reused} reaproveitadas da reconstrução anterior` : undefined} data-reused={r?.reused}>{st.busy ? "A reconstruir…" : st.kernelBusy ? "Núcleo ocupado…" : r ? "Reconstruído" : "A carregar o núcleo geométrico…"}</span>
@@ -355,6 +351,8 @@ function App() {
       {st.showMaterials && <MaterialsDialog />}
       {st.showNewStudy && <NewStudyDialog />}
       {st.showConvergence && <ConvergenceDialog />}
+      {st.showMassProps && <AsmMassDialog />}
+      {st.showInsert && <InsertComponentDialog />}
       {showProps && <PartPropertiesDialog onClose={() => setShowProps(false)} />}
       {(st.contextMenu || st.shortcutBar || st.orientationMenu) && <div class="overlay-catcher" onPointerDown={() => store.closeOverlays()} onContextMenu={(e) => { e.preventDefault(); store.closeOverlays(); }} />}
       {st.contextMenu && <ContextMenu />}

@@ -93,9 +93,9 @@ export class Store {
     this.state = {
       project, active: drawingId ? { kind: "drawing", id: drawingId } : { kind: "part", id: doc.id }, doc, asmResult: null, drawingResult: null,
       edit: null, sketch: null, choosingPlane: false, confirmed: null, simFocus: null, result: null, busy: false, kernelBusy: false, rebuildPending: false, error: null, message: null,
-      pickTarget: null, selection: [], selectedFeature: null, showVariables: false, showSettings: false, showMaterials: false, materialTarget: null, showNewStudy: false, showConvergence: false, fileName: project.name, dirty: false,
+      pickTarget: null, selection: [], selectedFeature: null, showVariables: false, showSettings: false, showMaterials: false, materialTarget: null, showNewStudy: false, showConvergence: false, showMassProps: false, fileName: project.name, dirty: false,
       contextMenu: null, contextToolbar: null, shortcutBar: null, orientationMenu: null, gesture: null, hoverFeature: null,
-      settings, userMaterials: loadMaterials(), lastCommand: null, analysis: null, measuring: false, mateEdit: null, componentEdit: null, insertMenu: false, interference: null, sidePanel: null, pmiSel: null, pmiView: null, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, poleSel: null, poleAxis: "free",
+      settings, userMaterials: loadMaterials(), lastCommand: null, analysis: null, measuring: false, mateEdit: null, componentEdit: null, showInsert: false, interference: null, sidePanel: null, pmiSel: null, pmiView: null, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, poleSel: null, poleAxis: "free",
       workspace: drawingId ? "drawing" : "design", simStudy: null, simSection: "study", simTried: null, simBusy: null, simProgress: null,
       simResult: null, simView: { field: 0, disp: 0, scale: 0, hidden: [] }, simHidden: false, simShowAll: false, liveMesh: true, liveMeshError: null, partitionCheck: null, agent: desktopAgent() ?? { url: settings.agentUrl, token: "" },
     };

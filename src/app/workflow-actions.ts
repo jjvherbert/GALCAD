@@ -1,6 +1,6 @@
 // Ações do fluxo guiado (C1a) ligadas ao store: escolher o tipo de estudo, concluir um passo e
 // seguir para o próximo, ir para um passo. A lógica pura está em `workflow.ts`.
-import { type FemStudy, newFemStudy } from "../doc/study.ts";
+import { type FemStudy, type Study, newFemStudy } from "../doc/study.ts";
 import { store } from "./store.ts";
 import { activeStudies, activeStudy, addStudy, autoNumber, currentGeom, markStepsDone, updateStudy } from "./sim-actions.ts";
 import { type StepId, type StepInfo, type StudyTypeId, STEP_SECTION, STUDY_TYPES, diffTypeChange, firstOpenStep, nextStep, sectionStep, stepIssues, stepStates, studyTypeLabel, studyTypePatch, typeOf } from "./workflow.ts";
@@ -17,12 +17,12 @@ export function goToStep(step: StepId) {
 }
 
 /** O estado de todos os passos do estudo ativo, com a geometria do documento aberto. */
-export function activeStepStates(s: FemStudy): StepInfo[] {
+export function activeStepStates(s: Study): StepInfo[] {
   return stepStates(s, currentGeom(), !!store.activeAssembly());
 }
 
-/** O primeiro passo por fazer do estudo (onde entrar no espaço FEM). */
-export function firstOpenSection(s: FemStudy) {
+/** O primeiro passo por fazer do estudo (onde entrar no espaço FEM ou CFD). */
+export function firstOpenSection(s: Study) {
   return STEP_SECTION[firstOpenStep(s, currentGeom(), !!store.activeAssembly())];
 }
 
@@ -64,7 +64,8 @@ export function newStudyOfType(type: StudyTypeId): boolean {
  * Os resultados e o «correr» não se concluem à mão.
  */
 export function completeAndNext(): boolean {
-  const s = fem();
+  const ws = store.state.workspace;
+  const s = ws === "cfd" ? activeStudy("cfd") : fem();
   if (!s) return false;
   const step = sectionStep(store.state.simSection);
   if (step === "resultados" || step === "correr") return false;
@@ -75,6 +76,6 @@ export function completeAndNext(): boolean {
     return false;
   }
   markStepsDone(s.id, [step]);
-  goToStep(nextStep(step, asm));
+  goToStep(nextStep(step, asm, s.physics));
   return true;
 }

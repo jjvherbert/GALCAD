@@ -343,7 +343,7 @@ export interface FemStudy {
   workflow?: StudyWorkflow;
 }
 
-/** Passos do fluxo guiado de um estudo FEM, pela ordem. */
+/** Passos do fluxo guiado de um estudo, pela ordem (o CFD não tem material nem interações). */
 export type StepId = "estudo" | "material" | "interacoes" | "cargas" | "malha" | "verificar" | "correr" | "resultados";
 /** Impressão digital de um passo concluído: os seus dados, os dos passos a montante e a geometria. */
 /** `warn`: o passo foi concluído com avisos de validação (fica âmbar em vez de verde). */
@@ -384,6 +384,8 @@ export interface CfdStudy {
   mesh: CfdMesh;
   convergence?: ConvergenceConfig;
   convergenceRuns?: StoredConvergence[];
+  /** Fluxo de trabalho guiado, como no FEM (passos sem material nem interações). */
+  workflow?: StudyWorkflow;
 }
 
 export type Study = FemStudy | CfdStudy;

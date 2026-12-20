@@ -223,9 +223,10 @@ export const COMMANDS: Command[] = [
   { id: "sim.run", label: "Calcular no agente local", short: "Calcular", group: "Simulação", icon: "▶", keys: ["F5"], run: () => void runActiveStudy(false) },
   { id: "sim.toggleResult", label: "Mostrar/esconder o resultado no 3D", short: "Mostrar/esconder", group: "Simulação", icon: "◑", run: () => store.set({ simHidden: !store.state.simHidden }) },
   { id: "kw.panel", label: "Conhecimento: regras, verificações, configurações e templates", short: "Regras e configs.", group: "Conhecimento", icon: "⚙", run: () => { if (store.state.active.kind === "part") store.set({ sidePanel: store.state.sidePanel === "knowledge" ? null : "knowledge" }); } },
-  { id: "asm.insert", label: "Inserir componente (peça ou subconjunto)", short: "Inserir", group: "Montagem", icon: "＋", run: () => { if (store.state.active.kind === "assembly") store.set({ insertMenu: !store.state.insertMenu, mateEdit: null, componentEdit: null }); } },
-  { id: "asm.bom", label: "Lista de materiais (BOM) e assistente", short: "BOM", group: "Montagem", icon: "☰", run: () => { if (store.state.active.kind === "assembly") store.set({ sidePanel: store.state.sidePanel === "bom" ? null : "bom", mateEdit: null, componentEdit: null }); } },
+  { id: "asm.insert", label: "Inserir componente (peça ou subconjunto)", short: "Inserir", group: "Montagem", icon: "＋", run: () => { if (store.state.active.kind === "assembly") store.set({ showInsert: true, mateEdit: null, componentEdit: null }); } },
+  { id: "asm.bom", label: "Lista de materiais (BOM) e assistente", short: "BOM", group: "Montagem", icon: "☰", run: () => { if (store.state.active.kind === "assembly") store.set({ sidePanel: store.state.sidePanel === "bom" ? null : "bom" }); } },
   { id: "asm.interference", label: "Deteção de interferências", short: "Interferências", group: "Montagem", icon: "⧯", run: () => { if (store.state.active.kind === "assembly") void store.checkInterference(); } },
+  { id: "asm.massProps", label: "Propriedades de massa da montagem", short: "Massa", group: "Montagem", icon: "⚖", run: () => { if (store.state.active.kind === "assembly") store.set({ showMassProps: true }); } },
   // desenho
   ...([
     ["dr.view.projected", "Vista projetada", "⊞", "projected"], ["dr.view.section", "Vista de corte", "⊟", "section"], ["dr.view.detail", "Vista de pormenor", "⊙", "detail"], ["dr.view.aux", "Vista auxiliar", "⟋", "auxiliary"],

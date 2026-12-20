@@ -29,6 +29,25 @@ test("depois de calcular (secção Resultados) o separador passa a Resultados", 
   assert.equal(SECTION_TAB.run, "solve");
 });
 
+// CFD: um separador por nó da árvore (Estudo, Fluido e fronteiras, Malha, Verificação, Resolver,
+// Resultados), mesmo os que não têm comandos (mostram uma dica); a Verificação não salta para Resolver.
+const { sectionTab, tabSection } = await import("../src/app/workspaces.ts");
+
+test("CFD: cada separador abre a sua secção e cada secção volta ao seu separador", () => {
+  const tabs = workspaceTabs("cfd", "part");
+  const ids = new Set(tabs.filter((t) => t.hint || t.groups.some((gr) => gr.ids.length > 0)).map((t) => t.id));
+  for (const id of ["study", "fluid", "mesh", "check", "solve", "results"]) assert.ok(ids.has(id), `falta ${id}`);
+  for (const id of ids) {
+    const sec = tabSection("cfd", id);
+    assert.ok(sec, `${id} sem secção`);
+    assert.equal(sectionTab("cfd", sec!), id, `${id} → ${sec}`);
+  }
+  for (const sec of ["study", "conditions", "mesh", "convergence", "check", "run", "results"] as const)
+    assert.ok(ids.has(sectionTab("cfd", sec)), `${sec} → ${sectionTab("cfd", sec)}`);
+  assert.equal(sectionTab("cfd", "check"), "check");
+  assert.equal(sectionTab("fem", "check"), SECTION_TAB.check);
+});
+
 // Auditoria da UI: o mesmo comando não aparece em dois separadores do mesmo espaço de trabalho,
 // e cada botão aponta para um comando que existe.
 const { commandById, FROM_SKETCH } = await import("../src/app/commands.ts");

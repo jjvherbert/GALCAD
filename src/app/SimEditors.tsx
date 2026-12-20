@@ -5,7 +5,7 @@ import { type CfdStudy, type FemDynamic, type FemLoad, type LoadCsys, type FemSe
 import { allMaterials } from "./material-library.ts";
 import { type SimSection, store, useStoreKeys } from "./store.ts";
 import { STRUCT_LOADS, THERMAL_LOADS, newLoad } from "./sim-actions.ts";
-import { Check, ExprInput, Field, RefList, Select, describeName, usePickTarget } from "./forms.tsx";
+import { Check, ExprInput, Field, NumInput, RefList, Select, describeName, usePickTarget } from "./forms.tsx";
 import { addSeed, seedBiasName } from "./seed-actions.ts";
 import { PlaneSelect, SketchSelect } from "./forms-select.tsx";
 import { ShellEditor } from "./ShellEditor.tsx";
@@ -33,7 +33,7 @@ function PointPick({ field, onPick, edges, label = "Escolher ponto no 3D" }: { f
 function Vec3Input({ label, unit, value, onChange }: { label: string; unit: string; value: [Expr, Expr, Expr]; onChange: (v: [Expr, Expr, Expr]) => void }) {
   return (
     <div class="row3">
-      {[0, 1, 2].map((k) => <ExprInput key={k} label={`${label} ${"XYZ"[k]}`} unit={unit} value={value[k]} onChange={(x) => { const n = [...value] as [Expr, Expr, Expr]; n[k] = x ?? 0; onChange(n); }} />)}
+      {[0, 1, 2].map((k) => <ExprInput key={k} label={label.length <= 2 ? `${label}${"xyz"[k]}` : `${label} ${"XYZ"[k]}`} unit={unit} value={value[k]} onChange={(x) => { const n = [...value] as [Expr, Expr, Expr]; n[k] = x ?? 0; onChange(n); }} />)}
     </div>
   );
 }
@@ -62,7 +62,7 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
       <Select label="Contacto entre corpos" value={s.contact?.mode ?? "bonded"} options={[["bonded", "Colado nas faces planas coincidentes"], ["friction", "Com atrito e separação (Coulomb)"], ["none", "Sem ligação (corpos independentes)"]]} onChange={(mode) => up({ contact: { ...s.contact, mode } })} />
       {s.contact?.mode === "friction" && (
         <Field label="Coeficiente de atrito μ" hint="Penalidade face a face no CalculiX, carga em incrementos; aço/aço seco ≈ 0,15–0,3">
-          <input type="number" min="0" max="2" step="0.05" value={s.contact.mu ?? 0.3} onChange={(e) => up({ contact: { ...s.contact!, mu: Number((e.target as HTMLInputElement).value) } })} />
+          <NumInput value={s.contact.mu ?? 0.3} onValue={(v) => up({ contact: { ...s.contact!, mu: v } })} />
         </Field>
       )}
       <table class="info-table">
@@ -126,16 +126,16 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
           <button class="small" title="Escolher, atribuir e gerir materiais" onClick={() => store.set({ showMaterials: true, materialTarget: null })}>Material…</button>
         </div>
         <div class="row3">
-          <Field label="Módulo de Young E (MPa)"><input type="number" value={m.E} onChange={(e) => up({ material: { ...m, name: "Personalizado", E: Number((e.target as HTMLInputElement).value) } })} /></Field>
-          <Field label="Coeficiente de Poisson ν"><input type="number" step="0.01" value={m.nu} onChange={(e) => up({ material: { ...m, name: "Personalizado", nu: Number((e.target as HTMLInputElement).value) } })} /></Field>
-          <Field label="Massa volúmica ρ (g/cm³)"><input type="number" step="0.01" value={m.density} onChange={(e) => up({ material: { ...m, name: "Personalizado", density: Number((e.target as HTMLInputElement).value) } })} /></Field>
+          <Field label="Módulo de Young E (MPa)"><NumInput value={m.E} onValue={(v) => up({ material: { ...m, name: "Personalizado", E: v } })} /></Field>
+          <Field label="Coeficiente de Poisson ν"><NumInput value={m.nu} onValue={(v) => up({ material: { ...m, name: "Personalizado", nu: v } })} /></Field>
+          <Field label="Massa volúmica ρ (g/cm³)"><NumInput value={m.density} onValue={(v) => up({ material: { ...m, name: "Personalizado", density: v } })} /></Field>
         </div>
         <div class="row3">
-          <Field label="Condutividade (W/(m·K))"><input type="number" value={m.k ?? ""} onChange={(e) => up({ material: { ...m, k: Number((e.target as HTMLInputElement).value) } })} /></Field>
-          <Field label="Tensão de cedência (MPa)"><input type="number" value={m.yield ?? ""} readOnly={!!curve} title={curve ? "Primeiro ponto da curva plástica: altere em «Material…»" : undefined} onChange={(e) => up({ material: { ...m, yield: Number((e.target as HTMLInputElement).value) } })} /></Field>
+          <Field label="Condutividade (W/(m·K))"><NumInput value={m.k} onValue={(v) => up({ material: { ...m, k: v } })} /></Field>
+          <Field label="Tensão de cedência (MPa)"><NumInput value={m.yield} readOnly={!!curve} title={curve ? "Primeiro ponto da curva plástica: altere em «Material…»" : undefined} onValue={(v) => up({ material: { ...m, yield: v } })} /></Field>
           {curve
             ? <Field label="Endurecimento"><input value={`curva ${curve.length} pts`} readOnly title="Curva σ–εp do material: altere em «Material…»" /></Field>
-            : <Field label="Módulo tangente (MPa)"><input type="number" value={m.tangent ?? ""} onChange={(e) => up({ material: { ...m, tangent: Number((e.target as HTMLInputElement).value) } })} /></Field>}
+            : <Field label="Módulo tangente (MPa)"><NumInput value={m.tangent} onValue={(v) => up({ material: { ...m, tangent: v } })} /></Field>}
         </div>
         {s.nonlinear?.plasticity && (curve
           ? <p class="field-hint">Curva σ–εp com {curve.length} pontos, de {curve[0][0]} a {curve[curve.length - 1][0]} MPa; plástico perfeito depois do último. Edita-se em «Material…».</p>
@@ -169,8 +169,6 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
               </div>
             );
           })()}
-          {"faces" in l && l.faces.length > 0 && <button class="small" title="Guarda as faces desta condição como conjunto para as reutilizar" onClick={() => { const id = nextSetId(s); up({ sets: [...(s.sets ?? []), { id, name: `${conditionName(l.kind)} ${(s.sets?.length ?? 0) + 1}`, faces: l.faces }], loads: s.loads.map((x, k) => (k === i && "faces" in x ? { ...x, faces: [], sets: [...(x.sets ?? []), id] } as FemLoad : x)) }); }}>→ guardar faces como conjunto</button>}
-          {edgeLoad(l) && (l.edges?.length ?? 0) > 0 && <button class="small" title="Guarda as arestas desta condição como conjunto para as reutilizar" onClick={() => { const id = nextSetId(s); up({ sets: [...(s.sets ?? []), { id, name: `${conditionName(l.kind)} ${(s.sets?.length ?? 0) + 1} (arestas)`, kind: "edge", faces: [], edges: l.edges }], loads: s.loads.map((x, k) => (k === i && edgeLoad(x) ? { ...x, edges: undefined, sets: [...(x.sets ?? []), id] } as FemLoad : x)) }); }}>→ guardar arestas como conjunto</button>}
           {l.kind === "displacement" && <div class="row3">{(["ux", "uy", "uz"] as const).map((k) => <ExprInput key={k} label={k} allowEmpty value={l[k]} onChange={(x) => setLoad(i, { ...l, [k]: x })} />)}</div>}
           {l.kind === "displacement" && (s.analysis === "dynamic" || l.velocity) && <label class="check" title="Em dinâmica, ux/uy/uz passam a ser velocidades impostas (m/s) × amplitude; 0 continua a prender a direção"><input type="checkbox" checked={!!l.velocity} onChange={(e) => setLoad(i, { ...l, velocity: (e.currentTarget as HTMLInputElement).checked || undefined })} /> velocidade imposta (m/s)</label>}
           {l.kind === "displacement" && <CsysInput value={l.csys} onChange={(csys) => setLoad(i, { ...l, csys })} />}
@@ -220,6 +218,22 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
         </div>
         );
       })}
+      {(() => {
+        // uma só ação por secção: atua na condição aberta (só há uma aberta de cada vez)
+        const l = s.loads[openCond];
+        const faces = l && "faces" in l ? l.faces : [];
+        const edges = l && edgeLoad(l) ? l.edges ?? [] : [];
+        if (!l || (!faces.length && !edges.length)) return null;
+        const save = () => {
+          const sets = [...(s.sets ?? [])];
+          const ids: string[] = [];
+          const base = conditionName(l.kind);
+          if (faces.length) { const id = nextSetId({ ...s, sets }); ids.push(id); sets.push({ id, name: `${base} ${sets.length + 1}`, faces }); }
+          if (edges.length) { const id = nextSetId({ ...s, sets }); ids.push(id); sets.push({ id, name: `${base} ${sets.length + 1} (arestas)`, kind: "edge", faces: [], edges }); }
+          up({ sets, loads: s.loads.map((x, k) => (k === openCond && "faces" in x ? { ...x, faces: [], ...(edgeLoad(x) ? { edges: undefined } : {}), sets: [...(x.sets ?? []), ...ids] } as FemLoad : x)) });
+        };
+        return <button class="small" title="As faces/arestas passam para um conjunto com nome, que pode ligar a outras condições" onClick={save}>→ guardar {faces.length ? "faces" : "arestas"} de «{conditionName(l.kind)}» como conjunto</button>;
+      })()}
       <select aria-label="Acrescentar condição" value="" onChange={(e) => { const k = (e.target as HTMLSelectElement).value as FemLoad["kind"]; if (k) { up({ loads: [...s.loads, newLoad(k)] }); focusCond(s.loads.length); } }}>
         <option value="">+ condição…</option>
         {kinds.map((k) => <option key={k} value={k}>{conditionOption(k)}</option>)}
@@ -362,8 +376,8 @@ function DynamicEditor({ d, onChange }: { d: FemDynamic; onChange: (d: FemDynami
         <ExprInput label="Rayleigh β (rigidez)" unit="s" allowEmpty value={d.beta} onChange={(beta) => set({ beta })} />
       </div>
       <div class="row">
-        <Field label="ζ (%)"><input type="number" min="0" max="50" step="0.5" value={zeta} onChange={(e) => setZeta(Number((e.target as HTMLInputElement).value) || 0)} /></Field>
-        <Field label="no modo de (Hz)"><input type="number" min="0" value={freq} onChange={(e) => setFreq(Number((e.target as HTMLInputElement).value) || 0)} /></Field>
+        <Field label="ζ (%)"><NumInput value={zeta} onValue={(v) => setZeta(v || 0)} /></Field>
+        <Field label="no modo de (Hz)"><NumInput value={freq} onValue={(v) => setFreq(v || 0)} /></Field>
         <button class="small" title="α = 2ζω (amortecimento proporcional à massa, exato nessa frequência)" onClick={() => set({ alpha: Number((2 * (zeta / 100) * 2 * Math.PI * freq).toPrecision(4)), beta: undefined })}>α de ζ</button>
       </div>
       <span class="field-label">Velocidade inicial (todo o corpo)</span>
@@ -639,7 +653,7 @@ export function CfdEditor({ s, up, section }: { s: CfdStudy; up: (p: Partial<Cfd
           <Vec3Input label="U∞" unit="m/s" value={s.freestream?.velocity ?? [1, 0, 0]} onChange={(velocity) => up({ freestream: { ...s.freestream, velocity } })} />
           <div class="row3">
             {(["A montante", "A jusante", "Lados"] as const).map((l, k) => (
-              <Field key={l} label={l}><input type="number" min="0.5" step="0.5" value={(s.freestream?.domain ?? [3, 6, 2])[k]} onChange={(e) => { const d = [...(s.freestream?.domain ?? [3, 6, 2])] as [number, number, number]; d[k] = Number((e.target as HTMLInputElement).value) || 1; up({ freestream: { velocity: s.freestream?.velocity ?? [1, 0, 0], domain: d } }); }} /></Field>
+              <Field key={l} label={l}><NumInput value={(s.freestream?.domain ?? [3, 6, 2])[k]} onValue={(v) => { const d = [...(s.freestream?.domain ?? [3, 6, 2])] as [number, number, number]; d[k] = v || 1; up({ freestream: { velocity: s.freestream?.velocity ?? [1, 0, 0], domain: d } }); }} /></Field>
             ))}
           </div>
           <p class="field-hint">Distâncias do domínio em múltiplos da maior dimensão do corpo.</p>
@@ -648,7 +662,6 @@ export function CfdEditor({ s, up, section }: { s: CfdStudy; up: (p: Partial<Cfd
       </>}
       {section === "mesh" && <><div class="row">
         <ExprInput label="Tamanho das células" unit="mm" value={s.mesh.size} onChange={(size) => up({ mesh: { ...s.mesh, size: size ?? 5 } })} />
-        <Field label="Iterações"><input type="number" min="10" value={s.iterations} onChange={(e) => up({ iterations: Number((e.target as HTMLInputElement).value) || 500 })} /></Field>
       </div>
       {s.solver === "openfoam" && (
         <div class="row3">
@@ -657,6 +670,10 @@ export function CfdEditor({ s, up, section }: { s: CfdStudy; up: (p: Partial<Cfd
           <Field label="Camadas"><input type="number" min="0" max="10" value={s.mesh.layers ?? 3} onChange={(e) => up({ mesh: { ...s.mesh, layers: Number((e.target as HTMLInputElement).value) } })} /></Field>
         </div>
       )}
+      </>}
+      {section === "run" && <>
+        <Field label="Iterações"><input type="number" min="10" value={s.iterations} onChange={(e) => up({ iterations: Number((e.target as HTMLInputElement).value) || 500 })} /></Field>
+        <p class="field-hint">Passos do cálculo: mais iterações convergem melhor, mas demoram mais.</p>
       </>}
     </>
   );

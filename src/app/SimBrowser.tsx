@@ -119,7 +119,7 @@ export function SimBrowser() {
     return s.physics === "fem" ? femNodes(s, asm, has, st.doc, tried) : cfdNodes(s, has, tried);
   };
   // estado dos passos do fluxo guiado (C1a), só no nó principal de cada passo
-  const stepsOf = (s: Study): StepInfo[] => (s.physics === "fem" ? activeStepStates(s) : []);
+  const stepsOf = (s: Study): StepInfo[] => activeStepStates(s);
   return (
     <div class="sim-browser" aria-label="Árvore do modelo de simulação">
       <div class="tree-head"><b>{physics === "fem" ? "Modelo FEM" : "Modelo CFD"}</b><span class="muted">{asm ? store.activeAssembly()!.name : st.doc.name}</span></div>

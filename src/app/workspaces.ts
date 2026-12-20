@@ -7,7 +7,8 @@ import { DRAWING_TABS } from "./drawing-commands.ts";
 import type { Study } from "../doc/study.ts";
 import { firstOpenSection } from "./workflow-actions.ts";
 
-export interface Tab { id: string; label: string; groups: { title: string; ids: string[] }[] }
+/** `hint`: texto da faixa quando o separador não tem comandos (o trabalho faz-se no painel). */
+export interface Tab { id: string; label: string; groups: { title: string; ids: string[] }[]; hint?: string }
 
 export interface WorkspaceDef {
   id: Workspace;
@@ -79,7 +80,7 @@ const ASM_TABS: Tab[] = [
     { title: "Restrições", ids: ["asm.mate.coincident", "asm.mate.concentric", "asm.mate.parallel", "asm.mate.perpendicular", "asm.mate.distance", "asm.mate.angle", "asm.mate.tangent", "asm.mate.lock"] },
     { title: "BOM", ids: ["asm.bom"] },
   ] },
-  { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["edit.forceRebuild", "asm.interference"] }] },
+  { id: "evaluate", label: "Avaliar", groups: [{ title: "Avaliar", ids: ["edit.forceRebuild", "asm.interference", "asm.massProps"] }] },
 ];
 
 /** Barra do FEM ao estilo do Abaqus/CAE: módulos por ordem de trabalho (Estudo → Propriedades → Cargas → Malha → Resolver → Resultados).
@@ -107,10 +108,13 @@ const FEM_TABS: Tab[] = [
   { id: "results", label: "Resultados", groups: [{ title: "Resultados", ids: ["sim.toggleResult"] }] },
 ];
 
-/** CFD: as condições editam-se no painel (sem ações na faixa), por isso não há separador «Condições». */
+/** CFD: um separador por nó da árvore. O fluido, as fronteiras e a verificação fazem-se no painel
+ *  (sem comandos na faixa), por isso esses separadores só dizem onde. */
 const CFD_TABS: Tab[] = [
   { id: "study", label: "Estudo", groups: [{ title: "Novo estudo", ids: ["sim.new.cfdInternal", "sim.new.cfdExternal"] }] },
+  { id: "fluid", label: "Fluido e fronteiras", groups: [], hint: "O fluido, a entrada e a saída definem-se no painel à direita." },
   { id: "mesh", label: "Malha", groups: [{ title: "Convergência", ids: ["sim.convergence.run"] }] },
+  { id: "check", label: "Verificação", groups: [], hint: "A lista do que falta ou está mal aparece no painel à direita." },
   { id: "solve", label: "Resolver", groups: [{ title: "Calcular", ids: ["sim.run"] }] },
   { id: "results", label: "Resultados", groups: [{ title: "Resultados", ids: ["sim.toggleResult"] }] },
 ];
@@ -119,6 +123,12 @@ const CFD_TABS: Tab[] = [
 export const TAB_SECTION: Record<string, SimSection> = { study: "study", property: "material", loads: "conditions", mesh: "mesh", solve: "run", results: "results" };
 /** Inverso: o separador que mostra cada secção — a faixa segue a secção ativa (depois de calcular passa a Resultados, como a Visualization do Abaqus). */
 export const SECTION_TAB: Record<SimSection, string> = { study: "study", material: "property", conditions: "loads", contact: "loads", probes: "solve", mesh: "mesh", convergence: "mesh", check: "solve", run: "solve", results: "results" };
+/** O mesmo para o CFD, onde cada nó da árvore tem o seu separador (sem material nem interações). */
+export const CFD_TAB_SECTION: Record<string, SimSection> = { study: "study", fluid: "conditions", mesh: "mesh", check: "check", solve: "run", results: "results" };
+export const CFD_SECTION_TAB: Record<SimSection, string> = { study: "study", material: "study", conditions: "fluid", contact: "fluid", probes: "solve", mesh: "mesh", convergence: "mesh", check: "check", run: "solve", results: "results" };
+/** Secção que o separador abre / separador que mostra a secção, no espaço de simulação ativo. */
+export const tabSection = (ws: Workspace, tab: string): SimSection | undefined => (ws === "cfd" ? CFD_TAB_SECTION : TAB_SECTION)[tab];
+export const sectionTab = (ws: Workspace, section: SimSection): string => (ws === "cfd" ? CFD_SECTION_TAB : SECTION_TAB)[section];
 
 /** Separadores do espaço de trabalho ativo (o Design muda com o tipo de documento). */
 export function workspaceTabs(ws: Workspace, kind: "part" | "assembly" | "drawing"): Tab[] {
@@ -188,9 +198,9 @@ export function setWorkspace(ws: Workspace) {
   });
 }
 
-/** Onde entrar no espaço FEM: no primeiro passo por fazer do estudo (C1a); sem estudo, no «Estudo». */
+/** Onde entrar no espaço FEM/CFD: no primeiro passo por fazer do estudo (C1a); sem estudo, no «Estudo». */
 function femEntry(ws: Workspace, s: Study | undefined): SimSection {
-  return ws === "fem" && s?.physics === "fem" ? firstOpenSection(s) : "study";
+  return (ws === "fem" || ws === "cfd") && s ? firstOpenSection(s) : "study";
 }
 
 /** Abre uma secção do modelo de simulação (árvore → painel). A convergência abre no seu pop-up

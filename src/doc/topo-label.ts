@@ -2,6 +2,7 @@
 // Peça: "f2:side:l8" → "Extrusão1 · lateral da linha 8".
 // Montagem: "c1|f2…" (3D) ou "c2/f2…" (referência de estudo) → "Lâmina B<1> · Extrusão1 · …".
 import type { CadDocument } from "./types.ts";
+import type { TopoRef, Vec3 } from "./types-base.ts";
 import type { AssemblyDoc, CadProject, Component } from "./project.ts";
 
 export interface LabelCtx {
@@ -59,6 +60,25 @@ export function topoLabel(doc: CadDocument, name: string, ctx: LabelCtx = {}): s
     role.startsWith("imp") ? `importada ${role.slice(3)}` :
     /^p\d+:/.test(role) ? `furo ${role.split(":")[1]}` : role;
   return `${fname(fid)} · ${label}${/~\d+$/.test(rest) ? " (parte)" : ""}`;
+}
+
+/** Direção de uma normal alinhada com um eixo ("+X", "−Z"); `undefined` se for oblíqua. */
+export function axisDir(n: Vec3 | undefined): string | undefined {
+  if (!n) return undefined;
+  const len = Math.hypot(n[0], n[1], n[2]);
+  if (!(len > 0)) return undefined;
+  const k = [0, 1, 2].find((i) => Math.abs(n[i]) / len > 0.999);
+  return k === undefined ? undefined : `${n[k] > 0 ? "+" : "\u2212"}${"XYZ"[k]}`;
+}
+
+/** Nome de uma referência para listas de condições: numa face plana alinhada com um eixo,
+ *  a direção da normal ("Extrusão1 · lateral +X") diz mais do que o número da linha do esboço. */
+export function refLabel(doc: CadDocument, ref: TopoRef, ctx: LabelCtx = {}): string {
+  const base = topoLabel(doc, ref.name, ctx);
+  const dir = ref.kind === "face" ? axisDir(ref.hint?.n) : undefined;
+  if (!dir) return base;
+  const short = base.replace(/ (?:da linha|do arco|do círculo|da spline) \d+/, "");
+  return short.endsWith(" (parte)") ? `${short.slice(0, -8)} ${dir} (parte)` : `${short} ${dir}`;
 }
 
 function splitTop(s: string): string[] {

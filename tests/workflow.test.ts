@@ -2,11 +2,11 @@
 // desatualizado, com a razão), validação por passo, o que pode correr e a escolha do tipo de estudo.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type FemLoad, type FemStudy, newFemStudy } from "../src/doc/study.ts";
+import { type CfdStudy, type FemLoad, type FemStudy, newCfdStudy, newFemStudy } from "../src/doc/study.ts";
 import type { CadDocument } from "../src/doc/types.ts";
 import {
   assemblySnapshot, canRun, diffTypeChange, firstOpenStep, geomRev, isEnabled, markDonePatch, nextStep,
-  partSnapshot, sectionView, stableJson, stepIssues, stepStates, stepsFor, studyTypeDefaults, studyTypePatch, touchUser, typeOf, validate,
+  partSnapshot, sectionView, stableJson, stepIssues, stepShort, stepStates, stepsFor, studyTypeDefaults, studyTypePatch, touchUser, typeOf, validate,
 } from "../src/app/workflow.ts";
 
 const face = (name: string) => ({ kind: "face" as const, name });
@@ -33,6 +33,37 @@ test("passos: interações só nas montagens; o seguinte avança e para no fim",
   assert.equal(nextStep("material", false), "cargas");
   assert.equal(nextStep("material", true), "interacoes");
   assert.equal(nextStep("resultados"), "resultados");
+});
+
+test("CFD: sem material nem interações; fronteiras a seguir ao estudo", () => {
+  assert.deepEqual(stepsFor(false, "cfd"), stepsFor(true, "cfd"));
+  assert.ok(!stepsFor(false, "cfd").includes("material"));
+  assert.ok(!stepsFor(true, "cfd").includes("interacoes"));
+  assert.equal(nextStep("estudo", false, "cfd"), "cargas");
+  assert.equal(nextStep("cargas", true, "cfd"), "malha");
+  assert.equal(stepShort("cargas", "cfd"), "Fronteiras");
+  assert.equal(stepShort("cargas", "fem"), "Cargas");
+});
+
+test("CFD: carimbo, desatualizado ao mudar a entrada e campos do utilizador", () => {
+  const g = partSnapshot(doc([box]));
+  const st = (s: CfdStudy) => Object.fromEntries(stepStates(s, g).map((i) => [i.id, i]));
+  let s: CfdStudy = newCfdStudy("c1", 1);
+  assert.ok(!("material" in st(s)), "o CFD não tem passo de material");
+  s = { ...s, ...markDonePatch(s, "estudo", g) };
+  s = { ...s, ...markDonePatch(s, "cargas", g) };
+  s = { ...s, ...markDonePatch(s, "malha", g) };
+  s = { ...s, ...markDonePatch(s, "correr", g) };
+  assert.equal(st(s).cargas.state, "concluído");
+  assert.equal(st(s).correr.state, "concluído");
+  const s2: CfdStudy = { ...s, inlet: { faces: [], velocity: [2, 0, 0] } };
+  assert.equal(st(s2).cargas.state, "em curso");
+  assert.equal(st(s2).malha.state, "concluído", "a malha não depende das fronteiras");
+  assert.equal(st(s2).correr.state, "desatualizado");
+  assert.match(st(s2).correr.reason, /Fluido e fronteiras/);
+  const t = touchUser(s, { iterations: 800 });
+  assert.deepEqual(t?.workflow?.user, ["iterations"]);
+  assert.equal(touchUser(s, { name: "x" }), undefined);
 });
 
 test("estado: por fazer → concluído → em curso ao mudar os próprios dados", () => {

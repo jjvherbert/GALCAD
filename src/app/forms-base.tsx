@@ -1,10 +1,12 @@
 // Campos reutilizáveis do painel de propriedades: campos simples, nomes topológicos e seleção de referências.
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { BodyOp, CadDocument, Expr, TopoRef } from "../doc/types.ts";
 import { evalExpr } from "../doc/expr.ts";
-import { topoLabel } from "../doc/topo-label.ts";
+import { refLabel, topoLabel } from "../doc/topo-label.ts";
 import { type Pick, pickHandlers, store, useStoreKeys } from "./store.ts";
+import { commandViewport } from "./commands.ts";
+import { asmFaceKey } from "./contact-colors.ts";
 
 /** Operações booleanas de um corpo novo sobre o existente. */
 export const OPS: [BodyOp, string][] = [["add", "Adicionar material"], ["cut", "Remover material (corte)"], ["intersect", "Intersetar"], ["new", "Corpo separado"]];
@@ -53,6 +55,22 @@ export function ExprInput({ label, value, onChange, unit = "mm", allowEmpty, fre
   );
 }
 
+/** Caixa numérica simples (sem expressões) que aceita vírgula decimal («2,5»). Só comunica valores
+ *  finitos; enquanto se escreve guarda o texto tal como está, e ao sair volta a mostrar o valor. */
+export function NumInput({ value, onValue, readOnly, title }: { value: number | undefined; onValue: (v: number) => void; readOnly?: boolean; title?: string }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input type="text" readOnly={readOnly} title={title} inputMode="decimal" spellcheck={false} value={text ?? (value === undefined || Number.isNaN(value) ? "" : String(value))}
+      onInput={(e) => {
+        const t = (e.target as HTMLInputElement).value;
+        setText(t);
+        const n = Number(t.trim().replace(",", "."));
+        if (t.trim() !== "" && Number.isFinite(n)) onValue(n);
+      }}
+      onBlur={() => setText(null)} />
+  );
+}
+
 export function Select<T extends string>({ label, value, options, onChange, title }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void; title?: string }) {
   return (
     <Field label={label}>
@@ -74,9 +92,22 @@ export function Check({ label, value, onChange }: { label: string; value: boolea
 
 /** Nome legível de um nome topológico; na montagem ativa, o prefixo de componente vira o nome do componente. */
 export function describeName(doc: CadDocument, name: string): string {
+  return topoLabel(doc, name, labelCtx());
+}
+
+function labelCtx() {
   const { project, active } = store.state;
-  const assembly = active.kind === "assembly" ? project.assemblies.find((a) => a.id === active.id) : undefined;
-  return topoLabel(doc, name, { project, assembly });
+  return { project, assembly: active.kind === "assembly" ? project.assemblies.find((a) => a.id === active.id) : undefined };
+}
+
+/** Chave de realce no 3D de uma referência ("face:…"/"edge:…"); na montagem o último "/" do caminho é "|". */
+const refKey = (r: TopoRef) => `${r.kind}:${store.activeAssembly() ? asmFaceKey(r.name) : r.name}`;
+
+/** Referência com a normal da face: as escolhidas no 3D já a trazem; as antigas vão buscá-la à malha da peça. */
+function withNormal(r: TopoRef): TopoRef {
+  if (r.kind !== "face" || r.hint?.n) return r;
+  const f = store.state.result?.mesh?.faces.find((x) => x.name === r.name);
+  return f?.normal ? { ...r, hint: { c: f.center, n: f.normal } } : r;
 }
 
 const pickOwners = new Map<string, object>();
@@ -98,7 +129,7 @@ export function usePickTarget(field: string, onPick: (p: Pick) => void) {
 
 /** Lista de referências a faces/arestas escolhidas no 3D. */
 export function RefList({ field, label, accept, refs, onChange, single }: { field: string; label: string; accept: ("face" | "edge")[]; refs: TopoRef[]; onChange: (r: TopoRef[]) => void; single?: boolean }) {
-  const st = useStoreKeys("pickTarget", "doc");
+  const st = useStoreKeys("pickTarget", "doc", "result");
   const active = st.pickTarget?.field === field;
   usePickTarget(field, (p) => {
     if (p.kind !== "face" && p.kind !== "edge") return;
@@ -108,6 +139,10 @@ export function RefList({ field, label, accept, refs, onChange, single }: { fiel
     onChange(single ? [ref] : has ? refs.filter((r) => r.name !== ref.name) : [...refs, ref]);
   });
   const what = accept.map((a) => (a === "face" ? "faces" : "arestas")).join(" ou ");
+  // passar o rato por uma linha realça a face/aresta no 3D; ao sair (ou a lista desmontar) o realce sai
+  const lit = useRef(false);
+  const light = (r: TopoRef | null) => { lit.current = !!r; commandViewport()?.setHoverKey(r ? refKey(r) : null); };
+  useEffect(() => () => { if (lit.current) commandViewport()?.setHoverKey(null); }, []);
   return (
     <div class={`reflist ${active ? "active" : ""}`}>
       <div class="reflist-head">
@@ -117,9 +152,10 @@ export function RefList({ field, label, accept, refs, onChange, single }: { fiel
       {active && <p class="field-hint">Clique nas {what} no modelo (clique de novo para retirar).</p>}
       <ul>
         {refs.map((r) => (
-          <li key={r.name} title={r.name}>
-            <span>{describeName(st.doc, r.name)}</span>
-            <button class="icon" aria-label="Retirar" onClick={() => onChange(refs.filter((x) => x !== r))}>✕</button>
+          <li key={r.name} title={describeName(st.doc, r.name)}
+            onMouseEnter={() => light(r)} onMouseLeave={() => light(null)} onFocusIn={() => light(r)} onFocusOut={() => light(null)}>
+            <span>{refLabel(st.doc, withNormal(r), labelCtx())}</span>
+            <button class="icon" aria-label="Retirar" onClick={() => { light(null); onChange(refs.filter((x) => x !== r)); }}>✕</button>
           </li>
         ))}
         {!refs.length && <li class="muted">Nenhuma</li>}
