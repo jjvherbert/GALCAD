@@ -89,23 +89,23 @@ async function main() {
       await p.waitForSelector(".sketch-editor", { state: "detached" });
       await camIdle(p);
 
-      // 4. cartão «O que faz» e pré-visualização amarela
+      // 4. cartão «O que faz» e pré-visualização translúcida da ferramenta (amarela: acrescenta material)
       await p.click("button.cmd:has-text('Extrusão')");
       await p.waitForSelector(".help-card");
       check("cartão «O que faz» com a figura", /O que faz «Extrusão»/.test(await p.textContent(".help-card")) && (await p.$$(".help-card svg.art")).length === 1);
-      // profundidade maior do que a do bloco (20): a nova extrusão cria faces suas
       await p.fill(".property-panel label.field:has-text('Profundidade') input", "35");
       await p.press(".property-panel label.field:has-text('Profundidade') input", "Tab");
-      await p.waitForFunction(() => Number(document.querySelector(".viewport").dataset.previewFaces) > 0, null, { timeout: 15000 }).catch(() => {});
-      check("pré-visualização: faces da feature em edição", Number(await ds(p, "previewFaces")) > 0, await ds(p, "previewFaces"));
+      await p.waitForFunction(() => document.querySelector(".viewport").dataset.previewTool === "add", null, { timeout: 15000 }).catch(() => {});
+      check("pré-visualização: volume da ferramenta a acrescentar", (await ds(p, "previewTool")) === "add", await ds(p, "previewTool"));
+      check("o corpo mostrado é o de antes da feature (sem faces dela)", Number(await ds(p, "previewFaces")) === 0, await ds(p, "previewFaces"));
       check("o cartão começa fechado", (await p.$eval(".help-card", (e) => e.open)) === false);
       await p.click(".help-card summary");
       const helpSaved = (v) => p.evaluate((x) => JSON.parse(localStorage.getItem("cad-prototipo:settings") || "{}").helpExpanded === x, v);
       await until(p, () => JSON.parse(localStorage.getItem("cad-prototipo:settings") || "{}").helpExpanded === true);
       check("a escolha de expandir fica guardada nas definições", await helpSaved(true));
       await p.click(".property-panel button[title^='Cancelar']");
-      await until(p, () => Number(document.querySelector(".viewport").dataset.previewFaces) === 0);
-      check("sem pré-visualização fora da edição", Number(await ds(p, "previewFaces")) === 0);
+      await until(p, () => document.querySelector(".viewport").dataset.previewTool === "");
+      check("sem pré-visualização fora da edição", (await ds(p, "previewTool")) === "");
       check("sem erros na página", logs.length === 0, logs.join(" | "));
       await ctx.close();
     }

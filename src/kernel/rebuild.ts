@@ -112,6 +112,14 @@ export class Engine {
     };
   }
 
+  /**
+   * Estado depois da feature `index` da última reconstrução (`-1`: antes da primeira, vazio → null).
+   * `undefined` se essa feature não foi reconstruída (recuada ou fora do documento).
+   */
+  ctxAt(index: number): Ctx | null | undefined {
+    return index < 0 ? null : this.cache[index]?.ctx;
+  }
+
   clear() {
     this.scratch.free();
     for (const e of this.cache) e.arena.free();

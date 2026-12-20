@@ -105,7 +105,15 @@ export class KernelService {
     };
   }
 
-  async rebuild(input: CadDocument & { id?: string; properties?: PartProperties }, force = false, parts: PartDoc[] = []): Promise<RebuildResponse> {
+  /** Malha do estado antes da feature em pré-visualização (reaproveitada enquanto a cache do motor não muda). */
+  private previewBase: { ctx: Ctx; mesh: MeshData | null } | null = null;
+
+  /**
+   * `preview`: id da feature em edição. Se ela juntar ou cortar material, mostra-se o modelo antes
+   * dela e o volume da ferramenta à parte (como no SolidWorks); o resultado só aparece ao confirmar.
+   * A ferramenta já existe no contexto (guardada antes da booleana): custa só a sua tesselação.
+   */
+  async rebuild(input: CadDocument & { id?: string; properties?: PartProperties }, force = false, parts: PartDoc[] = [], preview?: string): Promise<RebuildResponse> {
     // configuração ativa da tabela de configurações (variáveis, supressões, propriedades)
     const doc = configuredDoc(input);
     const engine = this.engineFor(doc.id ?? "_");
@@ -113,8 +121,27 @@ export class KernelService {
     const project = { parts: [...parts.filter((p) => p.id !== doc.id), doc as PartDoc] };
     const r = await engine.rebuild(doc, this.envFor(project, [doc.id ?? "_"]));
     const body = r.ctx.body;
-    const { scene, owner } = sceneOf(r.ctx);
-    const mesh = scene ? meshBody(scene, undefined, owner, [...r.ctx.curves.values()].flatMap((c) => c.edges)) : null;
+    const meshOf = (c: Ctx) => {
+      const { scene, owner } = sceneOf(c);
+      return { scene, mesh: scene ? meshBody(scene, undefined, owner, [...c.curves.values()].flatMap((x) => x.edges)) : null };
+    };
+    let previewTool: RebuildResponse["previewTool"];
+    let shown: { scene: NamedBody | null; mesh: MeshData | null } | null = null;
+    const k = preview ? doc.features.findIndex((f) => f.id === preview) : -1;
+    const after = k >= 0 ? engine.ctxAt(k) : undefined;
+    const tool = after?.tools.get(preview!);
+    const before = tool ? engine.ctxAt(k - 1) : undefined;
+    if (tool && (tool.op === "add" || tool.op === "cut") && before !== undefined) {
+      previewTool = { mesh: meshBody(tool.body), op: tool.op };
+      if (!before) shown = { scene: null, mesh: null };
+      else {
+        if (this.previewBase?.ctx !== before) this.previewBase = { ctx: before, mesh: meshOf(before).mesh };
+        const m = this.previewBase.mesh;
+        // a cena (composto) vive na arena temporária, refaz-se; a malha copia-se porque é transferida
+        shown = { scene: sceneOf(before).scene, mesh: m && { ...m, vertices: m.vertices.slice(), normals: m.normals.slice(), triangles: m.triangles.slice(), lines: m.lines.slice() } };
+      }
+    } else this.previewBase = null;
+    const { scene, mesh } = shown ?? meshOf(r.ctx);
     // cópia própria: o worker transfere os buffers da malha devolvida para a interface (ficam vazios aqui)
     this.lastMesh = mesh && { ...mesh, vertices: mesh.vertices.slice(), normals: mesh.normals.slice(), triangles: mesh.triangles.slice(), lines: mesh.lines.slice() };
     this.lastScene = scene;
@@ -153,6 +180,7 @@ export class KernelService {
     const pmi = doc.pmi?.length ? pmiStates(r.ctx, doc.pmi) : undefined;
     return {
       pmi,
+      previewTool,
       status: r.status,
       variables: r.variables,
       rules: r.rules.length ? r.rules : undefined,
