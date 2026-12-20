@@ -35,7 +35,14 @@ async function main() {
     check("árvore da montagem", /Base<1>/.test(tree) && /Cubo<2>/.test(tree) && /Coincidente3/.test(tree), tree.slice(0, 160));
     // Cubo<2> só tem o mate de topo: 3 graus de liberdade livres
     check("graus de liberdade", /13 graus de liberdade livres/.test(tree), tree.match(/\d+ grau[^C]*/)?.[0] ?? "");
-    const info = await p.textContent(".side-info");
+    // propriedades de massa: pop-up em Avaliar (a barra lateral fica só com a árvore)
+    check("sem massa na barra lateral", !(await p.$(".side .mass-props")));
+    await p.click("[role=tab]:has-text('Avaliar')");
+    await p.click(".commands button[title^='Propriedades de massa']");
+    const info = await p.textContent(".modal.mass");
+    await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+    check("pop-up de massa fecha com Esc", !(await p.$(".modal.mass")));
+    await p.click("[role=tab]:has-text('Montagem')");
     const vol = Number(info.match(/Volume \(cm³\)\s*([\d\s,.]+)/)[1].replace(/\s/g, "").replace(",", "."));
     check("volume da montagem", Math.abs(vol - 136) < 0.01, String(vol));
     const mass = Number(info.match(/Massa total \(g\)\s*([\d\s,.]+)/)[1].replace(/\s/g, "").replace(",", "."));

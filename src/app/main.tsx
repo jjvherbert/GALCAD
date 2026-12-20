@@ -1,5 +1,4 @@
 // Arranque da aplicação e disposição geral.
-import { partDensity } from "../assembly/bom.ts";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import gcsWasm from "@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url";
@@ -16,6 +15,7 @@ import { SettingsDialog } from "./SettingsDialog.tsx";
 import { MaterialsDialog } from "./MaterialsDialog.tsx";
 import { NewStudyDialog } from "./NewStudyDialog.tsx";
 import { ConvergenceDialog } from "./ConvergenceDialog.tsx";
+import { AsmMassDialog } from "./AsmMassDialog.tsx";
 import { MassBlock, SheetsBlock, StatusBlock } from "./InfoPanel.tsx";
 import { describeName } from "./forms.tsx";
 import { handleKey, runCommand, setCommandViewport } from "./commands.ts";
@@ -77,7 +77,7 @@ function App() {
     "project", "active", "doc", "result", "asmResult", "simResult", "interference", "analysis", "measuring", "dirty", "settings",
     "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
-    "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence",
+    "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps",
     "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "pmiView", "simView", "simHidden", "simSection", "simShowAll", "liveMesh", "liveMeshError", "agent", "simBusy", "advicePreview",
   );
   const host = useRef<HTMLDivElement>(null);
@@ -250,7 +250,7 @@ function App() {
       if (t?.tagName === "SUMMARY" && (e.key === "Enter" || e.key === " ")) return;
       // no esboço, o editor trata as suas teclas; aqui só as de ficheiro
       if (store.state.sketch && !((e.ctrlKey || e.metaKey) && ["s", "o", "n", ","].includes(e.key.toLowerCase()))) return;
-      if (store.state.showVariables || store.state.showSettings || store.state.showMaterials || store.state.showNewStudy || store.state.showConvergence) return;
+      if (store.state.showVariables || store.state.showSettings || store.state.showMaterials || store.state.showNewStudy || store.state.showConvergence || store.state.showMassProps) return;
       if (handleSeedKey(e)) return;
       handleKey(e);
     };
@@ -281,13 +281,7 @@ function App() {
         {!simWs && kind === "assembly" && (
           <aside class="side">
             {st.mateEdit ? <MatePanel /> : st.componentEdit ? <ComponentPanel /> : st.sidePanel === "bom" ? <BomPanel /> : (
-              <>
-                <AssemblyTree />
-                <div class="side-info">
-                  <MassBlock mass={st.asmResult?.mass ?? null} density={null} onDensity={() => {}}
-                    totalMass={st.asmResult?.instances.reduce((m, i) => m + ((st.asmResult!.partMass[i.part]?.volume ?? 0) / 1000) * partDensity(st.project, i.part), 0)} />
-                </div>
-              </>
+              <AssemblyTree />
             )}
           </aside>
         )}
@@ -355,6 +349,7 @@ function App() {
       {st.showMaterials && <MaterialsDialog />}
       {st.showNewStudy && <NewStudyDialog />}
       {st.showConvergence && <ConvergenceDialog />}
+      {st.showMassProps && <AsmMassDialog />}
       {showProps && <PartPropertiesDialog onClose={() => setShowProps(false)} />}
       {(st.contextMenu || st.shortcutBar || st.orientationMenu) && <div class="overlay-catcher" onPointerDown={() => store.closeOverlays()} onContextMenu={(e) => { e.preventDefault(); store.closeOverlays(); }} />}
       {st.contextMenu && <ContextMenu />}
