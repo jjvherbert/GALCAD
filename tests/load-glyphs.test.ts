@@ -55,7 +55,8 @@ test("cargas por avaliar, nulas ou sem força ficam sem seta", () => {
   assert.equal(g.length, 1);
   assert.equal(g[0].kind, "gravity");
   assert.equal(g[0].index, 4);
-  assert.equal(glyphMagnitude(g[0]), "gz −9.81 m/s²");
+  assert.equal(glyphMagnitude(g[0]), "gz −9,81 m/s²");
+  assert.equal(glyphMagnitude({ kind: "pressure", mag: 0.25, p: -0.25 }), "−0,25 MPa", "vírgula decimal");
 });
 
 test("faces dos conjuntos entram e a chave do 3D é aplicada", () => {

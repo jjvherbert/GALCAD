@@ -127,9 +127,9 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
           <button class="small" title="Escolher, atribuir e gerir materiais" onClick={() => store.set({ showMaterials: true, materialTarget: null })}>Material…</button>
         </div>
         <div class="row3">
-          <Field label="Módulo de Young E (MPa)"><NumInput value={m.E} onValue={(v) => up({ material: { ...m, name: "Personalizado", E: v } })} /></Field>
-          <Field label="Coeficiente de Poisson ν"><NumInput value={m.nu} onValue={(v) => up({ material: { ...m, name: "Personalizado", nu: v } })} /></Field>
-          <Field label="Massa volúmica ρ (g/cm³)"><NumInput value={m.density} onValue={(v) => up({ material: { ...m, name: "Personalizado", density: v } })} /></Field>
+          <Field label="Módulo de Young E (MPa)"><NumInput value={m.E} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, E: v } })} /></Field>
+          <Field label="Coeficiente de Poisson ν"><NumInput value={m.nu} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, nu: v } })} /></Field>
+          <Field label="Massa volúmica ρ (g/cm³)"><NumInput value={m.density} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, density: v } })} /></Field>
         </div>
         <div class="row3">
           <Field label="Condutividade (W/(m·K))"><NumInput value={m.k} onValue={(v) => up({ material: { ...m, k: v } })} /></Field>

@@ -114,7 +114,8 @@ export function cfdGlyphs(s: CfdStudy, scope: Scope, key: (name: string) => stri
   return out;
 }
 
-const fmt = (x: number) => (Math.abs(x) >= 1e4 || (Math.abs(x) < 1e-2 && x !== 0) ? x.toExponential(2) : String(+x.toPrecision(3)));
+/** Três algarismos significativos, com vírgula decimal (como no resto da interface). */
+const fmt = (x: number) => (Math.abs(x) >= 1e4 || (Math.abs(x) < 1e-2 && x !== 0) ? x.toExponential(2) : String(+x.toPrecision(3))).replace(".", ",");
 
 /** Número com o sinal tipográfico (−), para não se perder o sentido da carga. */
 const sfmt = (x: number) => fmt(x).replace(/^-/, "−");
