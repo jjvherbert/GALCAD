@@ -40,7 +40,15 @@ export interface SignatureResponse {
 // Montagens
 // ---------------------------------------------------------------------------
 
-export interface MateStatus { ok: boolean; residual: number; error?: string }
+export interface MateStatus {
+  ok: boolean;
+  residual: number;
+  error?: string;
+  /** Mates com que este colide (suprimir um deles deixa-o cumprido). */
+  conflictsWith?: string[];
+  /** Alinhamento que o deixaria cumprido. */
+  flipAlign?: "aligned" | "anti";
+}
 
 export interface AssemblyInstance {
   /** Caminho de componentes (subconjuntos) até à peça, ex. "c2/c1". */
