@@ -178,6 +178,13 @@ export function GestureHud() {
   );
 }
 
+/** Cubo isométrico (orientação da vista): não há glifo Unicode de cubo legível a este tamanho. */
+const CubeIcon = () => (
+  <svg class="hu-ic" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M8 1.5 14 5v6.5L8 15 2 11.5V5Z M2 5l6 3.5L14 5 M8 8.5V15" />
+  </svg>
+);
+
 /** Barra de vista sobre o 3D (heads-up): ajustar, vista anterior, orientação, estilo, planos. */
 export function HeadsUpToolbar() {
   const st = useStoreKeys("settings");
@@ -187,7 +194,7 @@ export function HeadsUpToolbar() {
     <div class="heads-up" role="toolbar" aria-label="Vista">
       <button title="Ajustar ao ecrã (F)" aria-label="Ajustar ao ecrã" onClick={() => runCommand("view.fit")}>⤢</button>
       <button title="Vista anterior (Ctrl+Shift+Z)" aria-label="Vista anterior" onClick={() => runCommand("view.previous")}>⟲</button>
-      <button title="Orientação da vista (Espaço)" aria-label="Orientação da vista" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); store.set({ orientationMenu: { at: [r.left, r.bottom + 4] } }); }}>⬚</button>
+      <button title="Orientação da vista (Espaço)" aria-label="Orientação da vista" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); store.set({ orientationMenu: { at: [r.left, r.bottom + 4] } }); }}><CubeIcon /></button>
       <button title="Normal a (Ctrl+8)" aria-label="Normal a" onClick={() => runCommand("view.normal")}>⊥</button>
       <div class="dropdown">
         <button title="Estilo de visualização" aria-label="Estilo de visualização" onClick={() => setOpen(open === "style" ? null : "style")}>{style === "shadedEdges" ? "◼" : style === "shaded" ? "●" : "▢"} ▾</button>
