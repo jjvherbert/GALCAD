@@ -76,6 +76,14 @@ async function main() {
     await p.reload();
     await settle();
 
+    // 0. ecrã inicial: aparece com o projeto em branco e «Nova peça» abre a fita de Features
+    await p.waitForSelector(".start-screen");
+    assert.equal(await p.locator(".start-screen .start-item").count(), 3);
+    await p.click(".start-screen [data-start=part]");
+    await p.waitForSelector(".start-screen", { state: "detached" });
+    assert.equal((await p.textContent(".tabs button.on")).trim(), "Features");
+    step("ecrã inicial");
+
     // 1. variáveis
     await openVariables();
     await p.click(".modal button:has-text('+ Variável')");
