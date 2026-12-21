@@ -1,9 +1,15 @@
 // Sobreposições de interação ao estilo do SolidWorks: menu de contexto, barra de contexto,
 // barra de atalhos (S), orientação da vista (Espaço), guia dos gestos e barra de vista.
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { ComponentChildren } from "preact";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { type ComponentChildren, Fragment } from "preact";
 import { COMMANDS, commandAvailable, commandById, runCommand } from "./commands.ts";
-import { type Pick, store, useStoreKeys } from "./store.ts";
+import { type Pick, type State, store, useStoreKeys } from "./store.ts";
+import type { Feature } from "../doc/types.ts";
+import type { Component } from "../doc/project.ts";
+import { splitAssemblyName } from "../assembly/combine.ts";
+import { type MenuContext, type MenuEntry, type MenuTarget, contextMenuItems } from "./context-menu-items.ts";
+import { hiddenIn, hide, show } from "./hidden.ts";
+import { placeMenu, pointAnchor } from "./place-menu.ts";
 import type { GestureDir } from "./settings.ts";
 import { CONTINUITY_COLORS, robustScale } from "./viewport-style.ts";
 import { VIEWS, type ViewName } from "./viewport-views.ts";
@@ -23,9 +29,24 @@ function clampTo(at: [number, number], w: number, h: number): { left: string; to
   return { left: `${Math.max(4, Math.min(at[0], innerWidth - w - 4))}px`, top: `${Math.max(4, Math.min(at[1], innerHeight - h - 4))}px` };
 }
 
-export function Popup({ at, w = 240, h = 320, children, label }: { at: [number, number]; w?: number; h?: number; children: ComponentChildren; label: string }) {
+export function Popup({ at, children, label }: { at: [number, number]; children: ComponentChildren; label: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Mede-se depois de desenhar (o conteúdo muda com a seleção e com «Mais ›») e só então se coloca.
+  // Se o conteúdo mudar e continuar a caber, fica onde está (a barra de atalhos encolhe ao escrever).
+  const placed = useRef<[number, number] | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.maxHeight = "";
+    if (placed.current?.[0] === at[0] && placed.current[1] === at[1] && el.offsetTop + el.offsetHeight <= innerHeight - 4) return;
+    placed.current = at;
+    const p = placeMenu(pointAnchor(at[0], at[1]), el.offsetWidth, el.offsetHeight, innerWidth, innerHeight);
+    el.style.left = `${p.left}px`;
+    el.style.top = `${p.top}px`;
+    if (p.maxHeight !== undefined) el.style.maxHeight = `${p.maxHeight}px`;
+  });
   return (
-    <div class="popup" role="menu" aria-label={label} style={clampTo(at, w, h)} onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={ref} class="popup" role="menu" aria-label={label} onPointerDown={(e) => e.stopPropagation()}>
       {children}
     </div>
   );
@@ -43,41 +64,71 @@ function withPick(p: Pick | null, id: string) {
   runCommand(id);
 }
 
-export function ContextMenu() {
-  const st = useStoreKeys("contextMenu", "doc", "lastCommand", "workspace", "active");
-  const m = st.contextMenu!;
-  // Fora do Design de uma peça (FEM, CFD, montagem) não há modelação: o menu fica só com a vista.
-  const p = modelingAllowed(st.workspace, st.active.kind) ? m.pick : null;
+/** Peça clicada → o que o menu precisa de saber dela. */
+function menuContext(st: Readonly<State>, pick: Pick | null): { ctx: MenuContext; feature?: Feature; component?: Component } {
   const modeling = modelingAllowed(st.workspace, st.active.kind);
-  const fid = featureOfPick(p);
+  const last = st.lastCommand && commandInWorkspace(st.lastCommand, st.workspace, st.active.kind) ? commandById.get(st.lastCommand)?.label : undefined;
+  const hidden = st.workspace === "design" ? hiddenIn(st.hidden, st.active.id).length : 0;
+  const base = { modeling, last, hidden };
+  if (st.active.kind === "assembly" && st.workspace === "design") {
+    const id = pick && "name" in pick ? splitAssemblyName(pick.name)?.component : undefined;
+    const list = store.activeAssembly()?.components ?? [];
+    const i = list.findIndex((c) => c.id === id);
+    if (i >= 0) return { component: list[i], ctx: { ...base, target: "component", component: { kind: list[i].ref.kind, fixed: list[i].fixed ?? i === 0 } } };
+  }
+  // Fora do Design de uma peça (FEM, CFD, montagem) não há modelação: o menu fica só com a vista.
+  if (!modeling || !pick) return { ctx: { ...base, target: "none" } };
+  const fid = featureOfPick(pick);
   const feature = fid ? st.doc.features.find((f) => f.id === fid) : undefined;
-  const planarFace = p?.kind === "face" && p.type === "plane";
+  const target: MenuTarget = pick.kind === "face" ? (pick.body ? "surface" : "face") : pick.kind === "edge" || pick.kind === "plane" ? pick.kind : "none";
+  return {
+    feature,
+    ctx: {
+      ...base, target, modeling: false, planar: pick.kind === "face" && pick.type === "plane",
+      feature: feature && { name: feature.name, hasSketch: "sketch" in feature && typeof feature.sketch === "string" },
+    },
+  };
+}
+
+export function ContextMenu() {
+  const st = useStoreKeys("contextMenu", "doc", "project", "lastCommand", "workspace", "active", "hidden");
+  const m = st.contextMenu!;
+  // «Mais ›» vale para esta abertura: noutro clique direito o menu volta ao início.
+  const [moreFor, setMoreFor] = useState<typeof m | null>(null);
+  const more = moreFor === m;
+  const { ctx, feature, component } = menuContext(store.state, m.pick);
+  const items = contextMenuItems(ctx);
+  const p = component || modelingAllowed(st.workspace, st.active.kind) ? m.pick : null;
+  const doc = st.active.id;
+
+  const run = (e: MenuEntry) => {
+    if (e.id.startsWith("cmd:")) { const id = e.id.slice(4); return id.startsWith("view.") && id !== "view.normal" ? runCommand(id) : withPick(p, id); }
+    switch (e.id) {
+      case "feature.edit": return store.editFeature(feature!.id);
+      case "feature.editSketch": return store.editSketch((feature as { sketch: string }).sketch);
+      case "feature.select": return store.set({ selectedFeature: feature!.id });
+      case "component.fix": return void store.updateComponent(component!.id, { fixed: true });
+      case "component.float": return void store.updateComponent(component!.id, { fixed: false });
+      case "component.hide": return store.set({ hidden: hide(st.hidden, doc, [component!.id]), selection: [] });
+      case "component.open": return void store.setActive(component!.ref);
+      case "view.showAll": return store.set({ hidden: show(st.hidden, doc) });
+      case "view.orientation": return store.set({ orientationMenu: { at: m.at } });
+      case "repeat": return runCommand(st.lastCommand!);
+    }
+  };
+  const title = component ? component.name : !p || p.kind === "region" ? null : p.kind === "plane" || p.kind === "axis" || p.kind === "point" ? p.label : describeName(st.doc, p.name);
+  const list = more ? items.more : items.main;
   return (
     <Popup at={m.at} label="Menu de contexto">
-      {p && p.kind !== "region" && <div class="popup-title" title={p.kind === "plane" || p.kind === "axis" || p.kind === "point" ? p.label : p.name}>{p.kind === "plane" || p.kind === "axis" || p.kind === "point" ? p.label : describeName(st.doc, p.name)}</div>}
-      {(planarFace || p?.kind === "plane") && <Item label="Esboço aqui" onClick={() => withPick(p, "sketch.new")} />}
-      {(planarFace || p?.kind === "plane") && <Item label="Normal a" keys="Ctrl+8" onClick={() => withPick(p, "view.normal")} />}
-      {feature && <Item label={`Editar ${feature.name}`} onClick={() => store.editFeature(feature.id)} />}
-      {feature && "sketch" in feature && typeof feature.sketch === "string" && <Item label="Editar esboço" onClick={() => store.editSketch((feature as { sketch: string }).sketch)} />}
-      {feature && <Item label="Selecionar na árvore" onClick={() => store.set({ selectedFeature: feature.id })} />}
-      {(p?.kind === "edge" || p?.kind === "face") && <Item label="Filete" onClick={() => withPick(p, "feature.fillet")} />}
-      {(p?.kind === "edge" || p?.kind === "face") && <Item label="Chanfro" onClick={() => withPick(p, "feature.chamfer")} />}
-      {p?.kind === "face" && !p.body && <Item label="Casca (remover esta face)" onClick={() => withPick(p, "feature.shell")} />}
-      {p?.kind === "face" && <Item label="Apagar face (passa a superfície)" onClick={() => withPick(p, "feature.deleteFace")} />}
-      {p?.kind === "face" && <Item label="Superfície deslocada" onClick={() => withPick(p, "feature.offsetSurface")} />}
-      {p?.kind === "face" && p.body && <Item label="Espessar este corpo de superfície" onClick={() => withPick(p, "feature.thicken")} />}
-      {p?.kind === "face" && p.body && <Item label="Aparar este corpo de superfície" onClick={() => withPick(p, "feature.trimSurface")} />}
-      {p?.kind === "edge" && <Item label="Preencher contorno" onClick={() => withPick(p, "feature.fill")} />}
-      {p?.kind === "edge" && <Item label="Superfície regrada" onClick={() => withPick(p, "feature.ruled")} />}
-      {p?.kind === "edge" && <Item label="Curva composta" onClick={() => withPick(p, "feature.curve")} />}
-      {p?.kind === "face" && p.body === "" && <Item label="Substituir face" onClick={() => withPick(p, "feature.replaceFace")} />}
-      {p?.kind === "face" && <Item label="Desaparar" onClick={() => withPick(p, "feature.untrim")} />}
-      {(planarFace || p?.kind === "plane") && <Item label="Plano de referência paralelo" onClick={() => withPick(p, "feature.plane")} />}
-      {!p && modeling && <Item label="Esboço" onClick={() => runCommand("sketch.new")} />}
-      <Item label="Ajustar ao ecrã" keys="F" onClick={() => runCommand("view.fit")} />
-      <Item label="Orientação da vista…" keys="Espaço" onClick={() => store.set({ orientationMenu: { at: m.at } })} />
-      <Item label="Vista anterior" keys="Ctrl+Shift+Z" onClick={() => runCommand("view.previous")} />
-      {st.lastCommand && commandInWorkspace(st.lastCommand, st.workspace, st.active.kind) && <Item label={`Repetir: ${commandById.get(st.lastCommand)?.label}`} keys="Enter" onClick={() => runCommand(st.lastCommand!)} />}
+      {title && <div class="popup-title" title={p && "name" in p ? p.name : title}>{title}</div>}
+      {more && <button role="menuitem" onClick={() => setMoreFor(null)}><span>‹ Voltar</span></button>}
+      {list.map((e, i) => (
+        <Fragment key={e.id}>
+          {(i > 0 ? list[i - 1].group !== e.group : more) && <hr />}
+          <Item label={e.label} keys={e.keys} onClick={() => run(e)} />
+        </Fragment>
+      ))}
+      {!more && items.more.length > 0 && <><hr /><button role="menuitem" aria-haspopup="menu" onClick={() => setMoreFor(m)}><span>Mais ›</span></button></>}
     </Popup>
   );
 }
@@ -121,7 +172,7 @@ export function ShortcutBar() {
     return found.slice(0, 14);
   }, [q, st.settings.plugins, st.workspace, st.active.kind]);
   return (
-    <Popup at={st.shortcutBar!.at} w={300} h={420} label="Barra de atalhos">
+    <Popup at={st.shortcutBar!.at} label="Barra de atalhos">
       <input ref={input} class="search" placeholder="Pesquisar comandos…" value={q} aria-label="Pesquisar comandos"
         onInput={(e) => { setQ((e.target as HTMLInputElement).value); setI(0); }}
         onKeyDown={(e) => {
@@ -148,7 +199,7 @@ export function OrientationMenu() {
   const st = useStoreKeys("orientationMenu");
   const v = (n: ViewName) => <button key={n} role="menuitem" onClick={() => runCommand(`view.${n}`)}><span>{VIEWS[n].label}</span><kbd>{VIEWS[n].key}</kbd></button>;
   return (
-    <Popup at={st.orientationMenu!.at} w={260} h={300} label="Orientação da vista">
+    <Popup at={st.orientationMenu!.at} label="Orientação da vista">
       <div class="popup-title">Orientação da vista</div>
       <div class="orient-grid">{(Object.keys(VIEWS) as ViewName[]).map(v)}</div>
       <Item label="Normal a" keys="Ctrl+8" onClick={() => runCommand("view.normal")} />

@@ -1,7 +1,7 @@
 // Ferramenta «Divisões em aresta» (SE1): criar a seed, juntar/tirar arestas, distribuição e valor escrito.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { newSeedWithEdge, parseSeedValue, seedBiasSide, seedRef, seedRefCount, setSeedBias, toggleSeedEdge } from "../src/app/seed-tool.ts";
+import { newSeedWithEdge, parseSeedValue, seedBiasSide, seedLeaf, seedPicks, seedRef, seedRefCount, setSeedBias, toggleSeedEdge } from "../src/app/seed-tool.ts";
 import type { MeshSeed } from "../src/doc/study.ts";
 
 const hint = { type: "line" } as never;
@@ -61,4 +61,21 @@ test("valor escrito: inteiro ≥ 1 em n.º, > 0 com vírgula em tamanho; inváli
   assert.equal(parseSeedValue("0", "size"), null);
   assert.equal(parseSeedValue("1e3", "size"), null);
   assert.equal(parseSeedValue("abc", "size"), null);
+});
+
+test("a folha da árvore mostra as arestas e as divisões (ou o tamanho) da seed", () => {
+  const sd = (p: Partial<MeshSeed>): MeshSeed => ({ edges: [e1], mode: "count", value: 10, ...p });
+  assert.deepEqual(seedLeaf(sd({})), { label: "1 aresta", detail: "10 divisões" });
+  assert.equal(seedLeaf(sd({ value: 1 })).detail, "1 divisão");
+  assert.equal(seedLeaf(sd({ value: "n" })).detail, "n divisões");
+  assert.deepEqual(seedLeaf(sd({ edges: [e1, e2], mode: "size", value: 2.5 })), { label: "2 arestas", detail: "2,5 mm" });
+  assert.equal(seedLeaf(sd({ edges: [] })).label, "sem arestas");
+});
+
+test("as arestas da seed passam a seleção do 3D (para o realce) com o nome intacto", () => {
+  const c = { c: [1, 2, 3] as [number, number, number] };
+  const picks = seedPicks([{ kind: "edge", name: "a/e7", hint: c }, { kind: "face", name: "f2" }]);
+  assert.deepEqual(picks.map((p) => [p.kind, p.name]), [["edge", "a/e7"], ["face", "f2"]]);
+  assert.equal(picks[0].hint, c);
+  assert.deepEqual(picks[1].hint, { c: [0, 0, 0] });
 });

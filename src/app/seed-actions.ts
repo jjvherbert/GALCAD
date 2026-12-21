@@ -9,7 +9,7 @@ import { activeStudy, cancelActiveStudy, currentGeom, patchMesh, runActiveStudy 
 import { type LiveRun, fullCovers, keyDoc, liveMeshKey, liveMeshScheduler, lru, materialsRev } from "./live-mesh.ts";
 import { geomRev } from "./workflow.ts";
 import { type State, pickHandlers } from "./store-state.ts";
-import { type SeedSide, newSeedWithEdge, seedRef, setSeedBias, toggleSeedEdge } from "./seed-tool.ts";
+import { type SeedSide, newSeedWithEdge, seedPicks, seedRef, setSeedBias, toggleSeedEdge } from "./seed-tool.ts";
 
 /** Campo de seleção da ferramenta «Divisões em aresta» (a seed é criada no primeiro clique). */
 export const SEED_TOOL = "seedtool";
@@ -124,6 +124,16 @@ export function cycleSeedBias() {
   const cycle = sd.biasPoint ? [...BIAS_CYCLE, "vertex" as const] : BIAS_CYCLE;
   const next = cycle[(cycle.indexOf(uniform ? null : sd.biasAt ?? "start") + 1) % cycle.length];
   patchSeed(() => (next ? { biasAt: next, bias: uniform ? 3 : sd.bias } : { bias: undefined, biasAt: undefined }));
+}
+
+/** Clique na folha da seed (nó «Divisões» da árvore): abre a Malha com essa seed em seleção no 3D e realça
+ *  as suas arestas; novo clique na mesma folha larga-a. */
+export function focusSeed(studyId: string, i: number) {
+  if (store.state.pickTarget?.field === SEED_TOOL) confirmSeedTool();
+  const field = `seed${i}`, off = store.state.pickTarget?.field === field && store.state.simStudy === studyId;
+  store.set({ simStudy: studyId, simSection: "mesh", pickTarget: off ? null : { field, accept: ["edge", "face"] } });
+  const sd = femSeeds()[i];
+  store.set({ selection: off || !sd ? [] : seedPicks(sd.edges) });
 }
 
 /** Nova seed (10 elementos) com a seleção de arestas já ligada no 3D. */

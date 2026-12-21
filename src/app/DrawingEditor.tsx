@@ -5,6 +5,7 @@ import { renderDrawing, pickEdge, toView, holeLines, holeTableRows, type Layout 
 import { primToSvg } from "../drawing/svg.ts";
 import { addAnnotation, addView, moveAnnotation, moveView, nextLetter, sideOf, smartDimension } from "../drawing/edit.ts";
 import { curvePoints } from "../drawing/geom2d.ts";
+import { ghostBox } from "../drawing/ghost.ts";
 import { type DrawingTool, store, useStoreKeys } from "./store.ts";
 import { DrawingPanel, removeView, rootAsmOf } from "./drawing-panel.tsx";
 import { Item, Popup } from "./Overlays.tsx";
@@ -296,13 +297,15 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
 
   const body = useMemo(() => layout.prims.map((p) => primToSvg(p, H)).join(""), [layout]);
   const selBox = st.drawingSel ? (st.drawingSel.kind === "view" ? layout.views[st.drawingSel.id]?.box : layout.ann[st.drawingSel.id]) : undefined;
+  // contorno da vista por colocar, a seguir o rato
+  const gb = ghost ? ghostBox(d, layout.views, tool, ghost, tool?.kind === "modelView" ? store.modelBoxes.get(tool.source.id) : undefined) : null;
   const pendingPts = tool && "points" in tool && tool.parent ? tool.points?.map((p) => { const pl = layout.views[tool.parent!]; return pl ? [pl.at[0] + pl.s * (p[0] - pl.c[0]), pl.at[1] + pl.s * (p[1] - pl.c[1])] as P : p; }) : undefined;
   return (
     <section class="sheet-view">
       {tool && <div class="pick-banner">{TOOL_HINT[tool.kind]} · Esc para terminar</div>}
       <svg ref={svgRef} class="sheet-svg" data-testid="sheet" viewBox={`${view.x} ${view.y} ${view.w} ${vh}`}
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} onContextMenu={onContext}
-        onDblClick={() => setVb(null)}>
+        onPointerLeave={() => setGhost(null)} onDblClick={() => setVb(null)}>
         <rect x={0} y={0} width={layout.w} height={layout.h} fill="#fff" />
         <g dangerouslySetInnerHTML={{ __html: body }} />
         {selBox && <rect class="sel-box" x={selBox[0] - 2} y={H - selBox[3] - 2} width={selBox[2] - selBox[0] + 4} height={selBox[3] - selBox[1] + 4} />}
@@ -311,9 +314,10 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
         {pendingPts?.map((p, i) => <circle key={i} class="pick-dot" cx={p[0]} cy={H - p[1]} r={1.2} />)}
         {pendingPts && pendingPts.length === 1 && ghost && tool?.kind === "section" && <line class="hover-edge" x1={pendingPts[0][0]} y1={H - pendingPts[0][1]} x2={ghost[0]} y2={H - ghost[1]} />}
         {pendingPts && pendingPts.length === 1 && ghost && tool?.kind === "detail" && <circle class="hover-edge" cx={pendingPts[0][0]} cy={H - pendingPts[0][1]} r={Math.hypot(ghost[0] - pendingPts[0][0], ghost[1] - pendingPts[0][1])} fill="none" />}
+        {gb && <rect class="view-ghost" x={gb[0]} y={H - gb[3]} width={gb[2] - gb[0]} height={gb[3] - gb[1]} />}
       </svg>
       {menu && (
-        <Popup at={menu} w={220} h={150} label="Menu da folha">
+        <Popup at={menu} label="Menu da folha">
           {tool && <Item label="Terminar ferramenta" keys="Esc" onClick={() => { setMenu(null); setTool(null); }} />}
           {st.drawingSel && <Item label={st.drawingSel.kind === "view" ? "Apagar vista" : "Apagar anotação"} keys="Del" onClick={() => { setMenu(null); removeSel(); }} />}
           <Item label="Ajustar à folha" keys="F" onClick={() => { setMenu(null); setVb(null); }} />

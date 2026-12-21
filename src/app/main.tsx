@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import gcsWasm from "@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url";
 import { initSolver } from "../sketch/solver.ts";
 import { store, useStoreKeys } from "./store.ts";
+import { hiddenIn } from "./hidden.ts";
 import { MeasurePanel } from "./MeasurePanel.tsx";
 import { Viewport } from "./viewport.ts";
 import { Toolbar } from "./Toolbar.tsx";
@@ -74,11 +75,17 @@ function selectedKeys(): string[] {
 
 const DIMMED_HINT = "Camada esbatida — abre «Cargas e apoios» ou liga «Ver tudo»";
 
+// O `contextmenu` nativo chega depois do botão direito largar, já com o menu aberto: se cair no
+// fundo (o menu abre ao lado do ponteiro), não o pode fechar.
+function sameSpot(at: [number, number] | undefined, e: MouseEvent): boolean {
+  return !!at && Math.abs(e.clientX - at[0]) < 3 && Math.abs(e.clientY - at[1]) < 3;
+}
+
 function App() {
   // só os campos que o App lê ao renderizar (não `simProgress`, `agent`…, que mudam muito ou são de outros painéis)
   const st = useStoreKeys(
     "project", "active", "doc", "result", "asmResult", "simResult", "interference", "interferenceFocus", "analysis", "measuring", "dirty", "settings",
-    "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature",
+    "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature", "hidden",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
     "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps", "showInsert",
     "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "pmiView", "simView", "simHidden", "simSection", "simShowAll", "liveMesh", "liveMeshError", "agent", "simBusy", "advicePreview",
@@ -143,8 +150,11 @@ function App() {
   const asmView = useMemo<RebuildResponse | null>(() => {
     const r = st.asmResult;
     if (!r) return null;
-    return { status: {}, variables: { values: {}, errors: {} }, ms: r.ms, reused: 0, mesh: assemblyMesh(r, focusPair && [focusPair.a, focusPair.b]), sketches: {}, planes: {}, axes: {}, csys: {}, mass: r.mass, sheets: [] };
-  }, [st.asmResult, focusPair]);
+    // os ocultos só saem da vista no Design: na Simulação a malha e as condições precisam de todos
+    const off = st.workspace === "design" ? hiddenIn(st.hidden, st.active.id) : [];
+    const shown = off.length ? { ...r, instances: r.instances.filter((i) => !off.includes(i.path.split("/")[0])) } : r;
+    return { status: {}, variables: { values: {}, errors: {} }, ms: r.ms, reused: 0, mesh: assemblyMesh(shown, focusPair && [focusPair.a, focusPair.b]), sketches: {}, planes: {}, axes: {}, csys: {}, mass: r.mass, sheets: [] };
+  }, [st.asmResult, focusPair, st.hidden, st.workspace, st.active.id]);
   // antes do efeito de `update`, para que este já veja `showPlanes` novo
   useEffect(() => { vp.current?.setSettings(st.settings); }, [st.settings]);
   const lastKind = useRef(st.active.kind);
@@ -359,7 +369,7 @@ function App() {
       {st.showMassProps && <AsmMassDialog />}
       {st.showInsert && <InsertComponentDialog />}
       {showProps && <PartPropertiesDialog onClose={() => setShowProps(false)} />}
-      {(st.contextMenu || st.shortcutBar || st.orientationMenu) && <div class="overlay-catcher" onPointerDown={() => store.closeOverlays()} onContextMenu={(e) => { e.preventDefault(); store.closeOverlays(); }} />}
+      {(st.contextMenu || st.shortcutBar || st.orientationMenu) && <div class="overlay-catcher" onPointerDown={() => store.closeOverlays()} onContextMenu={(e) => { e.preventDefault(); if (!sameSpot(st.contextMenu?.at, e)) store.closeOverlays(); }} />}
       {st.contextMenu && <ContextMenu />}
       {st.contextToolbar && !st.edit && !st.sketch && <ContextToolbar />}
       {st.shortcutBar && <ShortcutBar />}

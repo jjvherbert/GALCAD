@@ -299,7 +299,9 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 
 /* sobreposições */
 .overlay-catcher { position: fixed; inset: 0; z-index: 39; }
-.popup { position: fixed; z-index: 40; min-width: 220px; max-width: 320px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.22); padding: 4px; display: flex; flex-direction: column; }
+.popup { position: fixed; z-index: 40; min-width: 220px; max-width: 320px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.22); padding: 4px; display: flex; flex-direction: column; overflow-y: auto; }
+.popup > * { flex: none; }
+.popup hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .popup button { display: flex; gap: 8px; align-items: center; border: 0; background: none; text-align: left; padding: 5px 8px; }
 .popup button:hover:not(:disabled), .popup button.active { background: var(--accent-soft); }
 .popup-title { font-size: 11px; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -482,6 +484,7 @@ button.mat-pick { border: 0; background: none; }
 .sheet-svg .sel-box { fill: none; stroke: #2563eb; stroke-width: 0.4; stroke-dasharray: 2 1; pointer-events: none; }
 .sheet-svg .hover-edge { fill: none; stroke: #f59e0b; stroke-width: 0.9; pointer-events: none; }
 .sheet-svg .pick-dot { fill: #2563eb; pointer-events: none; }
+.sheet-svg .view-ghost { fill: rgba(37, 99, 235, 0.05); stroke: #2563eb; stroke-width: 0.4; stroke-dasharray: 3 1.5; pointer-events: none; }
 .sheet-warn { position: absolute; left: 8px; bottom: 8px; background: var(--panel); padding: 4px 8px; border-radius: 6px; font-size: 12px; }
 .gdt-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .gdt-grid button { padding: 2px; display: flex; justify-content: center; }
@@ -586,6 +589,10 @@ a.button { text-decoration: none; display: inline-block; padding: 3px 8px; borde
 .seed-hud-bias .on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .mesh-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mesh-head .seed-hud-live { font-weight: normal; }
+.mesh-agent { display: flex; align-items: center; gap: 8px; }
+.mesh-agent > span { flex: 1; }
+.mesh-agent > button { flex: none; }
+.mesh-adv-add { justify-content: flex-start; }
 .seed-hud-live { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
 @media (max-width: 600px) { .seed-hud { gap: 4px 6px; padding: 4px 6px; white-space: nowrap; } .seed-hud-hint { flex-basis: 100%; text-align: center; white-space: normal; } .seed-hud-n > span { min-width: 52px; } }
 .pmi-panel .pmi-head { text-align: left; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -770,6 +777,11 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .sim-leaves .sw { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
 .sim-leaves li.pl { align-items: center; }
 .sim-leaves li.pl .lb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-leaves li.sg { display: block; padding: 0; cursor: default; }
+.sim-leaves li.sg:hover { color: inherit; }
+.sim-leaves .sg-h { display: flex; justify-content: space-between; gap: 6px; padding: 1px 8px; }
+.sim-leaves .sim-leaves { margin: 0 0 2px 10px; }
+.sim-leaves li.pl.on { color: var(--ws-accent); font-weight: 600; }
 .sim-leaves .pn { display: inline-block; min-width: 15px; margin-right: 5px; padding: 0 3px; border-radius: 4px; background: var(--line); color: var(--muted); font: 600 10px/15px system-ui, sans-serif; text-align: center; font-style: normal; }
 .sim-leaves .acts { display: flex; gap: 2px; visibility: hidden; }
 .sim-leaves li.pl:is(:hover, :focus-within) .acts { visibility: visible; }

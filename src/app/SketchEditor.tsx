@@ -600,7 +600,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
           </div>
         )}
         {ctxMenu && (
-          <Popup at={ctxMenu} w={220} h={330} label="Menu do esboço">
+          <Popup at={ctxMenu} label="Menu do esboço">
             <Item label="Sair do esboço" onClick={() => { setCtxMenu(null); store.exitSketch(true); }} />
             <Item label="Desfazer" keys="Ctrl+Z" disabled={!hist.current.canUndo} onClick={() => { setCtxMenu(null); undo(); }} />
             <Item label="Refazer" keys="Ctrl+Y" disabled={!hist.current.canRedo} onClick={() => { setCtxMenu(null); redo(); }} />
