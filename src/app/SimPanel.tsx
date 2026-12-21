@@ -131,11 +131,10 @@ function MeshPreviewBox({ s, doc }: { s: Study; doc: string }) {
     <>
       <div class="row">
         <button class="small primary" disabled={!!st.simBusy || !st.agent.token}
-          title={st.simBusy ? "A calcular…" : st.agent.token ? "Gera a malha no Gmsh e mostra a qualidade" : AGENT_HINT}
+          title={st.simBusy === "mesh" ? "A malha está a ser gerada" : st.simBusy ? "Há um cálculo em curso: espere que acabe ou cancele-o" : st.agent.token ? "Gera a malha no Gmsh e mostra a qualidade" : AGENT_HINT}
           onClick={() => void runActiveStudy(true)}>{st.simBusy === "mesh" ? "A gerar a malha…" : "Pré-visualizar malha"}</button>
         <button class="small" title="Estudo de convergência da malha (malhas sucessivas e GCI)" onClick={() => store.set({ showConvergence: true })}>Convergência…</button>
       </div>
-      {!st.agent.token && <><p class="field-hint">{AGENT_HINT}. A pré-visualização e a «Malha ao vivo» geram a malha no Gmsh.</p><AgentBox open /></>}
       {st.simBusy === "mesh" && <JobProgress />}
       {res?.quality && (
         <div class="kw-item ok">
@@ -163,7 +162,7 @@ function MeshPreviewBox({ s, doc }: { s: Study; doc: string }) {
  * Ligação ao agente local, partilhada com o painel Cálculos: uma linha de estado (o `summary`) e, ao
  * abrir, os pormenores técnicos (comando, endereço, token). O token nunca é mostrado: o campo só escreve.
  */
-export function AgentBox({ open }: { open?: boolean } = {}) {
+export function AgentBox() {
   const st = useStoreKeys("agent");
   const a = st.agent;
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
@@ -175,7 +174,7 @@ export function AgentBox({ open }: { open?: boolean } = {}) {
   const state = test ? (test.ok ? "ligado" : "sem ligação") : desk ? "embutido na app" : a.token ? "token definido" : "desligado";
   const off = !desk && !a.token;
   return (
-    <details class={`claude-box agent-box${off ? " off" : ""}`} open={open}>
+    <details class={`claude-box agent-box${off ? " off" : ""}`}>
       <summary>
         Agente local <span class="muted">· {state}{test && ` · ${test.text}`}</span>
         <span class="agent-action">{off ? "Ligar…" : "Detalhes"}</span>

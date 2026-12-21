@@ -10,6 +10,9 @@ import { addSeed, seedBiasName } from "./seed-actions.ts";
 import { PlaneSelect, SketchSelect } from "./forms-select.tsx";
 import { ShellEditor } from "./ShellEditor.tsx";
 import { LiveMeshToggle } from "./SeedHud.tsx";
+import { advancedSummary } from "./mesh-panel.ts";
+import { AGENT_HINT } from "./sim-client.ts";
+import { goToBlocker } from "./workspaces.ts";
 import { seedRefCount } from "./seed-tool.ts";
 import { conditionName, conditionOption } from "../sim/terms.ts";
 import { pl } from "../doc/plural.ts";
@@ -486,7 +489,7 @@ function SeedRow({ sd, i, onChange, onRemove }: { sd: MeshSeed; i: number; onCha
   );
 }
 
-/** «+ Adicionar ▾»: um só botão para os controlos locais da malha, cada um com a sua explicação. */
+/** «+ Adicionar ▾»: um só botão para os refinos locais da malha, cada um com a sua explicação. */
 function MeshAddMenu({ m, set }: { m: SimMesh; set: (p: Partial<SimMesh>) => void }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -508,8 +511,6 @@ function MeshAddMenu({ m, set }: { m: SimMesh; set: (p: Partial<SimMesh>) => voi
         <div class="menu" role="menu">
           {item("Divisões", "N.º ou tamanho dos elementos ao longo de arestas", addSeed)}
           {item("Refinamento", "Elementos mais pequenos em faces escolhidas", () => { set({ local: [...local, { faces: [], size: 1 }] }); store.set({ pickTarget: { field: `local${local.length}`, accept: ["face"] } }); })}
-          {item("Partição", "Cortar o sólido em blocos (hexaedros estruturados)", () => set({ partitions: [...(m.partitions ?? []), { axis: "x", at: 0 }] }))}
-          {item("Edição", "Mover um nó ou apagar elementos depois de gerar", () => set({ edits: [...(m.edits ?? []), { kind: "move", at: [0, 0, 0], to: [0, 0, 0] }] }))}
         </div>
       )}
     </div>
@@ -518,38 +519,53 @@ function MeshAddMenu({ m, set }: { m: SimMesh; set: (p: Partial<SimMesh>) => voi
 
 /**
  * Malha manual ao estilo do Femap: tamanho global e local, tetraedros ou hexaedros (estruturados ou
- * por subdivisão), integração, seeds nas arestas (n.º ou tamanho, distribuição) e faces mapeadas.
+ * por subdivisão), integração, divisões nas arestas (n.º ou tamanho, distribuição) e faces mapeadas.
  */
 function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: boolean; onChange: (m: SimMesh) => void }) {
   const set = (p: Partial<SimMesh>) => onChange({ ...m, ...p });
   const hex = m.element === "hex";
   const seeds = m.seeds ?? [];
   const local = m.local ?? [];
-  const st = useStoreKeys("doc", "partitionCheck", "simFocus");
+  const st = useStoreKeys("doc", "partitionCheck", "simFocus", "agent");
+  const [adv, setAdv] = useState(false);
   const setSeed = (i: number, p: Partial<MeshSeed>) => set({ seeds: seeds.map((x, k) => (k === i ? { ...x, ...p } : x)) });
+  // Uma partição escolhida na árvore ou no 3D abre o «Avançado» e fica à vista.
+  const focused = st.simFocus?.kind === "partition" ? st.simFocus.n : 0;
+  useEffect(() => {
+    if (!focused) return;
+    setAdv(true);
+    const id = requestAnimationFrame(() => document.querySelector(".mesh-adv [data-partition].focus")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    return () => cancelAnimationFrame(id);
+  }, [focused]);
+  const inUse = advancedSummary(m, thermal);
+  const curvature = m.curvature ?? 12;
+  const integration = m.integration ?? (m.order === 2 ? "reduced" : "incompatible");
   return (
     <>
-      <h3 class="mesh-head">Malha (Gmsh) <LiveMeshToggle /></h3>
-      <div class="row">
-        <Select label="Elementos" value={m.element ?? "tet"} options={[["tet", "Tetraedros"], ["hex", "Hexaedros"]]} onChange={(element) => set({ element })} />
-        <Select label="Ordem" value={String(m.order) as "1" | "2"} title={hex ? "Quadráticos: 20 nós (C3D20). Lineares: 8 nós (C3D8)." : "Quadráticos: 10 nós (C3D10). Lineares: 4 nós (C3D4)."} options={[["2", "Quadráticos"], ["1", "Lineares"]]} onChange={(o) => set({ order: Number(o) as 1 | 2 })} />
-      </div>
-      <div class="row">
-        <ExprInput label="Tamanho máx." unit="mm" value={m.size} onChange={(size) => set({ size: size ?? 5 })} />
-        <Field label="Elementos por volta" hint="0 = sem refinamento por curvatura"><input type="number" title="Elementos por volta completa em superfícies curvas" min="0" max="60" value={m.curvature ?? 12} onChange={(e) => set({ curvature: Number((e.target as HTMLInputElement).value) || 0 })} /></Field>
-      </div>
-      {hex && (
-        <div class="row">
-          <Select label="Método" value={m.hexMethod ?? "auto"} options={[["auto", "Automático"], ["structured", "Estruturado (mapeado)"], ["subdivision", "Subdivisão (qualquer forma)"]]} onChange={(hexMethod) => set({ hexMethod })} />
-          {!thermal && <Select label="Integração" value={m.integration ?? (m.order === 2 ? "reduced" : "incompatible")} options={m.order === 2 ? [["reduced", "Reduzida (C3D20R)"], ["full", "Completa (C3D20)"]] : [["incompatible", "Modos incompatíveis (C3D8I)"], ["full", "Completa (C3D8)"], ["reduced", "Reduzida (C3D8R)"]]} onChange={(integration) => set({ integration })} />}
-        </div>
+      <h3 class="mesh-head">Malha <LiveMeshToggle /></h3>
+      {!st.agent.token && (
+        <p class="field-hint mesh-agent">
+          <span>A malha é gerada pelo Gmsh, através do agente local, que não está ligado.</span>
+          <button class="small" onClick={() => goToBlocker({ reason: AGENT_HINT, section: "run" })}>Como ligar</button>
+        </p>
       )}
-      {hex && <p class="field-hint">Estruturado: cada volume tem de ser um bloco de 6 faces (use partições). Subdivisão: qualquer forma, pior qualidade.{m.order === 1 && m.integration === "full" ? " Integração completa bloqueia em flexão: prefira C3D8I." : ""}{m.order === 1 && m.integration === "reduced" ? " C3D8R pede várias camadas na espessura." : ""}</p>}
-      {!hex && m.order === 1 && !thermal && <p class="field-hint">Tetraedros lineares são demasiado rígidos em flexão: use quadráticos para tensões e deslocamentos.</p>}
+      <fieldset class="checklist form mesh-global">
+        <legend class="field-label">Tamanho global</legend>
+        <div class="row">
+          <Select label="Elementos" value={m.element ?? "tet"} options={[["tet", "Tetraedros"], ["hex", "Hexaedros"]]} onChange={(element) => set({ element })} />
+          <Select label="Ordem" value={String(m.order) as "1" | "2"} title={hex ? "Quadráticos: 20 nós (C3D20). Lineares: 8 nós (C3D8)." : "Quadráticos: 10 nós (C3D10). Lineares: 4 nós (C3D4)."} options={[["2", "Quadráticos"], ["1", "Lineares"]]} onChange={(o) => set({ order: Number(o) as 1 | 2 })} />
+        </div>
+        <ExprInput label="Tamanho máx." unit="mm" value={m.size} onChange={(size) => set({ size: size ?? 5 })} />
+        <Check label="Refinar nas superfícies curvas" value={curvature > 0} onChange={(on) => set({ curvature: on ? 12 : 0 })} />
+        {curvature > 0 && <Field label="Elementos por volta"><input type="number" title="Elementos numa volta completa de um furo ou cilindro" min="3" max="60" value={curvature} onChange={(e) => set({ curvature: Math.max(3, Math.round(Number((e.target as HTMLInputElement).value) || 12)) })} /></Field>}
+        {hex && <Select label="Método" value={m.hexMethod ?? "auto"} options={[["auto", "Automático"], ["structured", "Estruturado (mapeado)"], ["subdivision", "Subdivisão (qualquer forma)"]]} onChange={(hexMethod) => set({ hexMethod })} />}
+        {hex && <p class="field-hint">Estruturado: cada volume tem de ser um bloco de 6 faces (use partições, em «Avançado»). Subdivisão: qualquer forma, pior qualidade.</p>}
+        {!hex && m.order === 1 && !thermal && <p class="field-hint">Tetraedros lineares são demasiado rígidos em flexão: use quadráticos para tensões e deslocamentos.</p>}
+      </fieldset>
       <fieldset class="checklist form mesh-local">
-        <legend class="field-label">Controlos locais</legend>
+        <legend class="field-label">Refinos locais</legend>
         <MeshAddMenu m={m} set={set} />
-        {!seeds.length && !local.length && !(m.partitions ?? []).length && !(m.edits ?? []).length && <p class="field-hint">Opcional. Divisões: n.º de elementos numa aresta. Refinamento: elementos menores numa face.</p>}
+        {!seeds.length && !local.length && <p class="field-hint">Opcional. Divisões: n.º de elementos numa aresta. Refinamento: elementos menores numa face.</p>}
         {seeds.map((sd, i) => <SeedRow key={`s${i}`} sd={sd} i={i} onChange={(p) => setSeed(i, p)} onRemove={() => set({ seeds: seeds.filter((_, k) => k !== i) })} />)}
         {local.map((l, i) => (
           <div class="kw-item" key={`l${i}`}>
@@ -561,10 +577,20 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
             <RefList field={`local${i}`} label="Faces" accept={["face"]} refs={l.faces} onChange={(faces) => set({ local: local.map((x, k) => (k === i ? { ...x, faces } : x)) })} />
           </div>
         ))}
+      </fieldset>
+      <details class="sets-box mesh-adv" open={adv} onToggle={(e) => setAdv((e.target as HTMLDetailsElement).open)}>
+        <summary>Avançado{inUse && <span class="muted"> · {inUse}</span>}</summary>
+        {hex && !thermal && <Select label="Integração" value={integration} title={m.order === 2 ? "Reduzida: C3D20R. Completa: C3D20." : "Modos incompatíveis: C3D8I. Completa: C3D8. Reduzida: C3D8R."} options={m.order === 2 ? [["reduced", "Reduzida"], ["full", "Completa"]] : [["incompatible", "Modos incompatíveis"], ["full", "Completa"], ["reduced", "Reduzida"]]} onChange={(x) => set({ integration: x })} />}
+        {hex && !thermal && m.order === 1 && integration === "full" && <p class="field-hint">A integração completa bloqueia em flexão: prefira os modos incompatíveis.</p>}
+        {hex && !thermal && m.order === 1 && integration === "reduced" && <p class="field-hint">A integração reduzida pede várias camadas na espessura.</p>}
+        <div class="row mesh-adv-add">
+          <button class="small" title="Cortar o sólido em blocos (hexaedros estruturados)" onClick={() => set({ partitions: [...(m.partitions ?? []), { axis: "x", at: 0 }] })}>+ Partição</button>
+          <button class="small" title="Mover um nó ou apagar elementos depois de gerar" onClick={() => set({ edits: [...(m.edits ?? []), { kind: "move", at: [0, 0, 0], to: [0, 0, 0] }] })}>+ Edição</button>
+        </div>
         {(m.partitions ?? []).map((c, i) => {
           const focus = st.simFocus?.kind === "partition" && st.simFocus.index === i;
           return (
-          <div class={`kw-item ${focus ? "focus" : ""} ${c.suppressed ? "off" : ""}`} data-partition={i} key={`${i}:${focus ? st.simFocus!.n : 0}`} ref={(el) => { if (el && focus) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }}>
+          <div class={`kw-item ${focus ? "focus" : ""} ${c.suppressed ? "off" : ""}`} data-partition={i} key={`${i}:${focus ? st.simFocus!.n : 0}`}>
           <div class="kw-head">
             <span class="kw-title">Partição {i + 1}</span>
             <label class="check"><input type="checkbox" checked={!!c.suppressed} onChange={(e) => { const on = (e.target as HTMLInputElement).checked; set({ partitions: (m.partitions ?? []).map((x, k) => (k === i ? { ...x, suppressed: on || undefined } : x)) }); }} /> Suprimida</label>
@@ -616,9 +642,6 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
           );
         })}
         {(m.edits ?? []).length > 0 && <p class="field-hint">Aplicadas por ordem à malha gerada: mover o nó mais próximo ou apagar os elementos no ponto (ou raio). Mantêm-se ao regenerar.</p>}
-      </fieldset>
-      <details class="sets-box mesh-adv" open={!!m.mapped?.length || (m.layers ?? 0) > 0}>
-        <summary>Avançado: faces mapeadas e camadas</summary>
         <RefList field="mesh.mapped" label="Faces mapeadas (3 ou 4 arestas)" accept={["face"]} refs={m.mapped ?? []} onChange={(mapped) => set({ mapped })} />
         <Field label="Camadas na espessura (mín.)"><input type="number" min="0" max="20" step="1" value={m.layers ?? 0} onChange={(e) => set({ layers: Math.max(0, Math.round(Number((e.target as HTMLInputElement).value) || 0)) || undefined })} /></Field>
         {(m.layers ?? 0) > 1 && <p class="field-hint">Pelo menos {m.layers} elementos na espessura de chapas e paredes finas. Em tetraedros, use também tamanho ≤ espessura / {m.layers}.</p>}

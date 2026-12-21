@@ -12,6 +12,7 @@ import { type LoadGlyph, cfdGlyphs, loadGlyphs } from "./load-glyphs.ts";
 import { type ProbeMarker, probeMarkers } from "./probe-markers.ts";
 import { type MaterialColors, materialColors } from "./material-colors.ts";
 import { materialsRev, meshStamp } from "./live-mesh.ts";
+import { scaledMeshSize } from "./mesh-panel.ts";
 import { AGENT_HINT, CancelledError, type RunResult, agentJob, cancelAgentJob, previewStudyMesh, runStudy } from "./sim-client.ts";
 
 /** Estudos do documento ativo (peça ou montagem), opcionalmente só de uma física. */
@@ -307,6 +308,21 @@ export function patchMesh(f: (m: SimMesh) => Partial<SimMesh>) {
   if (!s) return;
   updateStudy(s.id, { mesh: { ...s.mesh, ...f(s.mesh) } });
   store.set({ simStudy: s.id, simSection: "mesh" });
+}
+
+/**
+ * «Refinar» / «Engrossar»: muda o tamanho global, diz o novo valor e refaz a pré-visualização. Com a
+ * «Malha ao vivo» ligada ela refaz-se sozinha; sem agente fica só o tamanho (o painel diz como o ligar).
+ */
+export function scaleMesh(factor: number) {
+  const s = femStudy();
+  if (!s) return;
+  const r = scaledMeshSize(s.mesh.size, factor);
+  if (r.size !== undefined) patchMesh(() => ({ size: r.size }));
+  else store.set({ simStudy: s.id, simSection: "mesh" });
+  store.set({ message: r.message });
+  const st = store.state;
+  if (r.size !== undefined && st.agent.token && !st.liveMesh && !st.simBusy) void runActiveStudy(true);
 }
 
 /** Cores das condições no 3D (definidas em `sim/terms.ts`). */
