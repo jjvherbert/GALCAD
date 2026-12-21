@@ -189,8 +189,8 @@ function ResultTable({ rows }: { rows: Record<string, unknown>[] }) {
   return (
     <div class="table-scroll">
       <table class="info-table data">
-        <tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr>
-        {rows.slice(0, 500).map((r, i) => <tr key={i}>{cols.map((c) => <td key={c}>{f(r[c])}</td>)}</tr>)}
+        <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+        <tbody>{rows.slice(0, 500).map((r, i) => <tr key={i}>{cols.map((c) => <td key={c}>{f(r[c])}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );

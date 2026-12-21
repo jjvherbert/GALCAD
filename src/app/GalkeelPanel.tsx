@@ -160,8 +160,8 @@ function GalkeelPanelInner() {
         <div class="kw-item ok">
           <div class="table-scroll">
             <table class="info-table data">
-              <tr><th>Painel</th><th>Zona</th><th>b×l (mm)</th><th>c</th><th>P (kN/m²)</th><th>t req. (mm)</th><th>t real</th><th>real/req.</th><th>FEM σ/σd</th></tr>
-              {results.map((r) => (
+              <thead><tr><th>Painel</th><th>Zona</th><th>b×l (mm)</th><th>c</th><th>P (kN/m²)</th><th>t req. (mm)</th><th>t real</th><th>real/req.</th><th>FEM σ/σd</th></tr></thead>
+              <tbody>{results.map((r) => (
                 <tr key={r.face}>
                   <td>{r.label}</td><td>{{ bottom: "Fundo", side: "Costado", deck: "Convés" }[r.target]}</td>
                   <td>{r.geometry.b.toFixed(0)}×{r.geometry.l.toFixed(0)}</td><td>{r.geometry.c.toFixed(1)}</td>
@@ -169,7 +169,7 @@ function GalkeelPanelInner() {
                   <td>{r.actualThicknessMm?.toFixed(2) ?? "—"}</td><td class={r.ratio !== undefined && r.ratio < 1 ? "error-text" : ""}>{r.ratio?.toFixed(2) ?? "—"}</td>
                   <td class={r.fem && r.fem.utilisation > 1 ? "error-text" : ""}>{r.fem ? `${r.fem.stressMPa.toFixed(1)}/${r.sigmaD.toFixed(1)}` : "—"}</td>
                 </tr>
-              ))}
+              ))}</tbody>
             </table>
           </div>
           <details><summary>Avisos ({results.reduce((n, r) => n + r.warnings.length, 0)})</summary><ul>{results.flatMap((r) => r.warnings.map((w) => <li key={r.face + w}><b>{r.label}:</b> {w}</li>))}</ul></details>
