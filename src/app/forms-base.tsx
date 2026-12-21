@@ -6,7 +6,7 @@ import { evalExpr } from "../doc/expr.ts";
 import { refLabel, topoLabel } from "../doc/topo-label.ts";
 import { type Pick, pickHandlers, store, useStoreKeys } from "./store.ts";
 import { commandViewport } from "./commands.ts";
-import { numText, parseNum } from "./num-text.ts";
+import { exprText, numText, parseExpr, parseNum } from "./num-text.ts";
 import { asmFaceKey } from "./contact-colors.ts";
 
 /** Operações booleanas de um corpo novo sobre o existente. */
@@ -29,12 +29,15 @@ export function Field({ label, children, hint }: { label: string; children: Comp
   );
 }
 
-/** Campo numérico que aceita expressões com variáveis ("L/2", "10 cm"). */
+/** Campo numérico que aceita expressões com variáveis ("L/2", "10 cm"). Um número simples mostra e aceita
+ *  vírgula decimal («2,5»); numa expressão o decimal é ponto, porque a vírgula separa argumentos. */
 export function ExprInput({ label, value, onChange, unit = "mm", allowEmpty, free, autoFocus }: { label: string; value: Expr | undefined; onChange: (v: Expr | undefined) => void; unit?: string; allowEmpty?: boolean; free?: string[]; autoFocus?: boolean }) {
   const st = useStoreKeys("result");
   const input = useRef<HTMLInputElement>(null);
   // só ao montar: o campo aparece por uma ação do utilizador (p. ex. ligar uma opção)
   useEffect(() => { if (autoFocus) input.current?.focus(); }, []);
+  // enquanto se escreve mostra o texto tal como está («2,» não pode virar «2»); ao sair volta a mostrar o valor
+  const [editing, setEditing] = useState<string | null>(null);
   const text = value === undefined ? "" : String(value);
   let shown = "", err = "";
   if (text.trim()) {
@@ -42,17 +45,21 @@ export function ExprInput({ label, value, onChange, unit = "mm", allowEmpty, fre
       // `free`: variáveis livres (p. ex. x, y, z num campo) — valida a expressão com 0 e não mostra o valor
       const v = evalExpr(typeof value === "number" ? value : text, (n) => (free?.includes(n) ? 0 : st.result?.variables.values[n]));
       if (typeof value === "string" && !free?.length && !/^[-+]?[\d.]+$/.test(text)) shown = `= ${fmt(v)} ${unit}`;
-    } catch (e) { err = (e as Error).message; }
+    } catch (e) {
+      // «2,5 cm» ou «L*2,5»: a vírgula decimal só vale num número simples
+      err = (e as Error).message + (text.includes(",") ? " · nas expressões o decimal é ponto (2.5)" : "");
+    }
   } else if (!allowEmpty) err = "Obrigatório";
   return (
     <Field label={label} hint={err || shown}>
       <div class={`expr ${err ? "invalid" : ""}`}>
-        <input ref={input} value={text} spellcheck={false} aria-invalid={!!err}
+        <input ref={input} value={editing ?? exprText(value)} spellcheck={false} aria-invalid={!!err}
           onInput={(e) => {
             const t = (e.target as HTMLInputElement).value;
-            const num = Number(t.replace(",", "."));
-            onChange(t.trim() === "" ? (allowEmpty ? undefined : "") : /^[-+]?[\d.,]+$/.test(t.trim()) && Number.isFinite(num) ? num : t);
-          }} />
+            setEditing(t);
+            onChange(t.trim() === "" ? (allowEmpty ? undefined : "") : parseExpr(t));
+          }}
+          onBlur={() => setEditing(null)} />
         <span class="unit">{unit}</span>
       </div>
     </Field>
