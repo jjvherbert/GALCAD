@@ -20,6 +20,24 @@ export type FeatureUiProps<K extends FeatureType> = {
 };
 export type FeatureUi<K extends FeatureType> = FunctionComponent<FeatureUiProps<K>>;
 
+/** «De»: onde começa a extrusão — plano do esboço, desviado dele ou numa face plana paralela. */
+function ExtrudeFrom({ f, up }: Omit<FeatureUiProps<"extrude">, "before">) {
+  const from = f.from;
+  return (
+    <div class="fgroup">
+      <Select label="De" value={from?.type ?? "plane"} options={[["plane", "Plano do esboço"], ["offset", "Desvio do plano"], ["face", "Face plana"]]}
+        onChange={(t) => up({ from: t === "offset" ? { type: "offset", offset: 10 } : t === "face" ? { type: "face", face: { kind: "face", name: "" } } : undefined })} />
+      {from?.type === "offset" && <ExprInput label="Desvio" value={from.offset} onChange={(offset) => up({ from: { ...from, offset: offset ?? "" } })} />}
+      {from?.type === "face" && (
+        <>
+          <RefList field="from-face" label="Face de início" accept={["face"]} single refs={from.face.name ? [from.face] : []} onChange={(r) => up({ from: { ...from, face: r[0] ?? { kind: "face", name: "" } } })} />
+          <span class="field-hint">Tem de ser plana e paralela ao esboço.</span>
+        </>
+      )}
+    </div>
+  );
+}
+
 const fmt = (v: number) => v.toLocaleString("pt-PT", { maximumFractionDigits: 3 });
 
 type SolidUiType =
@@ -32,10 +50,12 @@ const SOLID_UI: { readonly [K in SolidUiType]: FeatureUi<K> } = {
       <SketchSelect label="Esboço" value={f.sketch} before={before} onChange={(sketch) => up({ sketch, regions: undefined })} />
       {f.sketch && <RegionList sketch={f.sketch} value={f.regions} onChange={(regions) => up({ regions })} />}
       <Select label="Operação" value={f.op} options={OPS} onChange={(op) => up({ op })} />
+      <ExtrudeFrom f={f} up={up} />
       <EndEditor field="end1" label="Direção 1" value={f.end} onChange={(end) => end && up({ end })} />
       <Check label="Inverter direção" value={f.flip} onChange={(flip) => up({ flip })} />
       {f.end.type !== "midplane" && <EndEditor field="end2" label="Direção 2" optional allowMid={false} value={f.end2} onChange={(end2) => up({ end2 })} />}
-      <ExprInput label="Ângulo de saída (inclinação)" unit="°" allowEmpty value={f.draft} onChange={(draft) => up({ draft })} />
+      <Check label="Ângulo de saída" value={f.draft !== undefined} onChange={(on) => up({ draft: on ? 0 : undefined })} />
+      {f.draft !== undefined && <ExprInput label="Inclinação das paredes" unit="°" autoFocus value={f.draft} onChange={(draft) => up({ draft: draft ?? "" })} />}
     </>
   ),
   revolve: ({ f, up, before }) => (

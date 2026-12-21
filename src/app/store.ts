@@ -332,6 +332,8 @@ export class Store {
   /** Acrescenta um deslocamento a um polo da forma livre em edição (soma ao que já tiver). */
   movePole(i: number, j: number, d: Vec3, absolute = false) { featOps.movePole(this, i, j, d, absolute); }
   updateDraft(patch: Partial<Feature>) { featOps.updateDraft(this, patch); }
+  /** Profundidade da extrusão em edição, vinda do arrasto da seta no 3D. */
+  setEditDepth(depth: number) { featOps.setEditDepth(this, depth); }
   confirmEdit() { featOps.confirmEdit(this); }
   cancelEdit() { featOps.cancelEdit(this); }
   /** Extrusão/Revolução/Corte/Furo a partir do esboço aberto (barra do esboço, C5). */

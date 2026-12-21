@@ -16,6 +16,7 @@ export function mouseHostOf(v: Viewport): mouse.MouseHost {
     get poleNet() { return v.poleNet; },
     get poleAxis() { return v.poleAxis; },
     get lastResult() { return v.lastResult; },
+    get depthHandle() { return v.depthHandle; },
     get pivot() { return v.pivot; },
     set pivot(p) { v.pivot = p; },
     local: (ev) => v.local(ev),
@@ -44,5 +45,7 @@ export function mouseHostOf(v: Viewport): mouse.MouseHost {
     onGestureTrack: (d, at) => v.onGestureTrack(d, at),
     onPoleSelect: (i, j) => v.onPoleSelect(i, j),
     onPoleMoved: (i, j, d) => v.onPoleMoved(i, j, d),
+    drawHandle: (depth) => v.drawHandle(depth),
+    onHandleMoved: (depth) => v.onHandleMoved(depth),
   };
 }

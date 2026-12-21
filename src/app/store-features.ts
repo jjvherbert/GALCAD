@@ -214,6 +214,13 @@ export function movePole(s: Store, i: number, j: number, d: Vec3, absolute = fal
   updateDraft(s, { moves } as Partial<Feature>);
 }
 
+/** Profundidade nova da extrusão em edição, vinda do arrasto da seta no 3D (só "Cego"/"Plano médio"). */
+export function setEditDepth(s: Store, depth: number) {
+  const d = s.state.edit?.draft;
+  if (d?.type !== "extrude" || (d.end.type !== "blind" && d.end.type !== "midplane")) return;
+  updateDraft(s, { end: { ...d.end, depth } } as Partial<Feature>);
+}
+
 export function updateDraft(s: Store, patch: Partial<Feature>) {
   const e = s.state.edit;
   if (!e) return;
