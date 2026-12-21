@@ -166,29 +166,31 @@ export function AgentBox() {
   const st = useStoreKeys("agent");
   const a = st.agent;
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const check = async () => {
-    const x = await agentStatus(a.url, a.token);
+    setBusy(true);
+    const x = await agentStatus(a.url, a.token).finally(() => setBusy(false));
     setTest(x.ok ? { ok: true, text: Object.entries(x.tools ?? {}).map(([k, t]) => `${k} ${t ? "✓" : "✗"}`).join(" · ") } : { ok: false, text: x.error ?? "erro" });
   };
   const desk = desktopAgent();
-  const state = test ? (test.ok ? "ligado" : "sem ligação") : desk ? "embutido na app" : a.token ? "token definido" : "desligado";
+  const state = busy ? "a verificar…" : test ? (test.ok ? "ligado" : "sem ligação") : desk ? "embutido na app" : a.token ? "token definido" : "desligado";
   const off = !desk && !a.token;
   return (
     <details class={`claude-box agent-box${off ? " off" : ""}`}>
       <summary>
-        Agente local <span class="muted">· {state}{test && ` · ${test.text}`}</span>
+        Agente local <span class="muted">· {state}{!busy && test && ` · ${test.text}`}</span>
         <span class="agent-action">{off ? "Ligar…" : "Detalhes"}</span>
       </summary>
       {desk ? <>
         <p class="field-hint">Os solvers (CalculiX, Gmsh, XFOIL) vêm com a GALCAD e correm na sua máquina como programas separados; não há nada a configurar.</p>
-        <button class="small" onClick={() => void check()}>Ver solvers</button>
+        <button class="small" disabled={busy} onClick={() => void check()}>Ver solvers</button>
       </> : <>
         <p class="field-hint">Corre na sua máquina com Node.js (<code>node cad-runner.mjs --serve</code>) e usa os solvers instalados: Gmsh, CalculiX, code_aster, OpenFOAM, SU2, XFOIL. Ao arrancar mostra um token para colar aqui.</p>
         <Field label="Endereço"><input value={a.url} onChange={(e) => store.setAgentUrl((e.target as HTMLInputElement).value)} /></Field>
         <Field label="Token"><input type="password" autocomplete="off" placeholder={a.token ? "guardado (cole outro para trocar)" : "cole o token do agente"}
           onInput={(e) => store.set({ agent: { ...a, token: (e.target as HTMLInputElement).value.trim() } })} /></Field>
         <div class="row">
-          <button class="small" disabled={!a.token} title={a.token ? undefined : "Cole primeiro o token"} onClick={() => void check()}>Testar ligação</button>
+          <button class="small" disabled={!a.token || busy} title={a.token ? undefined : "Cole primeiro o token"} onClick={() => void check()}>Testar ligação</button>
           <a class="small button" href="cad-runner.mjs" download="cad-runner.mjs">Descarregar cad-runner.mjs</a>
         </div>
       </>}
