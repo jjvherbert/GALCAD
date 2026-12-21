@@ -8,6 +8,7 @@ import { type ResultView, femView } from "../sim/result.ts";
 import { externalParts, store } from "./store.ts";
 import type { PartDoc } from "../doc/project.ts";
 import { download } from "./fileio.ts";
+import { fetchWithRetry } from "./quick-fetch.ts";
 
 export type { RunResult };
 
@@ -44,11 +45,14 @@ export async function exportStudyCase(studyId: string) {
 
 /** Limite dos pedidos curtos ao agente (estado, progresso, cancelar): não ficam pendurados se o agente encravar. */
 const QUICK_MS = 5000;
+/** Limites do pedido de estado: com o CPU ocupado (malha, outro cálculo) o agente pode passar dos 5 s;
+ *  repete uma vez com mais folga. Agente desligado não espera: a ligação é recusada logo. */
+const STATUS_MS = [8000, 15000] as const;
 
 /** Estado do agente local (solvers encontrados) ou erro de ligação. */
 export async function agentStatus(url: string, token: string): Promise<{ ok: boolean; tools?: Record<string, { path: string; version: string | null } | null>; error?: string }> {
   try {
-    const r = await fetch(`${url}/status`, { headers: { "x-cad-token": token }, signal: AbortSignal.timeout(QUICK_MS) });
+    const r = await fetchWithRetry(`${url}/status`, { headers: { "x-cad-token": token } }, STATUS_MS);
     const j = await r.json();
     return r.ok ? j : { ok: false, error: j.error };
   } catch {
