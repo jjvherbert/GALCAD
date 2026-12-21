@@ -313,7 +313,7 @@ function SheetCanvas({ d }: { d: DrawingDoc }) {
         {pendingPts && pendingPts.length === 1 && ghost && tool?.kind === "detail" && <circle class="hover-edge" cx={pendingPts[0][0]} cy={H - pendingPts[0][1]} r={Math.hypot(ghost[0] - pendingPts[0][0], ghost[1] - pendingPts[0][1])} fill="none" />}
       </svg>
       {menu && (
-        <Popup at={menu} w={220} h={150} label="Menu da folha">
+        <Popup at={menu} label="Menu da folha">
           {tool && <Item label="Terminar ferramenta" keys="Esc" onClick={() => { setMenu(null); setTool(null); }} />}
           {st.drawingSel && <Item label={st.drawingSel.kind === "view" ? "Apagar vista" : "Apagar anotação"} keys="Del" onClick={() => { setMenu(null); removeSel(); }} />}
           <Item label="Ajustar à folha" keys="F" onClick={() => { setMenu(null); setVb(null); }} />

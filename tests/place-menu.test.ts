@@ -37,3 +37,11 @@ test("clique direito: o menu abre a partir do ponteiro, para a direita (sem sair
   assert.deepEqual(placeMenu(pointAnchor(30, 100), 220, 200, 1440, 900), { top: 102, left: 30, up: false });
   assert.equal(placeMenu(pointAnchor(1400, 100), 220, 200, 1440, 900).left, 1440 - 220 - 4);
 });
+
+test("clique direito sem altura para baixo: o menu desliza para caber na janela, sem scroll", async () => {
+  const { pointAnchor } = await import("../src/app/place-menu.ts");
+  // ponteiro a meio de uma janela de 700: o menu de 400 não cabe nem em baixo nem em cima
+  assert.deepEqual(placeMenu(pointAnchor(300, 360), 220, 400, 1440, 700), { top: 700 - 4 - 400, left: 300, up: false });
+  // mais alto do que a janela: ocupa-a toda, com scroll
+  assert.deepEqual(placeMenu(pointAnchor(300, 100), 220, 400, 1440, 300), { top: 4, left: 300, up: false, maxHeight: 292 });
+});
