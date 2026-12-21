@@ -12,6 +12,7 @@ import { autoBalloons, importModelDims, importPmi } from "../drawing/edit.ts";
 import { WORKSPACES, openSimSection, setWorkspace } from "./workspaces.ts";
 import { addCondition, addProbe, addStudy, patchMesh, runActiveStudy, runConvergence, scaleMesh } from "./sim-actions.ts";
 import { startSeedTool } from "./seed-actions.ts";
+import { type HideTarget, currentTarget, frameResult, isolate, showAll, toggleHidden } from "./hide-actions.ts";
 import { pl } from "../doc/plural.ts";
 import { TOOLS } from "./sketch-types.ts";
 import type { SketchFeatureKind } from "./store-features.ts";
@@ -119,6 +120,15 @@ function featureCommand(type: FeatureType): Command {
   };
 }
 
+/** Enquadra o que está selecionado (corpos, faces ou componentes); sem seleção, ajusta ao modelo. */
+/** Enquadra as faces do alvo (seleção, linha da árvore); sem faces, o modelo todo. */
+export function frameTarget(t: HideTarget) {
+  const r = frameResult(viewport?.lastResult ?? null, t);
+  if (r) viewport?.fit(r);
+  else viewport?.fit();
+}
+const frameSelection = () => frameTarget(currentTarget(viewport?.lastResult?.mesh));
+
 export const COMMANDS: Command[] = [
   // vistas (Ctrl+1…8 como no SolidWorks)
   ...(Object.keys(VIEWS) as ViewName[]).map((n): Command => ({ id: `view.${n}`, label: `Vista ${VIEWS[n].label}`, short: VIEWS[n].label, group: "Vista", keys: [VIEWS[n].key], run: () => viewport?.view(n) })),
@@ -146,6 +156,10 @@ export const COMMANDS: Command[] = [
   { id: "view.styleShaded", label: "Sombreado", short: "Sombreado", group: "Vista", run: () => setStyle("shaded") },
   { id: "view.styleWire", label: "Arestas (fio de arame)", short: "Arestas", group: "Vista", run: () => setStyle("wireframe") },
   { id: "view.planes", label: "Mostrar/ocultar planos", short: "Planos", group: "Vista", run: () => { store.updateSettings({ showPlanes: !store.state.settings.showPlanes }); store.rebuild(0); } },
+  { id: "view.hide", label: "Ocultar/mostrar seleção", short: "Ocultar", group: "Vista", keys: ["H"], run: () => toggleHidden(currentTarget().ids) },
+  { id: "view.isolate", label: "Isolar seleção", short: "Isolar", group: "Vista", keys: ["I"], run: () => isolate(currentTarget().ids) },
+  { id: "view.showAll", label: "Mostrar tudo", short: "Mostrar tudo", group: "Vista", keys: ["Shift+H"], run: showAll },
+  { id: "view.frame", label: "Enquadrar seleção", short: "Enquadrar", group: "Vista", keys: ["Shift+F"], run: () => frameSelection() },
   // ficheiro e edição
   { id: "file.new", label: "Novo", short: "Novo", group: "Ficheiro", keys: ["Ctrl+N"], run: () => { if (!busy() && (!store.state.dirty || confirm("Descartar as alterações por guardar?"))) store.newDoc(); } },
   { id: "file.open", label: "Abrir projeto…", short: "Abrir…", group: "Ficheiro", keys: ["Ctrl+O"], run: () => { if (!busy()) void openProject(); } },

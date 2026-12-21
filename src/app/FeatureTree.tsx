@@ -12,10 +12,12 @@ import { inactivePluginFeature } from "./plugin-gate.ts";
 import { solidList } from "./solid-list.ts";
 import { NO_FILTER, type TreeFilter, filterActive, matchesFilter } from "./tree-filter.ts";
 import { VIRTUAL_FROM, scrollToRow, treeWindow } from "./tree-window.ts";
+import { type HideTarget, allHidden, bodyTarget, canIsolate, featureTarget, isolate, toggleHidden } from "./hide-actions.ts";
+import { frameTarget } from "./commands.ts";
 
 
 export function FeatureTree() {
-  const { doc, result, selectedFeature, settings, sketch } = useStoreKeys("doc", "result", "selectedFeature", "settings", "sketch");
+  const { doc, result, selectedFeature, settings, sketch, workspace } = useStoreKeys("doc", "result", "selectedFeature", "settings", "sketch", "hidden", "workspace");
   // durante o esboço a árvore fica visível só para consulta: sem menus, arrastos nem edição
   const locked = !!sketch;
   const [menu, setMenu] = useState<{ id: string; anchor: Anchor } | null>(null);
@@ -93,6 +95,15 @@ export function FeatureTree() {
   const stateOf = (f: Feature, i: number) =>
     f.suppressed || inactivePluginFeature(f, settings.plugins) ? "suppressed" : i >= rb ? "rolledBack" : result?.status[f.id]?.state ?? "pending";
 
+  // Ocultar/Isolar/Enquadrar (atalhos H, I, Shift+F): só no Design e para o que tem corpos
+  const viewItems = (t: HideTarget) => workspace !== "design" || !t.ids.length ? null : (
+    <>
+      <button role="menuitem" onClick={() => toggleHidden(t.ids)}><span>{allHidden(t.ids) ? "Mostrar" : "Ocultar"}</span><kbd>H</kbd></button>
+      {canIsolate(t.ids) && <button role="menuitem" onClick={() => isolate(t.ids)}><span>Isolar</span><kbd>I</kbd></button>}
+      <button role="menuitem" disabled={!t.faces.length} onClick={() => frameTarget(t)}><span>Enquadrar</span><kbd>Shift+F</kbd></button>
+    </>
+  );
+
   const row = (f: Feature, i: number, nest?: { child?: boolean; kids?: number[]; expanded?: boolean; inFolder?: boolean }) => {
     const s = result?.status[f.id];
     const state = stateOf(f, i);
@@ -148,6 +159,7 @@ export function FeatureTree() {
             <button role="menuitem" onClick={() => store.editFeature(f.id)}>Editar</button>
             {sketchOf && <button role="menuitem" onClick={() => store.editSketch(sketchOf)}>Editar esboço</button>}
             {f.type === "sketch" && !f.suppressed && <button role="menuitem" onClick={() => store.toggleSketchShown(f.id)}>{sketchVisible(doc, f.id) ? "Esconder esboço" : "Mostrar esboço"}</button>}
+            {f.type !== "sketch" && viewItems(featureTarget(result?.mesh, f.id))}
             <button role="menuitem" onClick={() => setRenaming(f.id)}>Renomear</button>
             <button role="menuitem" onClick={() => setFamily(f.id)}>Pai/Filho…</button>
             {!nest?.child && folderMenu(f.id)}
@@ -247,11 +259,20 @@ export function FeatureTree() {
         <span class="ic" aria-hidden="true">▣</span><span class="name">Sólidos ({solids.length})</span>
       </li>,
     );
-    if (openSolids) for (const so of solids) entries.push(
-      <li key={`solido:${so.index}`} class="feat solid child" onMouseEnter={() => store.set({ hoverFeature: `solido:${so.index}` })} onMouseLeave={() => store.set({ hoverFeature: null })}>
-        <span class="twisty" aria-hidden="true" /><span class="ic" aria-hidden="true">◼</span><span class="name" title={so.name}>{so.name}<span class="kind"> · {so.faces} faces</span></span>
-      </li>,
-    );
+    if (openSolids) for (const so of solids) {
+      const key = `solido:${so.index}`;
+      entries.push(
+        <li key={key} class={`feat solid child ${allHidden([key]) ? "hidden-body" : ""}`} onMouseEnter={() => store.set({ hoverFeature: key })} onMouseLeave={() => store.set({ hoverFeature: null })}
+          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (!locked && workspace === "design") setMenu({ id: key, anchor: pointAnchor(e.clientX, e.clientY) }); }}>
+          <span class="twisty" aria-hidden="true" /><span class="ic" aria-hidden="true">◼</span><span class="name" title={so.name}>{so.name}<span class="kind"> · {so.faces} faces</span></span>
+          {menu?.id === key && (
+            <FloatingMenu anchor={menu.anchor} class="tree-menu" label={`Ações de ${so.name}`} onClose={() => setMenu(null)}>
+              {viewItems(bodyTarget(result?.mesh, key))}
+            </FloatingMenu>
+          )}
+        </li>,
+      );
+    }
     entries.push(<li key="origem" class="feat origin"><span class="twisty" aria-hidden="true" /><span class="ic">⌖</span><span class="name">Origem · planos XY, XZ, YZ</span></li>);
     let barDone = false;
     doc.features.forEach((f, i) => {

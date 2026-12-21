@@ -5,6 +5,7 @@ import gcsWasm from "@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url";
 import { initSolver } from "../sketch/solver.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { hiddenIn } from "./hidden.ts";
+import { filterMesh } from "./hidden-mesh.ts";
 import { MeasurePanel } from "./MeasurePanel.tsx";
 import { Viewport } from "./viewport.ts";
 import { Toolbar } from "./Toolbar.tsx";
@@ -58,12 +59,13 @@ import "@fontsource/montserrat/600.css";
 import "@fontsource/montserrat/700.css";
 import "./style.css";
 import { pl } from "../doc/plural.ts";
+import { errorCount } from "./pending-pick.ts";
 
 function selectedKeys(): string[] {
   const { selection, edit, mateEdit } = store.state;
   const keys = selection.map((p) => (p.kind === "face" || p.kind === "edge" ? `${p.kind}:${p.name}` : p.kind === "region" ? `region:${p.sig.join("+")}` : p.kind === "point" ? `point:${p.p.join(",")}` : `plane:${JSON.stringify(p.ref)}`));
   const d = edit?.draft as Record<string, unknown> | undefined;
-  for (const field of ["refs", "faces"]) {
+  for (const field of ["refs", "faces", "edges"]) {
     const refs = d?.[field];
     if (Array.isArray(refs)) for (const r of refs as { kind: string; name: string }[]) keys.push(`${r.kind}:${r.name}`);
   }
@@ -155,6 +157,12 @@ function App() {
     const shown = off.length ? { ...r, instances: r.instances.filter((i) => !off.includes(i.path.split("/")[0])) } : r;
     return { status: {}, variables: { values: {}, errors: {} }, ms: r.ms, reused: 0, mesh: assemblyMesh(shown, focusPair && [focusPair.a, focusPair.b]), sketches: {}, planes: {}, axes: {}, csys: {}, mass: r.mass, sheets: [] };
   }, [st.asmResult, focusPair, st.hidden, st.workspace, st.active.id]);
+  // numa peça, os corpos ocultos saem da malha desenhada (e por isso não se podem escolher); só no Design
+  const partView = useMemo<RebuildResponse | null>(() => {
+    const r = st.result;
+    const off = st.workspace === "design" && st.active.kind === "part" ? hiddenIn(st.hidden, st.active.id) : [];
+    return r?.mesh && off.length ? { ...r, mesh: filterMesh(r.mesh, new Set(off)) } : r;
+  }, [st.result, st.hidden, st.workspace, st.active.id, st.active.kind]);
   // antes do efeito de `update`, para que este já veja `showPlanes` novo
   useEffect(() => { vp.current?.setSettings(st.settings); }, [st.settings]);
   const lastKind = useRef(st.active.kind);
@@ -164,13 +172,13 @@ function App() {
     const kind = st.active.kind;
     if (kind !== lastKind.current) { fitted.current = false; lastKind.current = kind; }
     if (kind === "drawing") return;
-    const result = kind === "assembly" ? asmView : st.result;
+    const result = kind === "assembly" ? asmView : partView;
     const doc = kind === "assembly" ? { ...st.doc, features: [] } : store.displayDoc();
     v.update(result, doc, { hideSketch: st.sketch?.id, showPlanes: !st.sketch && (!result?.mesh || !!st.pickTarget?.accept.includes("plane") || st.choosingPlane) });
     v.setOverlay(kind === "assembly" ? (focusPair ? [focusPair.mesh] : st.interference?.pairs.map((x) => x.mesh) ?? []) : []);
     v.setSelected(selectedKeys());
     if (!fitted.current && result?.mesh) { v.view("iso", result, true); fitted.current = true; }
-  }, [st.result, asmView, st.active, st.selection, st.edit, st.mateEdit, st.pickTarget, st.choosingPlane, st.sketch?.id, st.interference, st.settings.showPlanes]);
+  }, [partView, asmView, st.active, st.selection, st.edit, st.mateEdit, st.pickTarget, st.choosingPlane, st.sketch?.id, st.interference, st.settings.showPlanes]);
 
   useEffect(() => { vp.current?.setAccept(st.pickTarget?.accept ?? null); }, [st.pickTarget]);
   // "pasta:<id>" (cursor sobre uma pasta da árvore) realça todos os membros
@@ -284,7 +292,8 @@ function App() {
   const kind = st.active.kind;
   // espaços de simulação: árvore do modelo à esquerda, editor da secção à direita
   const simWs = st.workspace === "fem" || st.workspace === "cfd";
-  const errors = kind === "part" && r ? Object.values(r.status).filter((s) => s.state === "error").length : 0;
+  // a feature em edição ainda sem arestas/faces não «tem erro»: só falta escolher (o painel diz o quê)
+  const errors = kind === "part" && r ? errorCount(r.status, st.edit?.draft) : 0;
 
   return (
     <div class="app">

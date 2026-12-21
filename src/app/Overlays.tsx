@@ -8,7 +8,7 @@ import type { Feature } from "../doc/types.ts";
 import type { Component } from "../doc/project.ts";
 import { splitAssemblyName } from "../assembly/combine.ts";
 import { type MenuContext, type MenuEntry, type MenuTarget, contextMenuItems } from "./context-menu-items.ts";
-import { hiddenIn, hide, show } from "./hidden.ts";
+import { hiddenIn, hide } from "./hidden.ts";
 import { placeMenu, pointAnchor } from "./place-menu.ts";
 import type { GestureDir } from "./settings.ts";
 import { CONTINUITY_COLORS, robustScale } from "./viewport-style.ts";
@@ -111,7 +111,7 @@ export function ContextMenu() {
       case "component.float": return void store.updateComponent(component!.id, { fixed: false });
       case "component.hide": return store.set({ hidden: hide(st.hidden, doc, [component!.id]), selection: [] });
       case "component.open": return void store.setActive(component!.ref);
-      case "view.showAll": return store.set({ hidden: show(st.hidden, doc) });
+      case "view.showAll": return runCommand("view.showAll");
       case "view.orientation": return store.set({ orientationMenu: { at: m.at } });
       case "repeat": return runCommand(st.lastCommand!);
     }
