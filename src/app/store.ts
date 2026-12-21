@@ -16,6 +16,7 @@ import {
 } from "./store-state.ts";
 export * from "./store-state.ts";
 
+import { samePlacement } from "../assembly/combine.ts";
 import { KernelClient, KernelRestartError } from "./kernel-client.ts";
 import * as asmOps from "./store-assembly.ts";
 import * as docOps from "./store-docs.ts";
@@ -95,7 +96,7 @@ export class Store {
       edit: null, sketch: null, choosingPlane: false, confirmed: null, simFocus: null, result: null, busy: false, kernelBusy: false, rebuildPending: false, error: null, message: null,
       pickTarget: null, selection: [], selectedFeature: null, showVariables: false, showSettings: false, showMaterials: false, materialTarget: null, showNewStudy: false, showConvergence: false, showMassProps: false, fileName: project.name, dirty: false,
       contextMenu: null, contextToolbar: null, shortcutBar: null, orientationMenu: null, gesture: null, hoverFeature: null,
-      settings, userMaterials: loadMaterials(), lastCommand: null, analysis: null, measuring: false, mateEdit: null, componentEdit: null, showInsert: false, interference: null, sidePanel: null, pmiSel: null, pmiView: null, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, poleSel: null, poleAxis: "free",
+      settings, userMaterials: loadMaterials(), lastCommand: null, analysis: null, measuring: false, mateEdit: null, componentEdit: null, showInsert: false, interference: null, interferenceFocus: null, sidePanel: null, pmiSel: null, pmiView: null, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, poleSel: null, poleAxis: "free",
       workspace: drawingId ? "drawing" : "design", simStudy: null, simSection: "study", simTried: null, simBusy: null, simProgress: null,
       simResult: null, simView: { field: 0, disp: 0, scale: 0, hidden: [] }, simHidden: false, simShowAll: false, liveMesh: true, liveMeshError: null, partitionCheck: null, agent: desktopAgent() ?? { url: settings.agentUrl, token: "" },
     };
@@ -228,7 +229,10 @@ export class Store {
           const r = await this.kernel.assembly(this.displayProject(), active.id, force);
           if (r) this.kernelStale = false;
           if (r?.mass) this.modelBoxes.set(active.id, r.mass.bbox);
-          if (r && this.state.active === active) this.set({ asmResult: r, error: null });
+          if (r && this.state.active === active) {
+            const moved = this.state.asmResult && !samePlacement(this.state.asmResult, r);
+            this.set({ asmResult: r, error: null, ...(moved ? { interference: null, interferenceFocus: null } : {}) });
+          }
         } else {
           const r = await this.kernel.drawing(this.state.project, active.id, force);
           if (r) this.kernelStale = false;

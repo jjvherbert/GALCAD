@@ -160,7 +160,12 @@ export async function solveAssembly(
   const solverComps = live.map((c, i) => ({ id: c.id, fixed: c.fixed ?? i === 0, pose: posePlacement(c) }));
   const r = solveMates(solverComps, mates, size);
   for (const [id, res] of r.residuals) status[id] = { ok: res <= 1e-6, residual: res };
-  for (const f of r.failed) status[f.id] = { ...(status[f.id] ?? { residual: Infinity }), ok: false, error: f.error };
+  for (const f of r.failed) {
+    const s: MateStatus = { ...(status[f.id] ?? { residual: Infinity }), ok: false, error: f.error };
+    if (f.conflictsWith) s.conflictsWith = f.conflictsWith;
+    if (f.flipAlign) s.flipAlign = f.flipAlign;
+    status[f.id] = s;
+  }
 
   const instances: SolvedInstance[] = [];
   for (const c of live) {

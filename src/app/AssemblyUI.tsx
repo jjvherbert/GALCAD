@@ -3,6 +3,7 @@ import { partKey } from "../doc/knowledge.ts";
 import { useEffect } from "preact/hooks";
 import type { Component, Mate, MateKind, MateRef } from "../doc/project.ts";
 import type { StdAxis, StdPlane } from "../doc/types.ts";
+import type { MateStatus } from "../kernel/protocol.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { Check, ExprInput, Field, Select, usePickTarget } from "./forms.tsx";
 import { pl } from "../doc/plural.ts";
@@ -21,6 +22,14 @@ function compName(id: string) {
   return store.activeAssembly()?.components.find((c) => c.id === id)?.name ?? id;
 }
 
+const mateName = (id: string) => store.activeAssembly()?.mates.find((m) => m.id === id)?.name ?? id;
+const names = (ids: string[]) => ids.map((id) => `«${mateName(id)}»`).join(", ").replace(/, ([^,]*)$/, " e $1");
+
+/** Motivo de uma restrição não cumprida, com os nomes das que colidem com ela. */
+function failText(s: MateStatus): string {
+  return s.conflictsWith?.length ? `Em conflito com ${names(s.conflictsWith)}` : s.error ?? `Não cumprido (resíduo ${fmt(s.residual, 4)})`;
+}
+
 export function refLabel(r: MateRef): string {
   const c = compName(r.component);
   if ("std" in r) return `${c} · ${r.std.length === 2 ? "plano" : "eixo"} ${r.std}`;
@@ -29,7 +38,7 @@ export function refLabel(r: MateRef): string {
 
 /** Árvore da montagem (FeatureManager da montagem). */
 export function AssemblyTree() {
-  const st = useStoreKeys("asmResult", "project", "componentEdit", "interference", "active");
+  const st = useStoreKeys("asmResult", "project", "componentEdit", "interference", "interferenceFocus", "active");
   const a = store.activeAssembly();
   if (!a) return null;
   const r = st.asmResult;
@@ -62,10 +71,10 @@ export function AssemblyTree() {
         {a.mates.map((m) => {
           const s = r?.mates[m.id];
           return (
-            <li key={m.id} class={`feat ${m.suppressed ? "suppressed" : s && !s.ok ? "error" : ""}`} title={s?.error ?? `${refLabel(m.a)}\n${refLabel(m.b)}`} onDblClick={() => store.editMate(m.id)}>
+            <li key={m.id} class={`feat ${m.suppressed ? "suppressed" : s && !s.ok ? "error" : ""}`} title={s?.error ? failText(s) : `${refLabel(m.a)}\n${refLabel(m.b)}`} onDblClick={() => store.editMate(m.id)}>
               <span class="ic">{MATE_ICONS[m.kind]}</span>
               <span class="name">{m.name}</span>
-              {s && !s.ok && <span class="err" title={s.error ?? "Restrição não cumprida"}>✕</span>}
+              {s && !s.ok && <span class="err" title={s.error ? failText(s) : "Restrição não cumprida"}>✕</span>}
               <span class="grow" />
               <button class="icon" title="Editar" aria-label={`Editar ${m.name}`} onClick={() => store.editMate(m.id)}>✎</button>
               <button class="icon" title={m.suppressed ? "Reativar" : "Suprimir"} aria-label={`${m.suppressed ? "Reativar" : "Suprimir"} ${m.name}`} onClick={() => store.toggleMate(m.id)}>{m.suppressed ? "▶" : "⏸"}</button>
@@ -79,9 +88,23 @@ export function AssemblyTree() {
       {st.interference && (
         <div class="interference">
           <h3>Interferências</h3>
-          {st.interference.pairs.length ? st.interference.pairs.map((x, i) => (
-            <p key={i} class="err">{compName(x.a.split("/")[0])} × {compName(x.b.split("/")[0])}: {fmt(x.volume / 1000, 3)} cm³</p>
-          )) : <p class="muted">Sem interferências.</p>}
+          {st.interference.pairs.length ? (
+            <ul class="tree">
+              {st.interference.pairs.map((x, i) => {
+                const on = st.interferenceFocus === i;
+                return (
+                  <li key={i}>
+                    <button class={`interference-pair ${on ? "active" : ""}`} aria-pressed={on} onClick={() => store.set({ interferenceFocus: on ? null : i })}
+                      title={on ? "Voltar a mostrar a montagem toda" : "Mostrar só estes dois componentes, com o volume em conflito realçado"}>
+                      <span class="err">{compName(x.a.split("/")[0])} × {compName(x.b.split("/")[0])}</span>
+                      <span class="muted">{fmt(x.volume / 1000, 3)} cm³</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <p class="muted">Sem interferências.</p>}
+          {st.interferenceFocus != null && <p class="muted">A mostrar só o par escolhido. Clique nele outra vez para ver tudo.</p>}
         </div>
       )}
     </div>
@@ -170,8 +193,36 @@ export function MatePanel() {
           title="Automático: faces planas frente a frente; eixos sem sentido imposto"
           onChange={(v) => up({ align: v === "default" ? undefined : (v as "aligned" | "anti") })} />
       )}
-      {missing ? <p class="muted">Escolha a referência {missing} no modelo.</p> : status && (status.ok ? <p class="ok">✓ Cumprido</p> : <p class="err" role="alert">✕ {status.error ?? `Não cumprido (resíduo ${fmt(status.residual, 4)})`}</p>)}
+      {missing ? <p class="muted">Escolha a referência {missing} no modelo.</p> : status && (status.ok ? <p class="ok">✓ Cumprido</p> : <MateConflict status={status} />)}
       <p class="field-hint">Face plana → plano; face cilíndrica/cónica ou aresta circular → eixo (com raio, para tangência); aresta reta → reta. O primeiro componente inserido fica fixo.</p>
+    </div>
+  );
+}
+
+/** Restrição em edição não cumprida: com que restrições colide e como resolver sem sair do painel. */
+function MateConflict({ status }: { status: MateStatus }) {
+  const ids = status.conflictsWith ?? [];
+  const flip = status.flipAlign;
+  return (
+    <div class="mate-conflict" role="alert">
+      <p class="err">✕ {failText(status)}.</p>
+      {flip && (
+        <p>
+          <button class="small" onClick={() => store.updateMateDraft({ align: flip })}>Usar alinhamento «{flip === "aligned" ? "Alinhado" : "Oposto"}»</button>
+          <span class="muted"> Com ele, esta restrição fica cumprida.</span>
+        </p>
+      )}
+      {ids.length > 0 && (
+        <ul class="mate-conflict-list">
+          {ids.map((id) => (
+            <li key={id}>
+              <span class="name">{mateName(id)}</span>
+              <button class="small" onClick={() => store.toggleMate(id)} title="Suprimir esta restrição; a nova continua em edição">Suprimir</button>
+              <button class="small" onClick={() => { store.confirmMate(); store.editMate(id); }} title="Aceitar a nova restrição tal como está e abrir esta para a corrigir">Editar</button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

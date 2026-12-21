@@ -134,6 +134,8 @@ export interface State {
   showInsert: boolean;
   /** Interferências calculadas (montagem ativa). */
   interference: InterferenceResponse | null;
+  /** Par de interferência isolado na vista (índice em `interference.pairs`). */
+  interferenceFocus: number | null;
   /** Painel lateral alternativo: BOM ou assistente. */
   sidePanel: "bom" | "knowledge" | "pmi" | "script" | "galkeel" | "calc" | null;
   /** PMI: item selecionado no painel e vista de modelo aplicada (filtra os rótulos no 3D). */
@@ -197,7 +199,7 @@ export type DrawingTool =
  * As ações do `Store` continuam a ler `this.state`, a vista unida dos três, que `set` mantém em sincronia.
  */
 export const DOC_KEYS = [
-  "project", "active", "doc", "result", "asmResult", "drawingResult", "simResult", "interference", "analysis", "fileName", "dirty",
+  "project", "active", "doc", "result", "asmResult", "drawingResult", "simResult", "interference", "interferenceFocus", "analysis", "fileName", "dirty",
 ] as const satisfies readonly (keyof State)[];
 export const SESSION_KEYS = [
   "edit", "sketch", "choosingPlane", "confirmed", "simFocus", "pickTarget", "selection", "selectedFeature", "hoverFeature",

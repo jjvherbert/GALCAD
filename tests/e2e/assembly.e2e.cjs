@@ -79,6 +79,17 @@ async function main() {
     check("mate criado", /Paralelo1/.test(t2) && /12 graus de liberdade livres/.test(t2), t2.match(/\d+ grau[^C]*/)?.[0] ?? "");
     await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-montagem.png") });
 
+    // restrição em conflito: diz com qual choca e oferece Suprimir/Editar
+    await p.click(".commands button[title^='Restrição: coincidente']"); await settle();
+    const sc = await p.$$(".property-panel .reflist select");
+    await sc[0].selectOption("c1:XY");
+    await sc[1].selectOption("c3:XY"); await settle();
+    const conf = (await p.textContent(".property-panel .mate-conflict").catch(() => "")) ?? "";
+    check("conflito diz com qual restrição", /Em conflito com/.test(conf) && /Coincidente3/.test(conf), conf.slice(0, 160));
+    check("conflito oferece Suprimir/Editar",
+      !!(await p.$(".mate-conflict-list button:has-text('Suprimir')")) && !!(await p.$(".mate-conflict-list button:has-text('Editar')")));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+
     // BOM e assistente
     await p.click("[role=tab]:has-text('Montagem')");
     await p.click(".commands button[title^='Lista de materiais']");

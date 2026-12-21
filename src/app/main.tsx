@@ -76,7 +76,7 @@ const DIMMED_HINT = "Camada esbatida — abre «Cargas e apoios» ou liga «Ver 
 function App() {
   // só os campos que o App lê ao renderizar (não `simProgress`, `agent`…, que mudam muito ou são de outros painéis)
   const st = useStoreKeys(
-    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "analysis", "measuring", "dirty", "settings",
+    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "interferenceFocus", "analysis", "measuring", "dirty", "settings",
     "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
     "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps", "showInsert",
@@ -136,12 +136,13 @@ function App() {
     setCommandViewport(v);
   }, []);
 
-  // a montagem mostra-se como uma "peça" com a malha de todas as instâncias
+  // a montagem mostra-se como uma "peça" com a malha de todas as instâncias (ou só do par de interferência isolado)
+  const focusPair = st.interferenceFocus != null ? st.interference?.pairs[st.interferenceFocus] : undefined;
   const asmView = useMemo<RebuildResponse | null>(() => {
     const r = st.asmResult;
     if (!r) return null;
-    return { status: {}, variables: { values: {}, errors: {} }, ms: r.ms, reused: 0, mesh: assemblyMesh(r), sketches: {}, planes: {}, axes: {}, csys: {}, mass: r.mass, sheets: [] };
-  }, [st.asmResult]);
+    return { status: {}, variables: { values: {}, errors: {} }, ms: r.ms, reused: 0, mesh: assemblyMesh(r, focusPair && [focusPair.a, focusPair.b]), sketches: {}, planes: {}, axes: {}, csys: {}, mass: r.mass, sheets: [] };
+  }, [st.asmResult, focusPair]);
   // antes do efeito de `update`, para que este já veja `showPlanes` novo
   useEffect(() => { vp.current?.setSettings(st.settings); }, [st.settings]);
   const lastKind = useRef(st.active.kind);
@@ -154,7 +155,7 @@ function App() {
     const result = kind === "assembly" ? asmView : st.result;
     const doc = kind === "assembly" ? { ...st.doc, features: [] } : store.displayDoc();
     v.update(result, doc, { hideSketch: st.sketch?.id, showPlanes: !st.sketch && (!result?.mesh || !!st.pickTarget?.accept.includes("plane") || st.choosingPlane) });
-    v.setOverlay(kind === "assembly" ? st.interference?.pairs.map((x) => x.mesh) ?? [] : []);
+    v.setOverlay(kind === "assembly" ? (focusPair ? [focusPair.mesh] : st.interference?.pairs.map((x) => x.mesh) ?? []) : []);
     v.setSelected(selectedKeys());
     if (!fitted.current && result?.mesh) { v.view("iso", result, true); fitted.current = true; }
   }, [st.result, asmView, st.active, st.selection, st.edit, st.mateEdit, st.pickTarget, st.choosingPlane, st.sketch?.id, st.interference, st.settings.showPlanes]);
