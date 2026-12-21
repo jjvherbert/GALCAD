@@ -57,6 +57,11 @@ const endCondition = z.discriminatedUnion("type", [
   z.object({ type: z.literal("upToFace"), face: topoRef, offset: expr.optional() }),
 ]);
 
+const extrudeStart = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("offset"), offset: expr }),
+  z.object({ type: z.literal("face"), face: topoRef }),
+]);
+
 const sweepOptions = {
   orientation: z.enum(["frenet", "fixed", "binormal", "support", "guide"]).optional(),
   binormal: axisRef.optional(),
@@ -147,7 +152,7 @@ export const FEATURE_SCHEMAS = exact({
   }),
   extrude: z.object({
     type: z.literal("extrude"),
-    sketch: z.string(), regions: z.array(regionRef).optional(), op,
+    sketch: z.string(), regions: z.array(regionRef).optional(), op, from: extrudeStart.optional(),
     end: endCondition, end2: endCondition.optional(), flip, draft: expr.optional(),
   }),
   revolve: z.object({

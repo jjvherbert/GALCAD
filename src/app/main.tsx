@@ -37,6 +37,7 @@ import { LiveMeshStale, SeedHud } from "./SeedHud.tsx";
 import { SimBrowser } from "./SimBrowser.tsx";
 import { AssemblyTree, ComponentPanel, MatePanel } from "./AssemblyUI.tsx";
 import { DrawingEditor } from "./DrawingEditor.tsx";
+import { StartScreen } from "./StartScreen.tsx";
 import { PartPropertiesDialog } from "./PropertiesDialog.tsx";
 import { assemblyMesh, meshNameOf } from "../assembly/combine.ts";
 import type { RebuildResponse } from "../kernel/protocol.ts";
@@ -138,6 +139,7 @@ function App() {
     };
     v.onPoleSelect = (i, j) => store.set({ poleSel: [i, j] });
     v.onPoleMoved = (i, j, d) => store.movePole(i, j, d);
+    v.onHandleMoved = (depth) => store.setEditDepth(depth);
     v.onSeedWheel = (s) => (activeSeedIndex() != null ? (stepSeed(s), true) : false);
     vp.current = v;
     setCommandViewport(v);
@@ -328,6 +330,7 @@ function App() {
         <section class="view" style={kind === "drawing" ? { display: "none" } : undefined}>
           <div ref={host} class="viewport" />
           {!st.sketch && <HeadsUpToolbar />}
+          <StartScreen />
           {kind === "assembly" && st.asmResult && !st.asmResult.instances.length && <div class="pick-banner">Montagem vazia: Montagem › Inserir para adicionar peças</div>}
           {st.analysis && !st.sketch && <AnalysisPanel />}
           {st.measuring && !st.sketch && kind === "part" && <MeasurePanel />}

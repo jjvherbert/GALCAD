@@ -117,7 +117,10 @@ export function dependencies(f: Feature): Set<string> {
       planeDeps(f.plane, d);
       for (const e of Object.values(f.entities)) if ("ext" in e) topoDeps(e.ext, d);
       break;
-    case "extrude": d.add(f.sketch); endDeps(f.end, d); endDeps(f.end2, d); break;
+    case "extrude":
+      d.add(f.sketch); endDeps(f.end, d); endDeps(f.end2, d);
+      if (f.from?.type === "face") topoDeps(f.from.face, d);
+      break;
     case "revolve": d.add(f.sketch); axisDeps(f.axis, d); break;
     case "sweep": d.add(f.profile); d.add(f.path); sweepDeps(f, d); break;
     case "loft": f.sections.forEach((s) => d.add(s)); break;

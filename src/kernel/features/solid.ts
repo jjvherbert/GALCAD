@@ -1,15 +1,16 @@
 // Features que criam sólidos a partir de esboços: extrusão, revolução, varrimento, loft e nervura.
-import type { EndCondition, ExtrudeFeature, Feature, LoftFeature, RegionRef, RevolveFeature, RibFeature, SweepFeature, Vec3 } from "../../doc/types.ts";
+import type { EndCondition, ExtrudeFeature, ExtrudeStart, Feature, LoftFeature, RegionRef, RevolveFeature, RibFeature, SweepFeature, Vec3 } from "../../doc/types.ts";
 import { regionKey, resolveRegions } from "../regions.ts";
 import { evalParam } from "../../doc/variables.ts";
 import { type Region, openGapText } from "../../sketch/profiles.ts";
-import { type Ctx, type SketchResult, type StepReport, axisOf, faces as resolveFaces, featureName, modelSize } from "../context.ts";
+import { type Ctx, type SketchResult, type StepReport, type Tool, axisOf, faces as resolveFaces, featureName, modelSize } from "../context.ts";
 import { type Frame, offsetFrame, rotateFrame, to3D } from "../frame.ts";
 import { chainWire, loopWire, mapEdgesToEntities, regionFace } from "../sketch3d.ts";
 import { type NamedBody, finalize, nameResult } from "../naming.ts";
 import { T, type TopoDS_Face, type TopoDS_Shape, bbox, edgeProps, explore, faceProps, vertexAt, gpAx1, gpDir, gpPln, gpVec, isValid, listToArray, makeCompound, oc, v3, distance } from "../occ.ts";
 import { applyOp } from "../boolean.ts";
 import { pathWire } from "./curve.ts";
+import { planarStartOffset } from "./extrude-start.ts";
 import { setupPipe } from "./gsd.ts";
 
 type Step<F> = (ctx: Ctx, f: F, report: StepReport) => Ctx;
@@ -164,27 +165,52 @@ function endDistance(ctx: Ctx, e: EndCondition, frame: Frame, n: Vec3, report: S
   }
 }
 
+/** Desvio do início («De») ao longo da normal do esboço: 0 = plano do esboço. */
+function startOffset(ctx: Ctx, from: ExtrudeStart | undefined, frame: Frame, report: StepReport): number {
+  if (!from) return 0;
+  if (from.type === "offset") return evalParam(from.offset, ctx.scope, "De: desvio");
+  const [face] = resolveFaces(ctx, [from.face], report);
+  return planarStartOffset(faceProps(face.face), frame);
+}
+
 export const extrude: Step<ExtrudeFeature & Feature> = (ctx, f, report) => {
   const s = sketchOf(ctx, f.sketch);
+  // «De»: o perfil desloca-se para um plano paralelo ao do esboço, e as condições de fim medem-se a partir daí
+  const off = startOffset(ctx, f.from, s.frame, report);
+  const frame = off ? offsetFrame(s.frame, off) : s.frame;
   // ressalto: ao longo da normal do esboço; corte: para dentro do material (sentido oposto), como no SolidWorks
   const into = f.op === "cut" ? !f.flip : !!f.flip;
-  const n = into ? v3.mul(s.frame.z, -1) : s.frame.z;
-  let d1 = endDistance(ctx, f.end, s.frame, n, report, "Direção 1");
+  const n = into ? v3.mul(frame.z, -1) : frame.z;
+  let d1 = endDistance(ctx, f.end, frame, n, report, "Direção 1");
   let d2 = f.end.type === "midplane" ? d1 : 0;
-  if (f.end2) d2 = endDistance(ctx, f.end2, s.frame, v3.mul(n, -1), report, "Direção 2");
-  if (f.end.type === "throughAll" && f.op === "cut" && !f.end2) d1 = modelSize(ctx, [s.frame.o]);
+  if (f.end2) d2 = endDistance(ctx, f.end2, frame, v3.mul(n, -1), report, "Direção 2");
+  if (f.end.type === "throughAll" && f.op === "cut" && !f.end2) d1 = modelSize(ctx, [frame.o]);
   if (d1 + d2 <= 1e-9) throw new Error("Profundidade total nula");
-  const { faces } = profileFaces(ctx, f.sketch, f.regions, d2 > 0 ? { translate: v3.mul(n, -d2) } : null, report);
+  const shift = v3.add(v3.mul(frame.z, off), v3.mul(n, -d2));
+  const { faces } = profileFaces(ctx, f.sketch, f.regions, v3.len(shift) > 1e-12 ? { translate: shift } : null, report);
   const prisms = faces.map((p) => facePrism(p, v3.mul(n, d1 + d2), f.id));
   let tool = f.regions?.length ? fuseTools(prisms, f.id) : compoundBodies(prisms);
 
   const draft = evalParam(f.draft, ctx.scope, "Inclinação", 0);
-  if (Math.abs(draft) > 1e-9) tool = draftSides(tool, f.id, s.frame, n, draft);
+  if (Math.abs(draft) > 1e-9) tool = draftSides(tool, f.id, frame, n, draft);
 
-  ctx.tools.set(f.id, { body: tool, op: f.op });
+  ctx.tools.set(f.id, { body: tool, op: f.op, drag: depthHandle(f, tool, frame, n, d1) });
   const body = applyOp(ctx, tool, f.op, f.id);
   return { ...ctx, body };
 };
+
+/**
+ * Seta de arrastar a profundidade (pré-visualização): só para "Cego"/"Plano médio" com um número simples
+ * (uma expressão ou variável não se reescreve ao arrastar). Nasce no centro do perfil, no plano de início.
+ */
+function depthHandle(f: ExtrudeFeature, tool: NamedBody, frame: Frame, n: Vec3, d1: number): Tool["drag"] {
+  const e = f.end;
+  if ((e.type !== "blind" && e.type !== "midplane") || typeof e.depth !== "number") return undefined;
+  const { min, max } = bbox(tool.shape);
+  const c: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  const origin = v3.sub(c, v3.mul(frame.z, v3.dot(v3.sub(c, frame.o), frame.z)));
+  return { origin, dir: n, depth: e.depth, mid: e.type === "midplane", tip: v3.add(origin, v3.mul(n, d1)) };
+}
 
 /** Inclinação das faces laterais em relação ao plano do esboço (positivo = estreita ao afastar-se). */
 function draftSides(tool: NamedBody, fid: string, frame: Frame, n: Vec3, angleDeg: number): NamedBody {

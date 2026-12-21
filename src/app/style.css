@@ -321,6 +321,16 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .gesture-hud span.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 .gesture-hud span.off { opacity: 0.35; text-decoration: line-through; box-shadow: none; }
 .pick-banner { top: 46px; }
+/* ecrã inicial (U7/B1): cartão no canto, fora do centro do viewport onde se roda e clica */
+.start-screen { position: absolute; z-index: 5; top: 16px; left: 16px; width: min(300px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 4px; padding: 10px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); animation: banner-in .22s var(--ease) both; }
+.start-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 4px; }
+.start-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.start-close { border: 0; background: none; padding: 0 6px; font-size: 16px; line-height: 1; color: var(--muted); }
+.start-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; text-align: left; background: none; border-color: transparent; }
+.start-item:hover:not(:disabled), .start-item:focus-visible { background: var(--accent-soft); border-color: var(--accent); }
+.start-item b { display: block; font-weight: 600; }
+.start-item small { display: block; color: var(--muted); font-size: 12px; }
+.start-ic { width: 22px; text-align: center; font-size: 16px; color: var(--accent); flex: none; }
 
 /* análises de superfície */
 .analysis-panel { position: absolute; right: 12px; bottom: 12px; width: 260px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.15); display: flex; flex-direction: column; gap: 6px; z-index: 4; }
@@ -574,6 +584,10 @@ a.button { text-decoration: none; display: inline-block; padding: 3px 8px; borde
 .seed-hud-bias .on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .mesh-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mesh-head .seed-hud-live { font-weight: normal; }
+.mesh-agent { display: flex; align-items: center; gap: 8px; }
+.mesh-agent > span { flex: 1; }
+.mesh-agent > button { flex: none; }
+.mesh-adv-add { justify-content: flex-start; }
 .seed-hud-live { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
 @media (max-width: 600px) { .seed-hud { gap: 4px 6px; padding: 4px 6px; white-space: nowrap; } .seed-hud-hint { flex-basis: 100%; text-align: center; white-space: normal; } .seed-hud-n > span { min-width: 52px; } }
 .pmi-panel .pmi-head { text-align: left; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
