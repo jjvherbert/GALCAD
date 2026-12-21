@@ -81,6 +81,7 @@ async function main() {
     check("contorno da vista segue o rato", gx1 !== null && gx2 !== null && Number(gx2) > Number(gx1), `${gx1} → ${gx2}`);
     await p.keyboard.press("Escape");
     check("Esc cancela a vista", !(await p.$(".sheet-svg .view-ghost")) && !(await p.$(".pick-banner")));
+    await p.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4); // o Esc tamb�m limpa a sele��o: volta a escolher a vista
     await p.click(".drawing-panel button:has-text('Balões automáticos')"); await idle();
     check("balões automáticos", /2 balões/.test(await p.textContent(".statusbar")), (await p.textContent(".statusbar")).slice(0, 100));
     await p.click("[role=tab]:has-text('Anotação')");
