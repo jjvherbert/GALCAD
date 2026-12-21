@@ -7,9 +7,10 @@ import { HelpCard, helpForFeature } from "./featurehelp.tsx";
 import { featureUi } from "./feature-ui.tsx";
 import { Field } from "./forms.tsx";
 import { StatusBlock } from "./InfoPanel.tsx";
+import { pendingPick, pendingWhat } from "./pending-pick.ts";
 
 export function PropertyPanel() {
-  const st = useStoreKeys("edit", "result", "busy");
+  const st = useStoreKeys("edit", "result", "busy", "pickTarget");
   const e = st.edit!;
   const f = e.draft;
   const up = (patch: Partial<Feature>) => store.updateDraft(patch);
@@ -42,23 +43,9 @@ export function PropertyPanel() {
       <HelpCard h={helpForFeature(f)} />
       <Field label="Nome"><input value={f.name} onInput={(ev) => up({ name: (ev.target as HTMLInputElement).value })} /></Field>
       <Ui f={f} up={up} before={before} />
-      {/* ainda sem referências: o erro do núcleo é só «falta escolher», que o seletor acima já pede */}
-      {!pending && <StatusBlock status={status} title={FEATURE_LABELS[f.type]} />}
+      {/* ainda sem referências: o erro do núcleo é só «falta escolher» — estado neutro; com a seleção ativa a dica do seletor já o diz */}
+      {!pending ? <StatusBlock status={status} title={FEATURE_LABELS[f.type]} />
+        : st.pickTarget?.field !== pending.field && <p class="muted" role="status">Falta escolher {pendingWhat(pending)} no modelo.</p>}
     </div>
   );
-}
-
-type Pending = { field: string; accept: ("edge" | "face")[] };
-
-/** Referências obrigatórias ainda vazias: o que escolher no modelo. */
-function pendingPick(f: Feature): Pending | null {
-  switch (f.type) {
-    case "fillet": case "chamfer":
-      return f.refs.length ? null : { field: "refs", accept: ["edge", "face"] };
-    case "shell": case "draft": case "offsetSurface": case "deleteFace": case "untrim": case "replaceFace":
-      return f.faces.length ? null : { field: "faces", accept: ["face"] };
-    case "fill": case "ruled": case "extrapolate":
-      return f.edges.length ? null : { field: "edges", accept: ["edge"] };
-    default: return null;
-  }
 }

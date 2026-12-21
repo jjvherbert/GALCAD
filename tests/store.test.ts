@@ -359,3 +359,13 @@ test("renomear (C6): nome único no documento — um repetido é recusado com me
   store.undo();
   assert.equal(name("f81"), "Plano81");
 });
+
+test("desfazer limpa o realce da linha da árvore sob o cursor (a linha pode desaparecer sem mouseleave)", () => {
+  fresh();
+  const doc = store.state.doc;
+  store.commit({ ...doc, features: [...doc.features, { id: "f70", name: "Plano70", type: "plane", base: { kind: "std", name: "XY" }, offset: 5 } as unknown as (typeof doc.features)[number]] }, "plano");
+  store.set({ hoverFeature: "f70" });
+  store.undo();
+  assert.ok(!store.state.doc.features.some((x) => x.id === "f70"));
+  assert.equal(store.state.hoverFeature, null);
+});
