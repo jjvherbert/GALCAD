@@ -752,6 +752,11 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .sim-leaves .sw { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
 .sim-leaves li.pl { align-items: center; }
 .sim-leaves li.pl .lb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-leaves li.sg { display: block; padding: 0; cursor: default; }
+.sim-leaves li.sg:hover { color: inherit; }
+.sim-leaves .sg-h { display: flex; justify-content: space-between; gap: 6px; padding: 1px 8px; }
+.sim-leaves .sim-leaves { margin: 0 0 2px 10px; }
+.sim-leaves li.pl.on { color: var(--ws-accent); font-weight: 600; }
 .sim-leaves .pn { display: inline-block; min-width: 15px; margin-right: 5px; padding: 0 3px; border-radius: 4px; background: var(--line); color: var(--muted); font: 600 10px/15px system-ui, sans-serif; text-align: center; font-style: normal; }
 .sim-leaves .acts { display: flex; gap: 2px; visibility: hidden; }
 .sim-leaves li.pl:is(:hover, :focus-within) .acts { visibility: visible; }

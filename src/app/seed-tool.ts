@@ -30,6 +30,21 @@ export function toggleSeedEdge(sd: MeshSeed, ref: TopoRef): MeshSeed {
   return { ...sd, edges: has ? sd.edges.filter((r) => r.name !== ref.name) : [...sd.edges, ref] };
 }
 
+/** Folha da seed na árvore (nó «Divisões» sob Malha): arestas e divisões (ou tamanho) por aresta. */
+export function seedLeaf(sd: MeshSeed): { label: string; detail: string } {
+  const label = sd.edges.length ? seedRefCount(sd.edges) : "sem arestas";
+  const v = sd.value;
+  const detail = sd.mode === "count"
+    ? typeof v === "number" ? pl(v, "divisão", "divisões") : `${v} divisões`
+    : `${String(v).replace(".", ",")} mm`;
+  return { label, detail };
+}
+
+/** Arestas da seed como seleção do 3D, para as realçar (o realce do viewport segue a seleção). */
+export function seedPicks(refs: readonly TopoRef[]): Extract<Pick, { kind: "face" | "edge" }>[] {
+  return refs.map((r) => ({ kind: r.kind, name: r.name, hint: r.hint ?? { c: [0, 0, 0] }, type: "" }) as Extract<Pick, { kind: "face" | "edge" }>);
+}
+
 export type SeedSide = "start" | "end" | null;
 
 const uniform = (sd: MeshSeed) => sd.bias == null || sd.bias === "" || sd.bias === 1;
