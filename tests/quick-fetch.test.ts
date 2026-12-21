@@ -3,13 +3,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fetchWithRetry } from "../src/app/quick-fetch.ts";
 
+/** Pedido pendurado até o sinal abortar. O temporizador de AbortSignal.timeout não segura o processo (unref),
+ *  e sem socket nada mais o faz: o setTimeout mantém o event loop vivo, como faria um fetch real. */
+function hang(signal: AbortSignal): Promise<Response> {
+  const keep = setTimeout(() => {}, 60_000);
+  return new Promise<Response>((_res, rej) => signal.addEventListener("abort", () => { clearTimeout(keep); rej(signal.reason); }));
+}
 /** Agente que só responde a partir da chamada `okFrom` (0-based); antes disso fica pendurado até abortar. */
 function slowAgent(okFrom: number) {
   const calls: number[] = [];
   const f = ((_input: string, init: RequestInit) => {
     const n = calls.push(Date.now()) - 1;
     if (n >= okFrom) return Promise.resolve(new Response('{"ok":true}'));
-    return new Promise<Response>((_res, rej) => init.signal!.addEventListener("abort", () => rej(init.signal!.reason)));
+    return hang(init.signal!);
   }) as typeof fetch;
   return { f, calls };
 }
@@ -47,7 +53,7 @@ test("fetchWithRetry: cabeçalhos do pedido passam a todas as tentativas", async
   let n = 0;
   const f = ((_i: string, init: RequestInit) => {
     seen.push(new Headers(init.headers).get("x-cad-token"));
-    if (n++ === 0) return new Promise<Response>((_r, rej) => init.signal!.addEventListener("abort", () => rej(init.signal!.reason)));
+    if (n++ === 0) return hang(init.signal!);
     return Promise.resolve(new Response("{}"));
   }) as typeof fetch;
   await fetchWithRetry("http://x/status", { headers: { "x-cad-token": "t" } }, [20, 200], f);
