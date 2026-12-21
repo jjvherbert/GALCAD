@@ -189,7 +189,7 @@ export function newDoc(s: Store) {
   s.drawingResults.clear();
   s.modelBoxes.clear();
   s.lastModelDoc = null;
-  s.set({ project, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: project.name, dirty: false, pickTarget: null });
+  s.set({ project, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, interference: null, interferenceFocus: null, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: project.name, dirty: false, pickTarget: null });
   autosave(s);
   s.rebuild(0);
 }
@@ -203,7 +203,7 @@ export function open(s: Store, text: string, fileName: string) {
   s.modelBoxes.clear();
   s.lastModelDoc = null;
   const name = fileName.replace(/\.cadp\.json$|\.json$/i, "");
-  s.set({ project: { ...project, name: project.name || name }, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: name, dirty: false });
+  s.set({ project: { ...project, name: project.name || name }, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, interference: null, interferenceFocus: null, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: name, dirty: false });
   autosave(s);
   s.rebuild(0);
 }

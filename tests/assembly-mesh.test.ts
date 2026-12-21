@@ -1,7 +1,7 @@
 // Malha da montagem: filtro de instâncias (par de interferência isolado na vista).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assemblyMesh } from "../src/assembly/combine.ts";
+import { assemblyMesh, samePlacement } from "../src/assembly/combine.ts";
 import type { AssemblyResponse } from "../src/kernel/protocol.ts";
 import type { MeshData } from "../src/kernel/mesh.ts";
 
@@ -26,4 +26,13 @@ test("assemblyMesh: `only` mostra só esses caminhos e o que está dentro deles"
   assert.deepEqual(paths(m), ["c1", "c3/c1", "c3/c2"]);
   assert.equal(m!.triangles.length, 9);
   assert.equal(assemblyMesh(resp, ["c9"]), null);
+});
+
+test("samePlacement: muda quando um componente se move, entra ou sai; o resto não conta", () => {
+  const first = resp.instances[0];
+  assert.ok(samePlacement(resp, { ...resp, dof: 3, instances: resp.instances.map((i) => ({ ...i, name: "outro" })) }));
+  assert.ok(!samePlacement(resp, { ...resp, instances: resp.instances.slice(1) }));
+  const moved = [...I];
+  moved[12] = 5;
+  assert.ok(!samePlacement(resp, { ...resp, instances: [{ ...first, matrix: moved }, ...resp.instances.slice(1)] }));
 });

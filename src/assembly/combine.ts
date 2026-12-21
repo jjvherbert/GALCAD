@@ -13,6 +13,14 @@ const apply = (m: number[], p: ArrayLike<number>, i: number, w: number): [number
 ];
 const r4 = (v: number[]) => v.map((x) => Math.round(x * 1e4) / 1e4) as [number, number, number];
 
+/** As mesmas instâncias nas mesmas posições? (se não, as interferências já calculadas deixam de valer) */
+export function samePlacement(a: AssemblyResponse, b: AssemblyResponse): boolean {
+  return a.instances.length === b.instances.length && a.instances.every((x, i) => {
+    const y = b.instances[i];
+    return x.path === y.path && x.part === y.part && x.matrix.every((v, k) => Math.abs(v - y.matrix[k]) < 1e-6);
+  });
+}
+
 /** `only`: caminhos de instância a mostrar (com o que estiver dentro deles); os outros ficam ocultos. */
 export function assemblyMesh(r: AssemblyResponse, only?: readonly string[]): MeshData | null {
   const shown = (path: string) => !only || only.some((p) => path === p || path.startsWith(`${p}/`));
