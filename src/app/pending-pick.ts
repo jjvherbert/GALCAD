@@ -1,6 +1,7 @@
 // Feature em edição à espera de referências (arestas/faces): é um estado neutro, não um erro.
 import type { Feature } from "../doc/types.ts";
 import type { FeatureStatus } from "../kernel/rebuild.ts";
+import { startFacePending } from "../doc/features.ts";
 
 export type Pending = { field: string; accept: ("edge" | "face")[] };
 
@@ -11,6 +12,8 @@ export function pendingPick(f: Feature): Pending | null {
       return f.refs.length ? null : { field: "refs", accept: ["edge", "face"] };
     case "shell": case "draft": case "offsetSurface": case "deleteFace": case "untrim": case "replaceFace":
       return f.faces.length ? null : { field: "faces", accept: ["face"] };
+    case "extrude":
+      return startFacePending(f.from) ? { field: "from-face", accept: ["face"] } : null;
     case "fill": case "ruled": case "extrapolate":
       return f.edges.length ? null : { field: "edges", accept: ["edge"] };
     default: return null;

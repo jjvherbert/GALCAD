@@ -7,6 +7,8 @@ import { KernelService } from "../src/kernel/service.ts";
 import { addFeature, newDocument, type NewFeature } from "../src/doc/io.ts";
 import type { CadDocument, EndCondition, ExtrudeStart } from "../src/doc/types.ts";
 import { planarStartOffset } from "../src/kernel/features/extrude-start.ts";
+import { confirmBlocked, startFacePending } from "../src/doc/features.ts";
+import type { Feature } from "../src/doc/types.ts";
 
 before(initKernel);
 
@@ -91,4 +93,26 @@ test("planarStartOffset: distância com sinal e recusas", () => {
   assert.equal(planarStartOffset({ type: "plane", normal: [0, 0, 1], center: [0, 0, -2] }, frame), -2);
   assert.throws(() => planarStartOffset({ type: "cylinder", center: [0, 0, 0] }, frame), /plana/);
   assert.throws(() => planarStartOffset({ type: "plane", normal: [1, 0, 0], center: [0, 0, 0] }, frame), /paralela/);
+});
+
+test("De: «Face plana» ainda sem face é pendente (aviso, parte do plano do esboço), não erro", async () => {
+  const svc = new KernelService();
+  const r = await svc.rebuild(single({ type: "face", face: { kind: "face", name: "" } }), false, [], "f2");
+  assert.equal(r.status.f2.state, "warning");
+  assert.match(r.status.f2.warnings?.join(" ") ?? "", /face de início/);
+  assert.ok(r.previewTool);
+  assert.ok(near(r.mass!.bbox.min[2], 0) && near(r.mass!.bbox.max[2], 10));
+});
+
+test("startFacePending / confirmBlocked: só «Face plana» sem face bloqueia o ✓", () => {
+  const face = (name: string): ExtrudeStart => ({ type: "face", face: { kind: "face", name } });
+  assert.equal(startFacePending(undefined), false);
+  assert.equal(startFacePending({ type: "offset", offset: 5 }), false);
+  assert.equal(startFacePending(face("")), true);
+  assert.equal(startFacePending(face("f2:end:l5")), false);
+  const ex = (from?: ExtrudeStart) =>
+    ({ id: "f9", type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 10 }, ...(from ? { from } : {}) }) as Feature;
+  assert.match(confirmBlocked(ex(face(""))) ?? "", /face de início/);
+  assert.equal(confirmBlocked(ex(face("f2:end:l5"))), null);
+  assert.equal(confirmBlocked(ex()), null);
 });
