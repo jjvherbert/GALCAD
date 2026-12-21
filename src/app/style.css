@@ -295,7 +295,9 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 
 /* sobreposições */
 .overlay-catcher { position: fixed; inset: 0; z-index: 39; }
-.popup { position: fixed; z-index: 40; min-width: 220px; max-width: 320px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.22); padding: 4px; display: flex; flex-direction: column; }
+.popup { position: fixed; z-index: 40; min-width: 220px; max-width: 320px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.22); padding: 4px; display: flex; flex-direction: column; overflow-y: auto; }
+.popup > * { flex: none; }
+.popup hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .popup button { display: flex; gap: 8px; align-items: center; border: 0; background: none; text-align: left; padding: 5px 8px; }
 .popup button:hover:not(:disabled), .popup button.active { background: var(--accent-soft); }
 .popup-title { font-size: 11px; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

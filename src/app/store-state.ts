@@ -116,6 +116,8 @@ export interface State {
   shortcutBar: { at: [number, number] } | null;
   orientationMenu: { at: [number, number] } | null;
   gesture: { at: [number, number]; dir: import("./settings.ts").GestureDir | null; ctx: import("./settings.ts").GestureContext } | null;
+  /** Elementos ocultos na vista 3D, como `documento/id` (ver hidden.ts). Não se guarda no ficheiro. */
+  hidden: string[];
   /** Feature sob o rato na árvore (realçada no 3D). */
   hoverFeature: string | null;
   settings: Settings;
@@ -200,7 +202,7 @@ export const DOC_KEYS = [
   "project", "active", "doc", "result", "asmResult", "drawingResult", "simResult", "interference", "analysis", "fileName", "dirty",
 ] as const satisfies readonly (keyof State)[];
 export const SESSION_KEYS = [
-  "edit", "sketch", "choosingPlane", "confirmed", "simFocus", "pickTarget", "selection", "selectedFeature", "hoverFeature",
+  "edit", "sketch", "choosingPlane", "confirmed", "simFocus", "pickTarget", "selection", "selectedFeature", "hoverFeature", "hidden",
   "lastCommand", "mateEdit", "componentEdit", "showInsert", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "simTried", "drawingTool", "drawingSel",
   "advicePreview", "sketchTool", "sketchActive",
 ] as const satisfies readonly (keyof State)[];

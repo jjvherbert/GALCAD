@@ -28,6 +28,8 @@ export function placeMenu(a: Anchor, w: number, h: number, vw: number, vh: numbe
   const roomAbove = a.top - GAP - MARGIN;
   if (h <= roomBelow) return { top: below, left, up: false };
   if (h <= roomAbove) return { top: a.top - GAP - h, left, up: true };
+  // Um ponto (botão direito) não tem botão para tapar: o menu desliza em vez de ganhar scroll.
+  if (a.point) return h <= vh - 2 * MARGIN ? { top: vh - MARGIN - h, left, up: false } : { top: MARGIN, left, up: false, maxHeight: Math.max(0, vh - 2 * MARGIN) };
   if (roomBelow >= roomAbove) return { top: below, left, up: false, maxHeight: Math.max(0, roomBelow) };
   return { top: MARGIN, left, up: true, maxHeight: roomAbove };
 }
