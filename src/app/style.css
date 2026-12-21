@@ -468,6 +468,7 @@ button.mat-pick { border: 0; background: none; }
 .sheet-svg .sel-box { fill: none; stroke: #2563eb; stroke-width: 0.4; stroke-dasharray: 2 1; pointer-events: none; }
 .sheet-svg .hover-edge { fill: none; stroke: #f59e0b; stroke-width: 0.9; pointer-events: none; }
 .sheet-svg .pick-dot { fill: #2563eb; pointer-events: none; }
+.sheet-svg .view-ghost { fill: rgba(37, 99, 235, 0.05); stroke: #2563eb; stroke-width: 0.4; stroke-dasharray: 3 1.5; pointer-events: none; }
 .sheet-warn { position: absolute; left: 8px; bottom: 8px; background: var(--panel); padding: 4px 8px; border-radius: 6px; font-size: 12px; }
 .gdt-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .gdt-grid button { padding: 2px; display: flex; justify-content: center; }
