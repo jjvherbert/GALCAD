@@ -55,6 +55,11 @@ async function main() {
     await p.mouse.click(cx, cy - 40, { button: "right" });
     await p.waitForSelector(".popup[aria-label='Menu de contexto']");
     const menuText = await p.textContent(".popup"); check("menu de contexto da face", /Esboço aqui/.test(menuText) && /Editar Extrusão1/.test(menuText));
+    const geo = async () => p.$eval(".popup[aria-label='Menu de contexto']", (el) => { const r = el.getBoundingClientRect(); return { n: el.querySelectorAll("button").length, top: r.top, bottom: r.bottom, h: innerHeight }; });
+    const g0 = await geo(); check("menu ≤ 8 itens e dentro da janela", g0.n <= 8 && g0.top >= 0 && g0.bottom <= g0.h, JSON.stringify(g0));
+    await p.click(".popup button:has-text('Mais')"); const g1 = await geo();
+    check("«Mais» mostra o resto dentro da janela", /Voltar/.test(await p.textContent(".popup")) && g1.top >= 0 && g1.bottom <= g1.h, JSON.stringify(g1));
+    await p.click(".popup button:has-text('Voltar')");
       await p.click(".popup button:has-text('Normal a')"); check("Normal a (face de topo)", (await dir()) === "0.000,0.000,1.000", await dir());
     // gesto: arrastar com o direito para a direita → vista direita
     await p.keyboard.press("Control+7");

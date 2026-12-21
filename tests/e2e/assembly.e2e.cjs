@@ -65,6 +65,23 @@ async function main() {
     await p.waitForFunction(() => /interferência|Sem interferências/.test(document.querySelector(".statusbar")?.textContent ?? ""), null, { timeout: 60000 });
     check("sem interferências", /Sem interferências/.test(await p.textContent(".assembly-tree")));
 
+    // menu de contexto num componente: Fixar/Flutuar, Ocultar, Abrir peça; «Mostrar ocultos» repõe
+    await p.click("[role=tab]:has-text('Montagem')");
+    const av = await p.locator(".viewport").boundingBox();
+    await p.mouse.click(av.x + av.width / 2, av.y + av.height / 2, { button: "right" });
+    await p.waitForSelector(".popup[aria-label='Menu de contexto']");
+    const cm = await p.textContent(".popup");
+    check("menu do componente", /Flutuar|Fixar/.test(cm) && /Ocultar componente/.test(cm) && /Abrir peça/.test(cm), cm);
+    await p.click(".popup button:has-text('Ocultar componente')"); await p.waitForTimeout(500);
+    await p.mouse.click(av.x + 30, av.y + 40, { button: "right" });
+    await p.waitForSelector(".popup[aria-label='Menu de contexto']");
+    check("ocultar componente", /Mostrar ocultos \(1\)/.test(await p.textContent(".popup")), await p.textContent(".popup"));
+    await p.click(".popup button:has-text('Mostrar ocultos')"); await p.waitForTimeout(500);
+    await p.mouse.click(av.x + av.width / 2, av.y + av.height / 2, { button: "right" });
+    await p.waitForSelector(".popup[aria-label='Menu de contexto']");
+    check("mostrar ocultos repõe", /Ocultar componente/.test(await p.textContent(".popup")));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+
     // mate novo pela interface: Cubo<2> com a face lateral alinhada à da base (plano padrão)
     await p.click("[role=tab]:has-text('Montagem')");
     await p.click(".commands button[title^='Restrição: paralelo']"); await settle();
