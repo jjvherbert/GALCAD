@@ -80,7 +80,7 @@ function allEntries(c: MenuContext): MenuEntry[] {
 export function contextMenuItems(c: MenuContext): { main: MenuEntry[]; more: MenuEntry[] } {
   const all = allEntries(c);
   // Repor o que está oculto fica sempre à vista: não há outra pista de que falta alguma coisa.
-  const restore: MenuEntry[] = c.hidden ? [{ id: "view.showAll", label: `Mostrar ocultos (${c.hidden})`, group: "vista" }] : [];
+  const restore: MenuEntry[] = c.hidden ? [{ id: "view.showAll", label: `Mostrar ocultos (${c.hidden})`, keys: "Shift+H", group: "vista" }] : [];
   if (all.length + restore.length <= MAX_ITEMS) return { main: [...all, ...restore], more: [] };
   const n = MAX_ITEMS - 1 - restore.length;
   return { main: [...all.slice(0, n), ...restore], more: all.slice(n) };

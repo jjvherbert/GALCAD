@@ -112,6 +112,29 @@ async function main() {
     const hs = Number(await p.$eval(".viewport", (e) => e.dataset.highlightFaces)); check("cursor no sólido realça o corpo", hs > 0, String(hs));
     await p.mouse.move(cx, vb.y + vb.height - 5); await p.waitForTimeout(100);
     check("sair do sólido tira o realce", (await p.$eval(".viewport", (e) => e.dataset.highlightFaces)) === "0");
+    // Ocultar/Isolar/Enquadrar na árvore (G4): linha do sólido e da operação
+    const faces = async () => Number(await p.$eval(".viewport", (e) => e.dataset.faces));
+    const f0 = await faces();
+    await p.click(".feat.solid .name", { button: "right" });
+    const solidMenu = await p.textContent(".tree-menu");
+    check("menu do sólido: Ocultar e Enquadrar (sem Isolar com um só corpo)", /Ocultar/.test(solidMenu) && /Enquadrar/.test(solidMenu) && !/Isolar/.test(solidMenu), solidMenu);
+    await p.click(".tree-menu button:has-text('Ocultar')"); await p.waitForTimeout(150);
+    check("Ocultar esconde o corpo", f0 > 0 && (await faces()) === 0 && (await p.locator(".feat.solid.hidden-body").count()) === 1, `${f0} → ${await faces()}`);
+    await p.click(".feat.solid .name", { button: "right" });
+    check("corpo oculto oferece Mostrar", /Mostrar/.test(await p.textContent(".tree-menu")));
+    await p.keyboard.press("Escape");
+    await p.mouse.move(cx, cy); await p.keyboard.press("Shift+H"); await p.waitForTimeout(150);
+    check("Shift+H mostra tudo", (await faces()) === f0 && (await p.locator(".feat.solid.hidden-body").count()) === 0, String(await faces()));
+    await p.locator(".tree .feat .name", { hasText: "Extrusão1" }).first().click({ button: "right" });
+    const featMenu = await p.textContent(".tree-menu");
+    check("menu da operação: Ocultar e Enquadrar com atalhos", /OcultarH/.test(featMenu) && /EnquadrarShift\+F/.test(featMenu), featMenu);
+    const dFrame = await dir();
+    await p.click(".tree-menu button:has-text('Enquadrar')"); await p.waitForTimeout(100);
+    check("Enquadrar fecha o menu e mantém a direção", (await p.locator(".tree-menu").count()) === 0 && (await dir()) === dFrame, await dir());
+    await p.click("button[aria-label='Ações de Extrusão1']"); await p.click(".tree-menu button:has-text('Ocultar')"); await p.waitForTimeout(150);
+    check("Ocultar a operação esconde o seu corpo", (await faces()) === 0);
+    await p.mouse.move(cx, cy); await p.keyboard.press("Shift+H"); await p.waitForTimeout(150);
+    check("Shift+H repõe", (await faces()) === f0);
     // pesquisa e filtros da árvore (C6)
     const total = await p.locator("ul[aria-label='Árvore de features'] > .feat:not(.origin):not(.solids):not(.solid)").count();
     await p.fill("input[aria-label='Pesquisar na árvore']", "extrusao");
