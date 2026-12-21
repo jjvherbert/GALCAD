@@ -6,6 +6,8 @@ import type { CfdStudy, FemStudy, Study } from "../doc/study.ts";
 import type { CadDocument } from "../doc/types.ts";
 import { deletePartition, focusPartition, setPartitionSuppressed } from "./partition-actions.ts";
 import { partitionLabel, partitionSummary } from "./partition-label.ts";
+import { focusSeed } from "./seed-actions.ts";
+import { seedLeaf } from "./seed-tool.ts";
 import { useEffect, useState } from "preact/hooks";
 import { type SimSection, store, useStoreKeys } from "./store.ts";
 import { focusSelect } from "./forms-base.tsx";
@@ -25,7 +27,7 @@ const ANALYSIS: Record<FemStudy["analysis"], string> = { static: "Estática", mo
 const SOLVER: Record<string, string> = { calculix: "CalculiX", code_aster: "code_aster", openradioss: "OpenRadioss", openfoam: "OpenFOAM", su2: "SU2" };
 
 interface Leaf { label: string; detail?: string; color?: number; edges?: boolean; partition?: number; off?: boolean }
-interface Node { section: SimSection; icon: string; label: string; detail: string; state?: "ok" | "warn" | "todo"; children?: Leaf[] }
+interface Node { section: SimSection; icon: string; label: string; detail: string; state?: "ok" | "warn" | "todo"; children?: Leaf[]; seeds?: Leaf[] }
 
 function femNodes(s: FemStudy, asm: boolean, hasResult: boolean, doc: Pick<CadDocument, "features">, tried: boolean): Node[] {
   const loads = s.loads;
@@ -44,6 +46,7 @@ function femNodes(s: FemStudy, asm: boolean, hasResult: boolean, doc: Pick<CadDo
     },
     ...(asm ? [{ section: "contact" as const, icon: "⧉", label: "Contacto", detail: ({ bonded: "colado", friction: `atrito μ = ${String(s.contact?.mu ?? 0.3).replace(".", ",")}`, none: "sem ligação" } as Record<string, string>)[s.contact?.mode ?? "bonded"], state: "ok" as const }] : []),
     { section: "mesh", icon: "▦", label: "Malha", detail: `${m.element === "hex" ? "hexaedros" : "tetraedros"} ${m.order === 2 ? "quadráticos" : "lineares"} · ${String(m.size).replace(".", ",")} mm${seeds ? ` · ${pl(seeds, "divisão", "divisões")}` : ""}${parts ? ` · ${parts}` : ""}`, state: "ok",
+      seeds: (m.seeds ?? []).map(seedLeaf),
       children: (m.partitions ?? []).map((c, i) => ({ label: partitionLabel(c, doc), partition: i, off: !!c.suppressed, detail: c.suppressed ? "suprimida" : "" })),
     },
     convNode(s),
@@ -98,9 +101,27 @@ function PartitionLeaf({ s, c }: { s: Study; c: Leaf }) {
   );
 }
 
+/** Nó «Divisões» sob a Malha: uma folha por grupo de seeds, com as arestas e as divisões; o clique escolhe esse
+ *  grupo no editor e realça as suas arestas no 3D, e novo clique larga-o. */
+function SeedGroup({ s, seeds, active }: { s: Study; seeds: Leaf[]; active?: string }) {
+  return (
+    <li class="sg">
+      <span class="sg-h"><span>Divisões</span><span class="dt">{seeds.length}</span></span>
+      <ul class="sim-leaves">{seeds.map((c, i) => {
+        const on = active === `seed${i}`;
+        return (
+          <li key={i} class={`pl${on ? " on" : ""}`} aria-current={on || undefined} title={on ? "Clique: largar estas divisões" : "Clique: escolher e realçar as arestas destas divisões"} onClick={() => focusSeed(s.id, i)}>
+            <span class="lb"><i class="pn">{i + 1}</i>{c.label}</span><span class="dt">{c.detail}</span>
+          </li>
+        );
+      })}</ul>
+    </li>
+  );
+}
+
 export function SimBrowser() {
   // `project`/`active`/`simStudy`: lidos por `activeAssembly`/`activeStudy`
-  const st = useStoreKeys("workspace", "doc", "simResult", "simSection", "simStudy", "simTried", "project", "active");
+  const st = useStoreKeys("workspace", "doc", "simResult", "simSection", "simStudy", "simTried", "project", "active", "pickTarget");
   const [renaming, setRenaming] = useState<string | null>(null);
   // a secção muda também pelo separador e pelos passos: tirar o foco ao nó antigo, senão o anel de
   // foco parece uma segunda seleção
@@ -146,8 +167,8 @@ export function SimBrowser() {
                       {step && (() => { const w = step.warn && step.state === "concluído"; const st = w ? "concluído com avisos" : step.state; return <span class={`step-badge ${BADGE[step.state]}${w ? " warn" : ""}`} title={`${step.label}: ${st}${step.reason ? ` — ${step.reason}` : ""}`} aria-label={`${step.label}: ${st}`}>{w ? "!" : BADGE_MARK[step.state]}</span>; })()}
                       {n.state === "warn" && <span class="st" title="Falta informação">!</span>}
                     </button>
-                    {n.children?.length ? (
-                      <ul class="sim-leaves">{n.children.map((c, k) => c.partition != null ? <PartitionLeaf key={`p${k}`} s={s} c={c} /> : <li key={k} title={`Duplo clique: escolher as ${c.edges ? "arestas" : "faces"} desta condição`} onClick={() => store.set({ simSection: n.section, ...(n.section === "conditions" ? { simFocus: { index: k, n: (store.state.simFocus?.n ?? 0) + 1, quiet: true } } : {}) })} onDblClick={() => store.set({ simSection: n.section, ...(n.section === "conditions" ? { simFocus: { index: k, n: (store.state.simFocus?.n ?? 0) + 1, quiet: true } } : {}), pickTarget: n.section === "conditions" ? (c.edges ? { field: `loadEdge${k}`, accept: ["edge"] } : { field: `load${k}`, accept: ["face"] }) : null })}><span>{c.color !== undefined && <i class="sw" style={{ background: `#${c.color.toString(16).padStart(6, "0")}` }} />}{c.label}</span><span class="dt">{c.detail}</span></li>)}</ul>
+                    {n.children?.length || n.seeds?.length ? (
+                      <ul class="sim-leaves">{n.seeds?.length ? <SeedGroup s={s} seeds={n.seeds} active={st.pickTarget?.field} /> : null}{(n.children ?? []).map((c, k) => c.partition != null ? <PartitionLeaf key={`p${k}`} s={s} c={c} /> : <li key={k} title={`Duplo clique: escolher as ${c.edges ? "arestas" : "faces"} desta condição`} onClick={() => store.set({ simSection: n.section, ...(n.section === "conditions" ? { simFocus: { index: k, n: (store.state.simFocus?.n ?? 0) + 1, quiet: true } } : {}) })} onDblClick={() => store.set({ simSection: n.section, ...(n.section === "conditions" ? { simFocus: { index: k, n: (store.state.simFocus?.n ?? 0) + 1, quiet: true } } : {}), pickTarget: n.section === "conditions" ? (c.edges ? { field: `loadEdge${k}`, accept: ["edge"] } : { field: `load${k}`, accept: ["face"] }) : null })}><span>{c.color !== undefined && <i class="sw" style={{ background: `#${c.color.toString(16).padStart(6, "0")}` }} />}{c.label}</span><span class="dt">{c.detail}</span></li>)}</ul>
                     ) : null}
                   </li>
                 ); })}

@@ -13,7 +13,7 @@ import { LiveMeshToggle } from "./SeedHud.tsx";
 import { advancedSummary } from "./mesh-panel.ts";
 import { AGENT_HINT } from "./sim-client.ts";
 import { goToBlocker } from "./workspaces.ts";
-import { seedRefCount } from "./seed-tool.ts";
+import { seedPicks, seedRefCount } from "./seed-tool.ts";
 import { conditionName, conditionOption } from "../sim/terms.ts";
 import { pl } from "../doc/plural.ts";
 
@@ -428,6 +428,13 @@ function SeedRow({ sd, i, onChange, onRemove }: { sd: MeshSeed; i: number; onCha
     onChange({ biasPoint: p.point.map((x) => Math.round(x * 100) / 100) as [number, number, number] });
     store.set({ pickTarget: null });
   });
+  // em seleção, as arestas da seed ficam realçadas no 3D (seguem cada clique) e o realce sai com ela
+  useEffect(() => {
+    if (!picking) return;
+    const sel = seedPicks(sd.edges);
+    store.set({ selection: sel });
+    return () => { if (store.state.selection === sel) store.set({ selection: [] }); };
+  }, [picking, sd.edges]);
   // o popup fecha com Esc ou com um clique fora dele, exceto a escolher o vértice no 3D
   useEffect(() => {
     if (!open) return;
