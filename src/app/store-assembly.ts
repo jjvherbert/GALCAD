@@ -111,7 +111,7 @@ export async function checkInterference(s: Store) {
     await s.ensureBuilt();
     s.set({ busy: true });
     const r = await s.kernel.interference();
-    s.set({ interference: r, busy: false, message: r.pairs.length ? pl(r.pairs.length, "interferência", "interferências") : "Sem interferências" });
+    s.set({ interference: r, interferenceFocus: null, busy: false, message: r.pairs.length ? pl(r.pairs.length, "interferência", "interferências") : "Sem interferências" });
   } catch (e) {
     // um reinício do núcleo já foi anunciado em onRestart
     s.set(e instanceof KernelRestartError ? { busy: false } : { busy: false, error: (e as Error).message });

@@ -87,6 +87,28 @@ test("solver: distância e ângulo; conflito identificado", () => {
   assert.ok(bad.failed.length >= 1);
 });
 
+test("solver: num conflito só a restrição mais recente falha, e diz com quais choca", () => {
+  const comps: SolverComponent[] = [
+    { id: "A", fixed: true, pose: { R: I3, t: [0, 0, 0] } },
+    { id: "B", fixed: false, pose: { R: I3, t: [30, 0, 0] } },
+  ];
+  const m1: SolverMate = { id: "m1", kind: "coincident", a: "A", ga: face(2, 1), b: "B", gb: face(2, 0) };
+  const d = solveMates(comps, [m1, { id: "d", kind: "distance", a: "A", ga: face(2, 1), b: "B", gb: face(2, 0), value: 5 }], 10);
+  assert.equal(d.ok, false);
+  assert.deepEqual(d.failed.map((f) => f.id), ["d"]);
+  assert.deepEqual(d.failed[0].conflictsWith, ["m1"]);
+  assert.equal(d.failed[0].flipAlign, undefined);
+  // de nível em x (alinhado) e depois em y com «Automático» (= opostas): só muda de lado com «Alinhado»
+  const m2: SolverMate = { id: "m2", kind: "coincident", a: "A", ga: face(0, 0), b: "B", gb: face(0, 0), align: "aligned" };
+  const y = solveMates(comps, [m1, m2, { id: "m3", kind: "coincident", a: "A", ga: face(1, 0), b: "B", gb: face(1, 0) }], 10);
+  assert.deepEqual(y.failed.map((f) => f.id), ["m3"]);
+  assert.equal(y.failed[0].flipAlign, "aligned");
+  assert.ok(y.failed[0].conflictsWith?.includes("m2"));
+  for (const id of ["m1", "m2"]) assert.ok(y.residuals.get(id)! <= 1e-6, `${id}: ${y.residuals.get(id)}`);
+  const ok = solveMates(comps, [m1, m2, { id: "m3", kind: "coincident", a: "A", ga: face(1, 0), b: "B", gb: face(1, 0), align: "aligned" }], 10);
+  assert.ok(ok.ok, JSON.stringify(ok.failed));
+});
+
 test("solver: tangente plano–cilindro e fixar (lock)", () => {
   const comps: SolverComponent[] = [
     { id: "A", fixed: true, pose: { R: I3, t: [0, 0, 0] } },

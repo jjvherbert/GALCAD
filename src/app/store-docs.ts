@@ -40,7 +40,7 @@ export function setActive(s: Store, ref: DocRef) {
     // o espaço de trabalho segue o documento: desenhos no Desenho; peças e montagens fora dele (CFD só em peças)
     workspace: ref.kind === "drawing" ? "drawing" : s.state.workspace === "drawing" || (ref.kind === "assembly" && s.state.workspace === "cfd") ? "design" : s.state.workspace,
     asmResult: ref.kind === "assembly" ? s.state.asmResult : null, contextToolbar: null,
-    mateEdit: null, componentEdit: null, showInsert: false, interference: null, showMassProps: false, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null,
+    mateEdit: null, componentEdit: null, showInsert: false, interference: null, interferenceFocus: null, showMassProps: false, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null,
     // os resultados do documento novo voltam (A3); o rebuild a seguir atualiza o desenho se o modelo mudou
     simResult: s.simResults.get(ref.id) ?? null,
     drawingResult: ref.kind === "drawing" ? s.drawingResults.get(ref.id) ?? null : null,
@@ -189,7 +189,7 @@ export function newDoc(s: Store) {
   s.drawingResults.clear();
   s.modelBoxes.clear();
   s.lastModelDoc = null;
-  s.set({ project, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: project.name, dirty: false, pickTarget: null });
+  s.set({ project, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, interference: null, interferenceFocus: null, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: project.name, dirty: false, pickTarget: null });
   autosave(s);
   s.rebuild(0);
 }
@@ -203,7 +203,7 @@ export function open(s: Store, text: string, fileName: string) {
   s.modelBoxes.clear();
   s.lastModelDoc = null;
   const name = fileName.replace(/\.cadp\.json$|\.json$/i, "");
-  s.set({ project: { ...project, name: project.name || name }, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: name, dirty: false });
+  s.set({ project: { ...project, name: project.name || name }, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, interference: null, interferenceFocus: null, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: name, dirty: false });
   autosave(s);
   s.rebuild(0);
 }
