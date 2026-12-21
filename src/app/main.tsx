@@ -59,12 +59,13 @@ import "@fontsource/montserrat/600.css";
 import "@fontsource/montserrat/700.css";
 import "./style.css";
 import { pl } from "../doc/plural.ts";
+import { errorCount } from "./pending-pick.ts";
 
 function selectedKeys(): string[] {
   const { selection, edit, mateEdit } = store.state;
   const keys = selection.map((p) => (p.kind === "face" || p.kind === "edge" ? `${p.kind}:${p.name}` : p.kind === "region" ? `region:${p.sig.join("+")}` : p.kind === "point" ? `point:${p.p.join(",")}` : `plane:${JSON.stringify(p.ref)}`));
   const d = edit?.draft as Record<string, unknown> | undefined;
-  for (const field of ["refs", "faces"]) {
+  for (const field of ["refs", "faces", "edges"]) {
     const refs = d?.[field];
     if (Array.isArray(refs)) for (const r of refs as { kind: string; name: string }[]) keys.push(`${r.kind}:${r.name}`);
   }
@@ -291,7 +292,8 @@ function App() {
   const kind = st.active.kind;
   // espaços de simulação: árvore do modelo à esquerda, editor da secção à direita
   const simWs = st.workspace === "fem" || st.workspace === "cfd";
-  const errors = kind === "part" && r ? Object.values(r.status).filter((s) => s.state === "error").length : 0;
+  // a feature em edição ainda sem arestas/faces não «tem erro»: só falta escolher (o painel diz o quê)
+  const errors = kind === "part" && r ? errorCount(r.status, st.edit?.draft) : 0;
 
   return (
     <div class="app">
