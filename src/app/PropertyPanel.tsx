@@ -1,7 +1,7 @@
 // Painel de propriedades da feature em edição (equivalente ao PropertyManager).
 import { useEffect } from "preact/hooks";
 import type { Feature } from "../doc/types.ts";
-import { FEATURE_LABELS, featureLabel } from "../doc/features.ts";
+import { FEATURE_LABELS, confirmBlocked, featureLabel, startFacePending } from "../doc/features.ts";
 import { store, useStoreKeys } from "./store.ts";
 import { HelpCard, helpForFeature } from "./featurehelp.tsx";
 import { featureUi } from "./feature-ui.tsx";
@@ -27,6 +27,7 @@ export function PropertyPanel() {
 
   const Ui = featureUi(f.type);
   const pending = pendingPick(f);
+  const blocked = confirmBlocked(f);
 
   return (
     <div class="property-panel">
@@ -35,7 +36,7 @@ export function PropertyPanel() {
         <h2>{e.isNew && f.type !== "plugin" ? `Nova ${featureLabel(f).toLowerCase()}` : `A editar: ${f.name || featureLabel(f)}`}</h2>
         {/* a fita fica inativa durante a edição: estes são os únicos dois caminhos de saída */}
         <div class="actions">
-          <button class="primary" onClick={() => store.confirmEdit()} disabled={st.busy && !st.result} title="Aceitar e reconstruir (Enter)">✓ Aceitar <kbd>Enter</kbd></button>
+          <button class="primary" onClick={() => store.confirmEdit()} disabled={(st.busy && !st.result) || !!blocked} title={blocked ?? "Aceitar e reconstruir (Enter)"}>✓ Aceitar <kbd>Enter</kbd></button>
           <button onClick={() => store.cancelEdit()} title="Cancelar e repor (Esc)">✕ Cancelar <kbd>Esc</kbd></button>
         </div>
       </header>
@@ -57,6 +58,8 @@ function pendingPick(f: Feature): Pending | null {
       return f.refs.length ? null : { field: "refs", accept: ["edge", "face"] };
     case "shell": case "draft": case "offsetSurface": case "deleteFace": case "untrim": case "replaceFace":
       return f.faces.length ? null : { field: "faces", accept: ["face"] };
+    case "extrude":
+      return startFacePending(f.from) ? { field: "from-face", accept: ["face"] } : null;
     case "fill": case "ruled": case "extrapolate":
       return f.edges.length ? null : { field: "edges", accept: ["edge"] };
     default: return null;

@@ -4,11 +4,12 @@
 // curva, forma livre, peça externa e esboço em feature-ui-misc.tsx.
 import type { FunctionComponent } from "preact";
 import type { Feature, FeatureOf, FeatureType, HoleKind } from "../doc/types.ts";
-import { SHEET_SOURCES, TOOL_FEATURES } from "../doc/features.ts";
+import { SHEET_SOURCES, TOOL_FEATURES, startFacePending } from "../doc/features.ts";
 import { HOLE_SIZES, holeSize } from "../doc/holes.ts";
 import { isoThread, threadLabel } from "../doc/standards/iso-metric.ts";
 import { knownPlugin } from "../plugins/index.ts";
 import { AxisSelect, Check, EndEditor, ExprInput, FeatureChecklist, Field, OPS, PathSelect, PlaneSelect, RefList, RegionList, Select, SketchSelect, SweepOptionsEditor } from "./forms.tsx";
+import { store } from "./store.ts";
 import { SURFACE_UI } from "./feature-ui-surfaces.tsx";
 import { MISC_UI } from "./feature-ui-misc.tsx";
 
@@ -26,12 +27,19 @@ function ExtrudeFrom({ f, up }: Omit<FeatureUiProps<"extrude">, "before">) {
   return (
     <div class="fgroup">
       <Select label="De" value={from?.type ?? "plane"} options={[["plane", "Plano do esboço"], ["offset", "Desvio do plano"], ["face", "Face plana"]]}
-        onChange={(t) => up({ from: t === "offset" ? { type: "offset", offset: 10 } : t === "face" ? { type: "face", face: { kind: "face", name: "" } } : undefined })} />
+        onChange={(t) => {
+          up({ from: t === "offset" ? { type: "offset", offset: 10 } : t === "face" ? { type: "face", face: { kind: "face", name: "" } } : undefined });
+          // «Face plana»: ativar logo a seleção no modelo (a feature fica pendente até haver face)
+          if (t === "face") store.set({ pickTarget: { field: "from-face", accept: ["face"] } });
+          else if (store.state.pickTarget?.field === "from-face") store.set({ pickTarget: null });
+        }} />
       {from?.type === "offset" && <ExprInput label="Desvio" value={from.offset} onChange={(offset) => up({ from: { ...from, offset: offset ?? "" } })} />}
       {from?.type === "face" && (
         <>
           <RefList field="from-face" label="Face de início" accept={["face"]} single refs={from.face.name ? [from.face] : []} onChange={(r) => up({ from: { ...from, face: r[0] ?? { kind: "face", name: "" } } })} />
-          <span class="field-hint">Tem de ser plana e paralela ao esboço.</span>
+          <span class="field-hint">{startFacePending(from)
+            ? "Escolha uma face plana, paralela ao esboço. Até lá, a pré-visualização parte do plano do esboço."
+            : "Tem de ser plana e paralela ao esboço."}</span>
         </>
       )}
     </div>
