@@ -122,6 +122,45 @@ async function main() {
     check("barra: + pressão com seleção de faces ativa", /Modo de seleção: faces/.test(await p.textContent("body")) && Number((await p.textContent(".sim-node:has-text('Cargas e apoios')")).match(/(\d+) condi(?:ção|ções)/)?.[1]) === Number(before) + 1);
     await p.keyboard.press("Escape");
     await p.click(`${P} .kw-item:has-text('Pressão') button[aria-label^='Retirar']`);
+    // S10: menu de contexto na simulação: condições na face, divisões na aresta, material; nada de modelação
+    {
+      const CM = ".popup[aria-label='Menu de contexto']";
+      const vb = await p.locator(".viewport").boundingBox();
+      const cx = vb.x + vb.width / 2, cy = vb.y + vb.height / 2;
+      const findMenu = async (re) => {
+        for (let dy = -200; dy <= 200; dy += 10) for (let dx = -300; dx <= 300; dx += 50) {
+          await p.mouse.click(cx + dx, cy + dy, { button: "right" });
+          const t = (await p.locator(CM).count()) ? await p.textContent(CM) : "";
+          if (re.test(t)) return t;
+          await p.keyboard.press("Escape");
+        }
+        return "";
+      };
+      const conds = async () => Number((await p.textContent(".sim-node:has-text('Cargas e apoios')")).match(/(\d+) condi(?:ção|ções)/)?.[1]);
+      const n0 = await conds();
+      const faceMenu = await findMenu(/Encastramento \(apoio fixo\)/);
+      check("menu na face: apoio fixo, pressão, força e material, sem itens de modelação", /Pressão/.test(faceMenu) && /Força/.test(faceMenu) && /Material…/.test(faceMenu) && !/Esboço aqui|Extrudir|Ocultar/.test(faceMenu), faceMenu.slice(0, 160));
+      await p.click(`${CM} button:has-text('Encastramento (apoio fixo)')`);
+      const fixed = `${P} .kw-item:has(button[aria-label='Retirar condição ${n0 + 1}'])`;
+      const fixedTxt = (await p.textContent(fixed, { timeout: 3000 }).catch(() => "")) ?? "";
+      check("menu na face: encastramento criado com essa face", (await conds()) === n0 + 1 && /Encastramento/.test(fixedTxt) && /1 face/.test(fixedTxt), `${n0} → ${await conds()}; ${fixedTxt.slice(0, 80)}`);
+      await p.keyboard.press("Escape");
+      await p.click(`${fixed} button[aria-label^='Retirar']`);
+      const seeds = async () => Number((await p.textContent(".sim-node:has-text('Malha')")).match(/(\d+) divis(?:ão|ões)/)?.[1] ?? 0);
+      const s0 = await seeds();
+      const edgeMenu = await findMenu(/Divisões nesta aresta/);
+      check("menu na aresta: divisões e material, sem condições de face", /Material…/.test(edgeMenu) && !/Encastramento|Pressão/.test(edgeMenu), edgeMenu.slice(0, 160));
+      await p.click(`${CM} button:has-text('Divisões nesta aresta')`);
+      await p.waitForFunction((n) => Number(([...document.querySelectorAll(".sim-node")].find((e) => /Malha/.test(e.textContent ?? ""))?.textContent ?? "").match(/(\d+) divis/)?.[1] ?? 0) === n, s0 + 1, { timeout: 5000 }).catch(() => {});
+      check("menu na aresta: divisões criadas nessa aresta", (await seeds()) === s0 + 1, `${s0} → ${await seeds()}`);
+      await p.keyboard.press("Escape");
+      check("Esc desfaz as divisões criadas pelo menu", (await seeds()) === s0);
+      await findMenu(/Material…/);
+      await p.click(`${CM} button:has-text('Material…')`);
+      check("menu: Material… abre os materiais do estudo", (await p.locator(".modal.materials").count()) === 1 && /Atribuir ao estudo/.test(await p.textContent(".modal.materials")));
+      await p.keyboard.press("Escape");
+      await p.waitForSelector(".modal.materials", { state: "detached", timeout: 3000 }).catch(() => {});
+    }
     await node("Resolver");
     const [dl] = await Promise.all([p.waitForEvent("download"), p.click(`${P} button:has-text('Exportar caso')`)]);
     const zip = fs.readFileSync(await dl.path());
