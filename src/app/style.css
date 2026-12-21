@@ -353,7 +353,7 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .assembly-tree { padding: 8px 10px; overflow: auto; flex: 1; min-height: 0; }
 .assembly-tree .tree-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 .assembly-tree h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 10px 0 4px; }
-.assembly-tree .tree { list-style: none; margin: 0; padding: 0; }
+.assembly-tree .tree { list-style: none; margin: 0; padding: 0; flex: none; min-height: 0; }
 .assembly-tree .feat { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 4px; }
 .assembly-tree .feat:hover { background: var(--panel2); }
 .assembly-tree .feat.suppressed { opacity: .5; }
@@ -362,6 +362,14 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .assembly-tree .feat .name { flex: 0 1 auto; min-width: 0; }
 .assembly-tree .feat > .muted { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .assembly-tree .icon { border: 0; background: none; padding: 0 3px; }
+.interference-pair { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: none; border-color: transparent; padding: 2px 6px; }
+.interference-pair .err { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.interference-pair.active { background: var(--panel2); border-color: var(--accent); }
+.mate-conflict { margin: 4px 0; }
+.mate-conflict p { margin: 2px 0 4px; }
+.mate-conflict-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.mate-conflict-list li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.mate-conflict-list li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ref-value { font-size: 12px; margin: 2px 0 4px; word-break: break-all; }
 .ok { color: var(--good); }
 .modal.props .row { display: grid; grid-template-columns: 180px 1fr auto; gap: 6px; align-items: center; margin: 4px 0; }
