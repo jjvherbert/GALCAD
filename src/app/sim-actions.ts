@@ -3,6 +3,7 @@
 import { THERMAL_LOADS, STRUCT_LOADS, loadEdges, loadFaces } from "../doc/study.ts";
 import { type ConvergenceConfig, DEFAULT_CONVERGENCE, type StoredConvergence, type FemLoad, type FemStudy, type SimMaterial, type SimMesh, type Study, newCfdStudy, newFemStudy } from "../doc/study.ts";
 import type { AssemblyDoc } from "../doc/project.ts";
+import type { TopoRef } from "../doc/types-base.ts";
 import { CONDITION_TERMS, type ConditionKind } from "../sim/terms.ts";
 import { store } from "./store.ts";
 import type { SimSection } from "./store-state.ts";
@@ -257,13 +258,16 @@ function femStudy(): FemStudy | undefined {
  * Acrescenta uma condição a partir da barra (como os ícones de cargas e apoios do SolidWorks
  * Simulation): abre a secção e deixa a seleção de faces ativa no 3D.
  */
-export function addCondition(kind: FemLoad["kind"]) {
+export function addCondition(kind: FemLoad["kind"], face?: TopoRef) {
   const s = femStudy();
   if (!s) return;
   const thermal = s.analysis === "thermal";
   if (thermal !== THERMAL_LOADS.includes(kind)) { store.set({ error: thermal ? "Num estudo térmico use temperatura, convecção ou fluxo de calor" : "Temperatura, convecção e fluxo de calor são para estudos térmicos" }); return; }
   const i = s.loads.length;
-  updateStudy(s.id, { loads: [...s.loads, newLoad(kind)] });
+  const load = newLoad(kind);
+  // Do menu de contexto: a condição já nasce com a face clicada (continua a aceitar mais faces).
+  if (face && "faces" in load) load.faces = [face];
+  updateStudy(s.id, { loads: [...s.loads, load] });
   store.set({ simStudy: s.id, simSection: "conditions", simFocus: { index: i, n: (store.state.simFocus?.n ?? 0) + 1, quiet: true }, pickTarget: kind === "gravity" ? null : kind === "pointForce" ? { field: `loadpt${i}`, accept: ["face"] } : { field: `load${i}`, accept: ["face"] } });
 }
 
