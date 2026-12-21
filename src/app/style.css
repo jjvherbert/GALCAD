@@ -564,6 +564,10 @@ a.button { text-decoration: none; display: inline-block; padding: 3px 8px; borde
 .seed-hud-bias .on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .mesh-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mesh-head .seed-hud-live { font-weight: normal; }
+.mesh-agent { display: flex; align-items: center; gap: 8px; }
+.mesh-agent > span { flex: 1; }
+.mesh-agent > button { flex: none; }
+.mesh-adv-add { justify-content: flex-start; }
 .seed-hud-live { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
 @media (max-width: 600px) { .seed-hud { gap: 4px 6px; padding: 4px 6px; white-space: nowrap; } .seed-hud-hint { flex-basis: 100%; text-align: center; white-space: normal; } .seed-hud-n > span { min-width: 52px; } }
 .pmi-panel .pmi-head { text-align: left; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
