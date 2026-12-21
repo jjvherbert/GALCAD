@@ -74,6 +74,12 @@ function selectedKeys(): string[] {
 
 const DIMMED_HINT = "Camada esbatida — abre «Cargas e apoios» ou liga «Ver tudo»";
 
+// O `contextmenu` nativo chega depois do botão direito largar, já com o menu aberto: se cair no
+// fundo (o menu abre ao lado do ponteiro), não o pode fechar.
+function sameSpot(at: [number, number] | undefined, e: MouseEvent): boolean {
+  return !!at && Math.abs(e.clientX - at[0]) < 3 && Math.abs(e.clientY - at[1]) < 3;
+}
+
 function App() {
   // só os campos que o App lê ao renderizar (não `simProgress`, `agent`…, que mudam muito ou são de outros painéis)
   const st = useStoreKeys(
@@ -359,7 +365,7 @@ function App() {
       {st.showMassProps && <AsmMassDialog />}
       {st.showInsert && <InsertComponentDialog />}
       {showProps && <PartPropertiesDialog onClose={() => setShowProps(false)} />}
-      {(st.contextMenu || st.shortcutBar || st.orientationMenu) && <div class="overlay-catcher" onPointerDown={() => store.closeOverlays()} onContextMenu={(e) => { e.preventDefault(); store.closeOverlays(); }} />}
+      {(st.contextMenu || st.shortcutBar || st.orientationMenu) && <div class="overlay-catcher" onPointerDown={() => store.closeOverlays()} onContextMenu={(e) => { e.preventDefault(); if (!sameSpot(st.contextMenu?.at, e)) store.closeOverlays(); }} />}
       {st.contextMenu && <ContextMenu />}
       {st.contextToolbar && !st.edit && !st.sketch && <ContextToolbar />}
       {st.shortcutBar && <ShortcutBar />}
