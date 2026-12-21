@@ -38,9 +38,22 @@ export interface SolveResult {
   dof: number;
   residuals: Map<string, number>;
   /** Mates não cumpridos (conflito, impossível ou geometria incompatível). */
-  failed: { id: string; error: string }[];
+  failed: MateFailure[];
   iterations: number;
 }
+
+export interface MateFailure {
+  id: string;
+  error: string;
+  /** Mates que, suprimidos um a um, deixam este ser cumprido. */
+  conflictsWith?: string[];
+  /** Alinhamento com que este mate passaria a ser cumprido (planos com o sentido trocado). */
+  flipAlign?: "aligned" | "anti";
+}
+
+export const UNSAT_ERROR = "Não cumprido (conflito com outros mates ou geometria impossível)";
+export const CONFLICT_ERROR = "Não cumprido: em conflito com outras restrições";
+export const ALIGN_ERROR = "Não cumprido com este alinhamento";
 
 // --- álgebra -----------------------------------------------------------------------
 
@@ -214,8 +227,42 @@ function solveNormal(J: number[][], f: number[], lambda: number): number[] {
 
 /**
  * Resolve os mates. `size` é o comprimento característico (mm) para escalar translações e tolerâncias.
+ *
+ * Se houver mates por cumprir, diagnostica o conflito: o mate mais recente da lista (o que se acabou de
+ * criar) fica como o único não cumprido, as poses respeitam os restantes, e indica-se com que mates
+ * colide e se trocar o alinhamento o resolveria.
  */
 export function solveMates(components: SolverComponent[], mates: SolverMate[], size = 100): SolveResult {
+  const full = solveCore(components, mates, size);
+  if (full.ok) return full;
+  const unsat = full.failed.filter((f) => f.error === UNSAT_ERROR).map((f) => f.id);
+  if (!unsat.length || unsat.length > 6) return full;
+  const order = new Map(mates.map((m, i) => [m.id, i]));
+  const newest = unsat.reduce((a, b) => (order.get(b)! > order.get(a)! ? b : a));
+  // cumprido tudo menos `id` (falhas de geometria não contam: não dependem das poses)
+  const solvedExcept = (r: SolveResult, id: string) => r.failed.every((f) => f.id === id || f.error !== UNSAT_ERROR);
+  const without = solveCore(components, mates, size, new Set([newest]));
+  if (!solvedExcept(without, newest)) return full;
+  const m = mates[order.get(newest)!];
+  // candidatos: os outros mates por cumprir; se só este ficou por cumprir, os que tocam nos mesmos componentes
+  const touches = (x: SolverMate) => x !== m && [x.a, x.b].some((c) => c !== null && (c === m.a || c === m.b));
+  const others = unsat.filter((id) => id !== newest);
+  const candidates = others.length ? others : mates.filter(touches).map((x) => x.id).reverse();
+  let conflictsWith = candidates.slice(0, 5).filter((id) => solvedExcept(solveCore(components, mates, size, new Set([id])), id));
+  if (!conflictsWith.length) conflictsWith = others;
+  let flipAlign: "aligned" | "anti" | undefined;
+  if ((m.kind === "coincident" || m.kind === "distance") && m.ga.kind === "plane" && m.gb.kind === "plane") {
+    const align = m.align === "aligned" ? "anti" : "aligned"; // sem alinhamento, planos ficam opostos
+    if (solveCore(components, mates.map((x) => (x === m ? { ...x, align } : x)), size).ok) flipAlign = align;
+  }
+  const failure: MateFailure = { id: newest, error: conflictsWith.length ? CONFLICT_ERROR : flipAlign ? ALIGN_ERROR : UNSAT_ERROR };
+  if (conflictsWith.length) failure.conflictsWith = conflictsWith;
+  if (flipAlign) failure.flipAlign = flipAlign;
+  return { ...without, ok: false, dof: full.dof, failed: [...full.failed.filter((f) => f.error !== UNSAT_ERROR), failure] };
+}
+
+/** Resolução propriamente dita. Os mates em `ignore` não entram na resolução, mas o resíduo é medido. */
+function solveCore(components: SolverComponent[], mates: SolverMate[], size: number, ignore = new Set<string>()): SolveResult {
   const free = components.filter((c) => !c.fixed);
   const index = new Map(free.map((c, i) => [c.id, i]));
   const base = new Map(components.map((c) => [c.id, c.pose]));
@@ -248,12 +295,13 @@ export function solveMates(components: SolverComponent[], mates: SolverMate[], s
   };
   for (const m of mates) if (m.kind === "lock") lockRef.set(m.id, relPts(base, m));
 
-  const failedGeom: { id: string; error: string }[] = [];
+  const failedGeom: MateFailure[] = [];
   const active = mates.filter((m) => {
     if (m.a === m.b) { failedGeom.push({ id: m.id, error: "As duas referências são do mesmo componente" }); return false; }
     if (m.kind === "lock") return true;
     try { residuals(m, toWorld(m.ga, ground), toWorld(m.gb, ground)); return true; } catch (e) { failedGeom.push({ id: m.id, error: (e as Error).message }); return false; }
   });
+  const solving = active.filter((m) => !ignore.has(m.id));
 
   const lengthFlags = new Map<SolverMate, boolean[]>();
   const evalMate = (m: SolverMate, poses: Map<string, Pose>): number[] => {
@@ -270,7 +318,7 @@ export function solveMates(components: SolverComponent[], mates: SolverMate[], s
   const evalF = (poses: Map<string, Pose>) => {
     const f: number[] = [];
     const per: number[][] = [];
-    for (const m of active) {
+    for (const m of solving) {
       const r = evalMate(m, poses);
       per.push(r);
       for (const v of r) f.push(v);
@@ -278,7 +326,7 @@ export function solveMates(components: SolverComponent[], mates: SolverMate[], s
     return { f, per };
   };
   // mates que tocam cada componente livre: o jacobiano só tem entradas nessas linhas
-  const touching = free.map((c) => active.map((m, i) => [m, i] as const).filter(([m]) => m.a === c.id || m.b === c.id));
+  const touching = free.map((c) => solving.map((m, i) => [m, i] as const).filter(([m]) => m.a === c.id || m.b === c.id));
   /** Jacobiano por diferenças centrais, reavaliando só os mates do componente perturbado (esparso). */
   const jacobianOf = (x: number[], starts: Mat3[], per: number[][]): number[][] => {
     const offset: number[] = [];
@@ -345,11 +393,12 @@ export function solveMates(components: SolverComponent[], mates: SolverMate[], s
   const { per } = evalF(poses);
   const residualsOut = new Map<string, number>();
   const failed = [...failedGeom];
-  active.forEach((m, i) => {
-    const r = Math.sqrt(norm2(per[i]));
+  let k = 0;
+  for (const m of active) {
+    const r = Math.sqrt(norm2(ignore.has(m.id) ? evalMate(m, poses) : per[k++]));
     residualsOut.set(m.id, r);
-    if (r > 1e-6) failed.push({ id: m.id, error: "Não cumprido (conflito com outros mates ou geometria impossível)" });
-  });
+    if (r > 1e-6) failed.push({ id: m.id, error: UNSAT_ERROR });
+  }
   let dof = n;
   if (n > 0 && best.f.length) {
     const J = jacobianOf(best.x, best.starts, per);

@@ -65,6 +65,23 @@ async function main() {
     await p.waitForFunction(() => /interferência|Sem interferências/.test(document.querySelector(".statusbar")?.textContent ?? ""), null, { timeout: 60000 });
     check("sem interferências", /Sem interferências/.test(await p.textContent(".assembly-tree")));
 
+    // menu de contexto num componente: Fixar/Flutuar, Ocultar, Abrir peça; «Mostrar ocultos» repõe
+    await p.click("[role=tab]:has-text('Montagem')");
+    const av = await p.locator(".viewport").boundingBox();
+    await p.mouse.click(av.x + av.width / 2, av.y + av.height / 2, { button: "right" });
+    await p.waitForSelector(".popup[aria-label='Menu de contexto']");
+    const cm = await p.textContent(".popup");
+    check("menu do componente", /Flutuar|Fixar/.test(cm) && /Ocultar componente/.test(cm) && /Abrir peça/.test(cm), cm);
+    await p.click(".popup button:has-text('Ocultar componente')"); await p.waitForTimeout(500);
+    await p.mouse.click(av.x + 30, av.y + 40, { button: "right" });
+    await p.waitForSelector(".popup[aria-label='Menu de contexto']");
+    check("ocultar componente", /Mostrar ocultos \(1\)/.test(await p.textContent(".popup")), await p.textContent(".popup"));
+    await p.click(".popup button:has-text('Mostrar ocultos')"); await p.waitForTimeout(500);
+    await p.mouse.click(av.x + av.width / 2, av.y + av.height / 2, { button: "right" });
+    await p.waitForSelector(".popup[aria-label='Menu de contexto']");
+    check("mostrar ocultos repõe", /Ocultar componente/.test(await p.textContent(".popup")));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+
     // mate novo pela interface: Cubo<2> com a face lateral alinhada à da base (plano padrão)
     await p.click("[role=tab]:has-text('Montagem')");
     await p.click(".commands button[title^='Restrição: paralelo']"); await settle();
@@ -78,6 +95,17 @@ async function main() {
     const t2 = await p.textContent(".assembly-tree");
     check("mate criado", /Paralelo1/.test(t2) && /12 graus de liberdade livres/.test(t2), t2.match(/\d+ grau[^C]*/)?.[0] ?? "");
     await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-montagem.png") });
+
+    // restrição em conflito: diz com qual choca e oferece Suprimir/Editar
+    await p.click(".commands button[title^='Restrição: coincidente']"); await settle();
+    const sc = await p.$$(".property-panel .reflist select");
+    await sc[0].selectOption("c1:XY");
+    await sc[1].selectOption("c3:XY"); await settle();
+    const conf = (await p.textContent(".property-panel .mate-conflict").catch(() => "")) ?? "";
+    check("conflito diz com qual restrição", /Em conflito com/.test(conf) && /Coincidente3/.test(conf), conf.slice(0, 160));
+    check("conflito oferece Suprimir/Editar",
+      !!(await p.$(".mate-conflict-list button:has-text('Suprimir')")) && !!(await p.$(".mate-conflict-list button:has-text('Editar')")));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(400);
 
     // BOM e assistente
     await p.click("[role=tab]:has-text('Montagem')");
