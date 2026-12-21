@@ -6,6 +6,7 @@ import { evalExpr } from "../doc/expr.ts";
 import { refLabel, topoLabel } from "../doc/topo-label.ts";
 import { type Pick, pickHandlers, store, useStoreKeys } from "./store.ts";
 import { commandViewport } from "./commands.ts";
+import { numText, parseNum } from "./num-text.ts";
 import { asmFaceKey } from "./contact-colors.ts";
 
 /** Operações booleanas de um corpo novo sobre o existente. */
@@ -63,12 +64,12 @@ export function ExprInput({ label, value, onChange, unit = "mm", allowEmpty, fre
 export function NumInput({ value, onValue, readOnly, title }: { value: number | undefined; onValue: (v: number) => void; readOnly?: boolean; title?: string }) {
   const [text, setText] = useState<string | null>(null);
   return (
-    <input type="text" readOnly={readOnly} title={title} inputMode="decimal" spellcheck={false} value={text ?? (value === undefined || Number.isNaN(value) ? "" : String(value))}
+    <input type="text" readOnly={readOnly} title={title} inputMode="decimal" spellcheck={false} value={text ?? numText(value)}
       onInput={(e) => {
         const t = (e.target as HTMLInputElement).value;
         setText(t);
-        const n = Number(t.trim().replace(",", "."));
-        if (t.trim() !== "" && Number.isFinite(n)) onValue(n);
+        const n = parseNum(t);
+        if (n !== undefined) onValue(n);
       }}
       onBlur={() => setText(null)} />
   );
