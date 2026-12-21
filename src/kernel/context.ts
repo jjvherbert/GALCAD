@@ -22,6 +22,17 @@ export interface SketchResult {
 export interface Tool {
   body: NamedBody;
   op: BodyOp;
+  /** Seta para arrastar a profundidade na pré-visualização (extrusões com profundidade numérica). */
+  drag?: DepthHandle;
+}
+
+/** Seta de profundidade: base no plano de início, ponta a `depth` (metade se `mid`) ao longo de `dir`. */
+export interface DepthHandle {
+  origin: Vec3;
+  dir: Vec3;
+  tip: Vec3;
+  depth: number;
+  mid: boolean;
 }
 
 export interface Ctx {

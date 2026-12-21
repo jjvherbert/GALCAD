@@ -132,7 +132,7 @@ export class KernelService {
     const tool = after?.tools.get(preview!);
     const before = tool ? engine.ctxAt(k - 1) : undefined;
     if (tool && (tool.op === "add" || tool.op === "cut") && before !== undefined) {
-      previewTool = { mesh: meshBody(tool.body), op: tool.op };
+      previewTool = { mesh: meshBody(tool.body), op: tool.op, handle: tool.drag };
       if (!before) shown = { scene: null, mesh: null };
       else {
         if (this.previewBase?.ctx !== before) this.previewBase = { ctx: before, mesh: meshOf(before).mesh };

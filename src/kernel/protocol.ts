@@ -249,7 +249,12 @@ export interface RebuildResponse {
   /** PMI: texto, valor medido, âncora e erros de cada item (Fase 5). */
   pmi?: import("./pmi.ts").PmiState[];
   /** Volume da ferramenta da feature em edição (pré-visualização translúcida), sem a operação aplicada. */
-  previewTool?: { mesh: MeshData; op: "add" | "cut" };
+  previewTool?: {
+    mesh: MeshData;
+    op: "add" | "cut";
+    /** Seta de profundidade arrastável (extrusão com profundidade numérica). */
+    handle?: { origin: Vec3; dir: Vec3; tip: Vec3; depth: number; mid: boolean };
+  };
 }
 
 export interface ExportResponse {

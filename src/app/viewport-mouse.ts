@@ -1,5 +1,5 @@
 // Rato do visualizador: premir, mover, largar, duplo clique e roda (rodar, deslocar, zoom,
-// rolar, caixa, gestos e arrasto de polos). O estado do arrasto vive em `MouseState`; o
+// rolar, caixa, gestos, arrasto de polos e da seta de profundidade). O estado do arrasto vive em `MouseState`; o
 // `Viewport` dá o resto (câmara, elementos, callbacks) através de `MouseHost`.
 import * as THREE from "three";
 import type { RebuildResponse } from "../kernel/protocol.ts";
@@ -9,10 +9,14 @@ import type { GestureDir, Settings } from "./settings.ts";
 import { type PoleNet, poleAt } from "./viewport-poles.ts";
 import type { Hit } from "./viewport-select.ts";
 import * as cam from "./viewport-camera.ts";
+import { type DepthHandle, handleHit } from "./viewport-handle.ts";
+import { dragDepth, rayLineParam, type V3 } from "./depth-drag.ts";
 
 export type Drag = {
   button: number;
-  mode: "rotate" | "pan" | "zoom" | "roll" | "box" | "gesture" | "pending" | "pole";
+  mode: "rotate" | "pan" | "zoom" | "roll" | "box" | "gesture" | "pending" | "pole" | "handle";
+  /** Arrasto da seta de profundidade: reta da seta, profundidade e parâmetro no início, profundidade atual. */
+  handle?: { origin: V3; dir: V3; mid: boolean; depth0: number; t0: number; depth: number };
   pole?: { k: number; start: THREE.Vector3; plane: THREE.Plane; delta: THREE.Vector3 };
   start: [number, number];
   last: [number, number];
@@ -42,6 +46,8 @@ export interface MouseHost {
   readonly poleNet: PoleNet | null;
   readonly poleAxis: "free" | "X" | "Y" | "Z";
   readonly lastResult: RebuildResponse | null;
+  /** Seta de profundidade da extrusão em edição (null fora dela). */
+  readonly depthHandle: DepthHandle | null;
   pivot: THREE.Vector3 | null;
   local(ev: { clientX: number; clientY: number }): [number, number];
   hitTest(ev: { clientX: number; clientY: number }, accept?: PickKind[] | null): Hit | null;
@@ -70,6 +76,16 @@ export interface MouseHost {
   onGestureTrack(dir: GestureDir | null, at: [number, number] | null): void;
   onPoleSelect(i: number, j: number): void;
   onPoleMoved(i: number, j: number, d: Vec3): void;
+  drawHandle(depth?: number): void;
+  onHandleMoved(depth: number): void;
+}
+
+/** Parâmetro, ao longo da seta, do ponto mais próximo do cursor (null se a seta aponta para o observador). */
+function handleParam(v: MouseHost, e: { clientX: number; clientY: number }, origin: V3, dir: V3): number | null {
+  const r = v.renderer.domElement.getBoundingClientRect();
+  v.ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), v.camera);
+  const { origin: ro, direction: rd } = v.ray.ray;
+  return rayLineParam([ro.x, ro.y, ro.z], [rd.x, rd.y, rd.z], origin, dir);
 }
 
 export function onDown(v: MouseHost, s: MouseState, e: PointerEvent) {
@@ -77,6 +93,15 @@ export function onDown(v: MouseHost, s: MouseState, e: PointerEvent) {
   const p = v.local(e);
   v.renderer.domElement.setPointerCapture(e.pointerId);
   let mode: Drag["mode"] = "pending";
+  const dh = v.depthHandle;
+  if (e.button === 0 && dh && handleHit(dh, v.camera, v.renderer.domElement, e)) {
+    const t0 = handleParam(v, e, dh.origin, dh.dir);
+    if (t0 !== null) {
+      s.drag = { button: 0, mode: "handle", start: p, last: p, path: [p], moved: false, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey,
+        handle: { origin: dh.origin, dir: dh.dir, mid: dh.mid, depth0: dh.depth, t0, depth: dh.depth } };
+      return;
+    }
+  }
   const pk = e.button === 0 ? poleAt(v.poleNet, v.camera, v.renderer.domElement, e) : -1;
   if (pk >= 0 && v.poleNet) {
     const n = v.poleNet.poles;
@@ -105,7 +130,13 @@ export function onDown(v: MouseHost, s: MouseState, e: PointerEvent) {
 export function onMove(v: MouseHost, s: MouseState, e: PointerEvent) {
   const p = v.local(e);
   const d = s.drag;
-  if (!d) { const h = v.hitTest(e); v.setHover(h); v.updateSnap(e, h); return; }
+  if (!d) {
+    // em cima da ponta da seta: é ela que se agarra, não a face por trás
+    const onHandle = !!v.depthHandle && handleHit(v.depthHandle, v.camera, v.renderer.domElement, e);
+    v.renderer.domElement.style.cursor = onHandle ? "move" : "";
+    const h = onHandle ? null : v.hitTest(e);
+    v.setHover(h); v.updateSnap(e, h); return;
+  }
   const dx = p[0] - d.last[0], dy = p[1] - d.last[1];
   if (!d.moved && Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) > 4) {
     d.moved = true;
@@ -135,6 +166,14 @@ export function onMove(v: MouseHost, s: MouseState, e: PointerEvent) {
       v.drawPoles({ k: pl.k, p: pl.start.clone().add(delta) });
       break;
     }
+    case "handle": {
+      const hd = d.handle!;
+      const t = handleParam(v, e, hd.origin, hd.dir);
+      if (t === null) break;
+      const depth = dragDepth(hd.depth0, hd.t0, t, hd.mid);
+      if (depth !== hd.depth) { hd.depth = depth; v.drawHandle(depth); }
+      break;
+    }
     case "gesture": {
       d.path.push(p);
       cam.drawGesture(v.gestureEl, d.path);
@@ -152,6 +191,7 @@ export function onCancel(v: MouseHost, s: MouseState) {
   clearTimeout(d.timer);
   if (d.mode === "gesture") { v.gestureEl.replaceChildren(); v.onGestureTrack(null, null); }
   if (d.mode === "box") v.boxEl.style.display = "none";
+  if (d.mode === "handle") v.drawHandle();
 }
 
 export function onUp(v: MouseHost, s: MouseState, e: PointerEvent) {
@@ -184,6 +224,11 @@ export function onUp(v: MouseHost, s: MouseState, e: PointerEvent) {
     return;
   }
   if (d.button !== 0) return;
+  if (d.mode === "handle" && d.handle) {
+    if (d.moved && d.handle.depth !== d.handle.depth0) v.onHandleMoved(d.handle.depth);
+    else v.drawHandle();
+    return;
+  }
   if (d.mode === "pole" && d.pole && v.poleNet) {
     const nv = v.poleNet.nv;
     const i = Math.floor(d.pole.k / nv), j = d.pole.k % nv;

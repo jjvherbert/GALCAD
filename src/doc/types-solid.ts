@@ -24,12 +24,19 @@ export type EndCondition =
   | { type: "throughAll" }
   | { type: "upToFace"; face: TopoRef; offset?: Expr };
 
+/** Início da extrusão («De»): omitido = plano do esboço. */
+export type ExtrudeStart =
+  | { type: "offset"; offset: Expr } // plano paralelo ao do esboço, à distância dada (ao longo da normal)
+  | { type: "face"; face: TopoRef }; // face plana paralela ao esboço
+
 export interface ExtrudeFeature {
   type: "extrude";
   sketch: string;
   /** Regiões a usar; omitido = todos os contornos fechados. */
   regions?: RegionRef[];
   op: BodyOp;
+  /** Onde a extrusão começa; omitido = plano do esboço. */
+  from?: ExtrudeStart;
   end: EndCondition;
   /** Segunda direção (sentido oposto), opcional. */
   end2?: EndCondition;

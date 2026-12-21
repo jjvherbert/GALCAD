@@ -131,6 +131,7 @@ function App() {
     };
     v.onPoleSelect = (i, j) => store.set({ poleSel: [i, j] });
     v.onPoleMoved = (i, j, d) => store.movePole(i, j, d);
+    v.onHandleMoved = (depth) => store.setEditDepth(depth);
     v.onSeedWheel = (s) => (activeSeedIndex() != null ? (stepSeed(s), true) : false);
     vp.current = v;
     setCommandViewport(v);
