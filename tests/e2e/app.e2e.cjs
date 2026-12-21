@@ -106,6 +106,12 @@ async function main() {
     await p.mouse.click(box.x + o[0], box.y + o[1]);
     await p.mouse.click(box.x + o[0] + 200, box.y + o[1] - 120);
     const pts = () => p.$$eval(".sk-canvas rect.pt", (els) => els.map((e) => [Number(e.getAttribute("x")) + 3, Number(e.getAttribute("y")) + 3]));
+    // cor de estado por entidade (P2): sem cotas, as retas ainda se movem (azul); o canto na origem já não
+    await skStatus("Subdefinido · 2 graus livres");
+    await p.waitForFunction(() => {
+      const els = [...document.querySelectorAll(".sk-canvas path.ent:not(.ext)")];
+      return els.length > 0 && els.every((e) => e.classList.contains("free"));
+    }, null, { timeout: 3000 });
     await p.keyboard.press("d");
     let P = await pts();
     let xs = P.map((q) => q[0]), ys = P.map((q) => q[1]);
@@ -114,6 +120,7 @@ async function main() {
     await p.fill(".dim-input input", "W");
     await p.keyboard.press("Enter");
     await dimDone();
+    await skStatus("Subdefinido · 1 grau livre");
     P = await pts(); xs = P.map((q) => q[0]); ys = P.map((q) => q[1]);
     await p.mouse.click(box.x + Math.max(...xs), box.y + (Math.min(...ys) + Math.max(...ys)) / 2);
     await p.mouse.click(box.x + Math.max(...xs) + 50, box.y + (Math.min(...ys) + Math.max(...ys)) / 2);
@@ -121,6 +128,25 @@ async function main() {
     await p.keyboard.press("Enter");
     await dimDone();
     await skStatus("Totalmente definido");
+    await p.waitForFunction(() => {
+      const els = [...document.querySelectorAll(".sk-canvas path.ent:not(.ext)")];
+      return els.length > 0 && els.every((e) => e.classList.contains("defined")) && !document.querySelector(".sk-canvas .ent.free");
+    }, null, { timeout: 3000 });
+    // Paralela entre duas retas já horizontais é restrição a mais: vermelho, painel para a tirar, e Ctrl+Z repõe
+    await p.keyboard.press("Escape");
+    P = await pts(); xs = P.map((q) => q[0]); ys = P.map((q) => q[1]);
+    const mx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    await p.mouse.click(box.x + mx, box.y + Math.min(...ys));
+    await p.keyboard.down("Shift");
+    await p.mouse.click(box.x + mx, box.y + Math.max(...ys));
+    await p.keyboard.up("Shift");
+    await p.click(".sk-relations button:has-text('Paralela')");
+    await skStatus("Sobredefinido");
+    await p.waitForSelector(".sk-problems.over");
+    assert.equal(await p.locator(".sk-canvas path.ent.conflict").count(), 2);
+    await p.keyboard.press("Control+z");
+    await skStatus("Totalmente definido");
+    assert.equal(await p.locator(".sk-problems").count(), 0);
     await p.click("button:has-text('Sair do esboço')");
     await settle();
     step("esboço totalmente definido por variáveis");
