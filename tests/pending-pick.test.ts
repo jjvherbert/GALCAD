@@ -16,6 +16,9 @@ test("pendingPick: campo e tipos de referência que faltam escolher", () => {
   assert.deepEqual(pendingPick(f({ id: "a", type: "fill", edges: [] })), { field: "edges", accept: ["edge"] });
   assert.equal(pendingPick(f({ id: "a", type: "fillet", refs: [{ kind: "edge", name: "e1" }] })), null);
   assert.equal(pendingPick(f({ id: "a", type: "extrude" })), null);
+  // «De: Face plana» ainda sem face: escolher a face de início
+  assert.deepEqual(pendingPick(f({ id: "a", type: "extrude", from: { type: "face", face: { kind: "face", name: "" } } })), { field: "from-face", accept: ["face"] });
+  assert.equal(pendingPick(f({ id: "a", type: "extrude", from: { type: "face", face: { kind: "face", name: "f3" } } })), null);
 });
 
 test("pendingWhat: texto do que escolher", () => {

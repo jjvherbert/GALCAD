@@ -1,4 +1,4 @@
-// Menu de contexto da vista 3D: que itens aparecem para cada tipo de seleção (G3, M8). Só dados, sem
+// Menu de contexto da vista 3D: que itens aparecem para cada tipo de seleção (G3, M8, S10). Só dados, sem
 // DOM nem comandos: o Overlays.tsx liga cada id à ação. Os itens vão por ordem de relevância; os que
 // passam do limite ficam atrás de «Mais ›».
 
@@ -16,10 +16,12 @@ export interface MenuContext {
   hidden?: number;
   /** Rótulo do último comando, se puder ser repetido aqui. */
   last?: string;
+  /** Área FEM: condições na face, divisões na aresta e material do corpo clicado. */
+  sim?: { thermal: boolean; assembly: boolean };
 }
 
 /** `cmd:` corre o comando com a peça clicada selecionada; os outros ids são ações do próprio menu. */
-export interface MenuEntry { id: string; label: string; keys?: string; group: "criar" | "editar" | "componente" | "vista" }
+export interface MenuEntry { id: string; label: string; keys?: string; group: "criar" | "editar" | "componente" | "simulacao" | "vista" }
 
 /** Máximo de linhas à vista, já a contar com «Mais ›». */
 export const MAX_ITEMS = 8;
@@ -47,9 +49,24 @@ const OPS: Record<MenuTarget, MenuEntry[]> = {
   plane: [], component: [], none: [],
 };
 
+const cond = (kind: string, label: string): MenuEntry => ({ id: `sim.load:${kind}`, label, group: "simulacao" });
+const STRUCT = [cond("fixed", "Encastramento (apoio fixo)"), cond("pressure", "Pressão"), cond("force", "Força")];
+const THERMAL = [cond("temperature", "Temperatura"), cond("convection", "Convecção"), cond("heatFlux", "Fluxo de calor")];
+
+function simEntries(c: MenuContext, sim: NonNullable<MenuContext["sim"]>): MenuEntry[] {
+  const out: MenuEntry[] = [];
+  if (c.target === "face") {
+    out.push(...(sim.thermal ? THERMAL : STRUCT));
+    if (sim.assembly) out.push({ id: "sim.contact", label: "Contacto entre corpos", group: "simulacao" });
+  }
+  if (c.target === "edge") out.push({ id: "sim.seed", label: "Divisões nesta aresta", group: "simulacao" });
+  if (c.target === "face" || c.target === "edge") out.push({ id: "sim.material", label: sim.assembly ? "Material deste corpo…" : "Material…", group: "simulacao" });
+  return out;
+}
+
 /** Todos os itens que fazem sentido, do mais para o menos relevante. */
 function allEntries(c: MenuContext): MenuEntry[] {
-  const out: MenuEntry[] = [];
+  const out: MenuEntry[] = c.sim ? simEntries(c, c.sim) : [];
   const flat = c.target === "plane" || !!c.planar;
   if (c.component) {
     out.push(c.component.fixed
@@ -63,7 +80,7 @@ function allEntries(c: MenuContext): MenuEntry[] {
     out.push({ id: "feature.edit", label: `Editar ${c.feature.name}`, group: "editar" });
     if (c.feature.hasSketch) out.push({ id: "feature.editSketch", label: "Editar esboço", group: "editar" });
   }
-  out.push(...OPS[c.target]);
+  if (!c.sim) out.push(...OPS[c.target]);
   if (flat) out.push(PLANE);
   if (c.feature) out.push({ id: "feature.select", label: "Selecionar na árvore", group: "editar" });
   if (c.target === "none" && c.modeling) out.push({ ...SKETCH, label: "Esboço" });

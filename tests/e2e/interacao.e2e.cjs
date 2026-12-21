@@ -117,6 +117,26 @@ async function main() {
       const helpSaved = (v) => p.evaluate((x) => JSON.parse(localStorage.getItem("cad-prototipo:settings") || "{}").helpExpanded === x, v);
       await until(p, () => JSON.parse(localStorage.getItem("cad-prototipo:settings") || "{}").helpExpanded === true);
       check("a escolha de expandir fica guardada nas definições", await helpSaved(true));
+      // «De: Face plana» antes de escolher a face: pendente (dica, ✓ inativo), sem erro e sem perder a pré-visualização
+      await p.selectOption(".property-panel select:has(option[value='offset'])", "face");
+      await settle(p);
+      const okSel = ".property-panel button.primary";
+      check("Face plana sem face: sem «com erro»", !/com erro/.test(await p.textContent(".statusbar")), await p.textContent(".statusbar"));
+      check("Face plana sem face: dica para escolher a face", await p.isVisible(".property-panel .field-hint:has-text('Escolha uma face plana')"));
+      check("Face plana sem face: ✓ inativo e diz porquê", (await p.isDisabled(okSel)) && (await p.getAttribute(okSel, "title")) === "Escolha primeiro a face de início");
+      check("Face plana sem face: pré-visualização mantém-se", (await ds(p, "previewTool")) === "add", await ds(p, "previewTool"));
+      await p.evaluate(() => document.activeElement?.blur());
+      await p.keyboard.press("Enter");
+      await frames(p);
+      check("Enter não aceita a feature incompleta", (await p.isVisible(".property-panel")) && /Escolha primeiro a face de início/.test(await p.textContent(".statusbar")), await p.textContent(".statusbar"));
+      // escolher a face de cima do bloco (vista de topo, centro do ecrã) desbloqueia o ✓
+      await p.keyboard.press("Control+5");
+      await camIdle(p);
+      const cv = await p.locator(".viewport canvas").first().boundingBox();
+      await p.mouse.click(cv.x + cv.width / 2, cv.y + cv.height / 2);
+      await until(p, (sel) => !document.querySelector(sel)?.disabled, okSel);
+      await settle(p);
+      check("com a face escolhida o ✓ fica ativo", !(await p.isDisabled(okSel)) && !/com erro/.test(await p.textContent(".statusbar")), await p.textContent(".statusbar"));
       await p.click(".property-panel button[title^='Cancelar']");
       await until(p, () => document.querySelector(".viewport").dataset.previewTool === "");
       check("sem pré-visualização fora da edição", (await ds(p, "previewTool")) === "");
