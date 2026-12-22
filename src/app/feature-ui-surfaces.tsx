@@ -126,7 +126,7 @@ export const SURFACE_UI: { readonly [K in SurfaceUiType]: FeatureUi<K> } = {
       <RefList field="faces" label="Faces a apagar" accept={["face"]} refs={f.faces} onChange={(faces) => up({ faces })} />
       <Select label="Modo" value={f.mode ?? "delete"} options={[["delete", "Apagar (o sólido passa a superfície)"], ["patch", "Apagar e remendar (o sólido mantém-se)"]]} onChange={(mode) => up({ mode })} />
       {f.mode === "patch" && <Select<Continuity> label="Continuidade do remendo" value={f.continuity ?? "tangent"} options={CONT} onChange={(continuity) => up({ continuity })} />}
-      <p class="field-hint">{f.mode === "patch" ? "Cada buraco é preenchido com uma placa e o resultado é costurado de novo num sólido. Não prolonga as faces vizinhas (não reconstrói cantos vivos)." : "O sólido com faces apagadas passa a corpo de superfície aberto (para refazer a zona com superfícies e costurar de novo)."}</p>
+      <p class="field-hint">{f.mode === "patch" ? "Cada buraco é tapado com uma placa e o sólido volta a ser costurado. Não prolonga as faces vizinhas nem reconstrói cantos vivos." : "Útil para refazer a zona com superfícies e voltar a costurar."}</p>
     </>
   ),
   boundary: ({ f, up, before }) => (
@@ -170,7 +170,7 @@ export const SURFACE_UI: { readonly [K in SurfaceUiType]: FeatureUi<K> } = {
       {f.spine && <button class="small" onClick={() => up({ spine: undefined })}>Retirar spine</button>}
       <TangentEditor field="startTangent" label="Tangência na primeira secção" value={f.startTangent} onChange={(startTangent) => up({ startTangent })} />
       <TangentEditor field="endTangent" label="Tangência na última secção" value={f.endTangent} onChange={(endTangent) => up({ endTangent })} />
-      <p class="field-hint">Com guias, a superfície passa exatamente pelas secções e pelas guias (superfície de Gordon). Sem guias nem tangências é um loft suave do OCC; a tangência pedida é medida no fim.</p>
+      <p class="field-hint">Com guias, a superfície passa exatamente pelas secções e pelas guias (superfície de Gordon). Sem guias nem tangências é um loft suave; a tangência pedida é medida no fim.</p>
     </>
   ),
   blend: ({ f, up, before }) => (
