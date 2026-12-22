@@ -4,6 +4,7 @@ import { store, useStoreKeys } from "./store.ts";
 import { download } from "./fileio.ts";
 import { fmt, toCsvText, type Table } from "../sim/convreport.ts";
 import { cancelActiveStudy } from "./sim-actions.ts";
+import { openReport } from "./sim-report.ts";
 import { meshPhase } from "./live-mesh.ts";
 import { Select, usePickTarget } from "./forms.tsx";
 import { type RunResult, resultView } from "./sim-client.ts";
@@ -20,6 +21,7 @@ export function ResultExports({ r, name }: { r: RunResult; name: string }) {
   return (
     <div class="conv-actions" role="group" aria-label="Extrair os resultados">
       <b>Extrair</b>
+      <button class="small" title="Relatório HTML com o modelo, os resultados e a vista 3D; imprime-se para PDF a partir do browser" onClick={() => openReport()}>Relatório…</button>
       <button class="small" onClick={() => csv("resumo", { header: ["Grandeza", "Valor"], rows: r.summary.map(([k, v]) => [k, v]) })}>Resumo CSV</button>
       <button class="small" onClick={() => csv("metricas", { header: ["Chave", "Grandeza", "Unidade", "Valor"], rows: r.metrics.map((m) => [m.key, m.label, m.unit, fmt(m.value)]) })}>Métricas CSV</button>
       {th && <button class="small" onClick={() => csv("historias", { header: ["Tempo (s)", ...th.series.map((x) => `${x.label}${x.unit ? ` (${x.unit})` : ""}`)], rows: th.times.map((t, i) => [fmt(t, 8), ...th.series.map((x) => fmt(x.values[i]))]) })}>Histórias no tempo CSV</button>}

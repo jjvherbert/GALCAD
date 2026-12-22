@@ -335,7 +335,7 @@ F  C10a → C10e → C10b → C10c → C10d (Opus) → C10f (Sonnet)  ∥  C10b�
     - P1b «Totalmente definir sketch» e barra de ações de contexto junto à seleção (`feat/sketch-fully-define` · Opus no solver, Sonnet na barra);
     - P1c topologia virtual: juntar faces pequenas só para a malha (`feat/mesh-virtual-topology` · Opus);
     - P1d contactos completos: faces curvas, folga inicial, deteção automática com pré-visualização (`feat/fem-contact-*` · Opus);
-    - P1e pós-processamento: relatório PDF/HTML primeiro, depois secções, isosuperfícies e gráficos ao longo de um caminho (`feat/post-*` · Opus nos dados, Sonnet na UI);
+    - P1e pós-processamento: relatório HTML/PDF **feito** (`feat/post-report`, «Relatório…»); por fazer: secções, isosuperfícies e gráficos ao longo de um caminho (`feat/post-*` · Opus nos dados, Sonnet na UI);
     - P1f recuperação depois de uma falha: confirmar o autosave e fechar o que faltar (`fix/autosave-recovery` · Sonnet).
   - **P2 depois do P1:** refinamento adaptativo com o estimador ZZ e fadiga (S-N, ε-N, Goodman e Gerber). Riks com imperfeições, acoplamento termo-estrutural e tutoriais ficam na lista.
   - **P3 entra já como regra:** orçamento de desempenho no CI (abrir, regenerar, snap, malha) e V&V obrigatório em `docs/VV.md` em cada PR de física.

@@ -10,6 +10,7 @@ import { EXPORTS, exportAs, exportDrawing, importStep, openProject, saveProject 
 import { drawingWindowUrl } from "./doc-window.ts";
 import { autoBalloons, importModelDims, importPmi } from "../drawing/edit.ts";
 import { WORKSPACES, openSimSection, setWorkspace } from "./workspaces.ts";
+import { openReport } from "./sim-report.ts";
 import { addCondition, addProbe, addStudy, patchMesh, runActiveStudy, runConvergence, scaleMesh } from "./sim-actions.ts";
 import { startSeedTool } from "./seed-actions.ts";
 import { type HideTarget, currentTarget, frameResult, isolate, showAll, toggleHidden } from "./hide-actions.ts";
@@ -225,6 +226,7 @@ export const COMMANDS: Command[] = [
     id: `sim.add.${kind}`, label, short, group: "Simulação", icon, run: () => { if (store.state.workspace !== "fem") setWorkspace("fem"); addCondition(kind); },
   })),
   { id: "sim.add.probe", label: "Sonda (grandeza média em faces ou num ponto)", short: "Sonda", group: "Simulação", icon: "⌖", run: () => { if (store.state.workspace !== "fem") setWorkspace("fem"); addProbe(); } },
+  { id: "sim.report", label: "Relatório do estudo (HTML, imprime-se para PDF)", short: "Relatório…", group: "Simulação", icon: "▤", run: () => { if (!openReport()) store.set({ message: "Sem resultados: calcule o estudo antes de gerar o relatório." }); } },
   { id: "sim.materials", label: "Material… (escolher, atribuir e gerir materiais)", short: "Material…", group: "Simulação", icon: "▤", run: () => { if (store.state.workspace !== "fem") setWorkspace("fem"); store.set({ showMaterials: true, materialTarget: null }); } },
   { id: "sim.mesh.tet", label: "Malha de tetraedros (livre, qualquer geometria)", short: "Tetraedros", group: "Simulação", icon: "△", run: () => patchMesh(() => ({ element: "tet" })) },
   { id: "sim.mesh.hex", label: "Malha de hexaedros (mapeada onde a geometria permite)", short: "Hexaedros", group: "Simulação", icon: "⬛", run: () => patchMesh(() => ({ element: "hex" })) },
