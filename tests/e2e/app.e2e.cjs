@@ -140,7 +140,7 @@ async function main() {
     await p.keyboard.down("Shift");
     await p.mouse.click(box.x + mx, box.y + Math.max(...ys));
     await p.keyboard.up("Shift");
-    await p.click(".sk-relations button:has-text('Paralela')");
+    await p.click(".sk-relations button[title^='Paralela']");
     await skStatus("Sobredefinido");
     await p.waitForSelector(".sk-problems.over");
     assert.equal(await p.locator(".sk-canvas path.ent.conflict").count(), 2);

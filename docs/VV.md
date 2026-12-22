@@ -120,6 +120,38 @@ Sonda: N peças-bloco (5 peças diferentes repetidas) inseridas numa montagem, e
 - Migração sem perdas da lista antiga do localStorage (incluindo curva plástica e Et = 0); entradas inválidas, versões desconhecidas e JSON corrompido vão para quarentena com a razão e um aviso, nunca são descartadas. Importação JSON validada entrada a entrada (`tests/material-db.test.ts`).
 - Os valores e fontes dos materiais de referência não foram revistos aqui; só a sua estrutura.
 
+## Elementos e secções (CalculiX)
+
+Consola encastrada, L = 100, secção 10 × 10, E = 210 000 MPa, ν = 0,3, P = 100 N na ponta (média da face). Euler–Bernoulli PL³/3EI = 0,190476 mm (Timoshenko 0,19196). Corrido com o ccx 2.23 local (decks escritos à mão no formato do escritor, fora da app), 2026-12-22.
+
+| Elemento | Malha (comp. × alt. × larg.) | Flecha (mm) | Erro vs PL³/3EI |
+|---|---|---|---|
+| C3D20R | 20 × 2 × 2 | 0,190130 | −0,18 % |
+| C3D20R | 10 × 1 × 1 | 0,188495 | −1,0 % |
+| C3D8I | 20 × 2 × 2 | 0,189391 | −0,57 % |
+| C3D8 | 20 × 2 × 2 | 0,166814 | −12,4 % (bloqueio por corte) |
+| C3D8R | 20 × 1 × 1 | 1,058778 | +456 % (hourglass) |
+| C3D8R | 20 × 2 × 2 | 0,224152 | +17,7 % |
+| C3D8R | 40 × 4 × 4 | 0,197904 | +3,9 % |
+| B32R, RECT 10 × 10 | 10 elementos | 0,189465 | −0,53 % |
+| B32, RECT 10 × 10 | 10 elementos | 0,189430 | −0,55 % |
+
+Secções de viga (B32R, mesma consola, normal 0,0,1):
+
+| Secção (dims) | Flecha (mm) | Analítico | Erro |
+|---|---|---|---|
+| PIPE r = 10, t = 2 | 0,035027 | 0,03423 | +2,3 % |
+| BOX 20 × 10, paredes 1 | 0,177067 | 0,17663 | +0,25 % |
+| BOX 20 × 10, paredes 4/1/4/1 | 0,13842 | 0,13745 | +0,7 % |
+| BOX 20 × 10, paredes 1/4/1/4 | 0,11162 | 0,0959 | +16 % (parede grossa: corte domina, fora do domínio de Euler–Bernoulli) |
+| CIRC 10, 10 | 0,3197 | 0,3233 | −1,1 % |
+
+- O CalculiX lê as dimensões de CIRC como **diâmetros**; `beamSectionLines` escreve 2r, 2r. A secção I (`SECTION=I`) é recusada pelo ccx 2.23 ("unknown section", saída 201) e fica indisponível no catálogo.
+- C3D13 não é um elemento do CalculiX (a pirâmide de 13 nós só existe no Gmsh); não está no catálogo. Prismas (C3D6, C3D15), pirâmide (C3D5) e quadriláteros de casca (S4, S4R, S8R) aparecem como indisponíveis porque a malha só traz tetraedros, hexaedros e triângulos. Vigas (B31, B32, B32R) também: o escritor da secção está testado (`tests/element-catalog.test.ts`), falta o modelo 1D.
+- Desvio da casca (`*SHELL SECTION, OFFSET`): verificado só geometricamente. Numa chapa em z = 0 (normal +z, t = 2) a casca expandida vai de z = −1 a 1 sem desvio e de −2 a 0 com OFFSET = 0,5. O efeito na rigidez de uma montagem (chapa + reforço) **não** foi corrido.
+- Pré-verificação de hourglass: C3D8R (ou explícito) com menos de 2 camadas na espessura dá aviso; com 2–3 camadas, informação. Os limites vêm da tabela acima: 1 camada +456 %, 2 camadas +18 %, 4 camadas +4 %.
+- Decks antigos (sem `offset`, sem escolha nova) são idênticos byte a byte (`tests/element-catalog.test.ts`).
+
 ## O que falta para "uso profissional"
 
 - Casca e filetes em peças reais (ver a secção anterior).

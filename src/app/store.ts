@@ -65,6 +65,8 @@ export class Store {
   histories = new Map<string, History<unknown>>();
   /** Desfazer/refazer do esboço aberto (registado pelo editor do esboço; null fora dele). */
   sketchUndo: (UndoTarget & { undo(): void; redo(): void }) | null = null;
+  /** «Totalmente definir» do esboço aberto (registado pelo editor do esboço; null fora dele). */
+  sketchFullyDefine: (() => void) | null = null;
   /** Último resultado de simulação/desenho de cada documento: trocar de documento não os perde (A3). */
   simResults = new Map<string, NonNullable<State["simResult"]>>();
   drawingResults = new Map<string, DrawingResponse>();
@@ -97,7 +99,7 @@ export class Store {
       edit: null, sketch: null, choosingPlane: false, confirmed: null, simFocus: null, result: null, busy: false, kernelBusy: false, rebuildPending: false, error: null, message: null,
       pickTarget: null, selection: [], selectedFeature: null, showVariables: false, showSettings: false, showMaterials: false, materialTarget: null, showNewStudy: false, showConvergence: false, showMassProps: false, fileName: project.name, dirty: false,
       contextMenu: null, contextToolbar: null, shortcutBar: null, orientationMenu: null, gesture: null, hoverFeature: null, hidden: [],
-      settings, materialDb: materialDb.materials, materialQuarantine: materialDb.quarantine.length, userMaterials: materialDb.materials.map(simMaterialOf), lastCommand: null, analysis: null, measuring: false, mateEdit: null, componentEdit: null, showInsert: false, interference: null, interferenceFocus: null, sidePanel: null, pmiSel: null, pmiView: null, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, poleSel: null, poleAxis: "free",
+      settings, materialDb: materialDb.materials, materialQuarantine: materialDb.quarantine.length, userMaterials: materialDb.materials.map(simMaterialOf), lastCommand: null, analysis: null, measuring: false, mateEdit: null, componentEdit: null, showInsert: false, interference: null, interferenceFocus: null, sidePanel: null, pmiSel: null, pmiView: null, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, sketchDefineBlock: null, poleSel: null, poleAxis: "free",
       workspace: drawingId ? "drawing" : "design", simStudy: null, simSection: "study", simTried: null, simBusy: null, simProgress: null,
       simResult: null, simView: { field: 0, disp: 0, scale: 0, hidden: [] }, simHidden: false, simShowAll: false, liveMesh: true, liveMeshError: null, partitionCheck: null, agent: desktopAgent() ?? { url: settings.agentUrl, token: "" },
     };

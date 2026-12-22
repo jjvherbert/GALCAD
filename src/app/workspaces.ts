@@ -57,7 +57,7 @@ const DESIGN_TABS: Tab[] = [
     id: "sketch", label: "Esboço",
     groups: [
       { title: "Desenhar", ids: ["sk.select", "sk.line", "sk.rect", "sk.circle", "sk.arc", "sk.spline", "sk.point"] },
-      { title: "Cotas", ids: ["sk.dim"] },
+      { title: "Cotas", ids: ["sk.dim", "sk.fullyDefine"] },
       { title: "Modificar", ids: ["sk.trim", "sk.extend", "sk.skfillet", "sk.skchamfer", "sk.offset", "sk.convert", "sk.skmirror", "sk.skpattern"] },
     ],
   },

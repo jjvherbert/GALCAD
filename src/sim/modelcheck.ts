@@ -182,6 +182,14 @@ function checkFem(s: FemStudy, assembly: boolean): CheckItem[] {
   if (size !== undefined && !(size > 0)) add("erro", "mesh", "O tamanho da malha tem de ser positivo");
   if (solver === "openradioss" && s.mesh.order === 2) add("erro", "mesh", "OpenRadioss: o explícito usa elementos lineares (ordem 1)");
   if (s.mesh.element === "hex" && s.mesh.hexMethod === "structured" && !assembly) add("info", "mesh", "Hexaedros estruturados só existem em volumes de 6 faces de 4 arestas; noutras peças use a subdivisão");
+  // hourglass: C3D8R (1 ponto de Gauss) tem modos de energia nula; com poucas camadas a flexão fica
+  // mole de mais (docs/VV.md, consola: 1 camada +456 %, 2 camadas +18 %, 4 camadas +4 %)
+  const explicitHex = s.analysis === "dynamic" && s.dynamic?.scheme === "explicit";
+  if (solver !== "openradioss" && !thermal && !s.shell && s.mesh.element === "hex" && s.mesh.order === 1 && (s.mesh.integration === "reduced" || explicitHex)) {
+    const layers = s.mesh.layers ?? 0;
+    if (layers < 2) add("aviso", "mesh", "C3D8R com menos de 2 camadas na espessura: risco de hourglass (modos de energia nula) — use ≥ 4 camadas, C3D8I ou C3D20R");
+    else if (layers < 4) add("info", "mesh", `C3D8R com ${layers} camadas: a flexão sai mole de mais (≈ +18 % com 2 camadas na consola de teste) — use ≥ 4 camadas, C3D8I ou C3D20R`);
+  }
   const dt = s.dynamic;
   if (s.analysis === "dynamic" && dt && num(dt.duration) !== undefined && !(num(dt.duration)! > 0)) add("erro", "study", "Dinâmica: a duração tem de ser positiva");
   if (s.analysis === "dynamic" && (dt?.load === "halfsine" || dt?.load === "sine") && (dt.period === undefined || dt.period === "")) add("erro", "study", "Dinâmica: indique o período (ou a duração do meio seno)");
