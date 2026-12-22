@@ -33,7 +33,8 @@ test("snap com ~1800 entidades fica muito abaixo de um fotograma (< 4 ms por sna
   for (let k = 0; k < 200; k++) pts.push([(k * 97) % 1200 + 0.37, -((k * 53) % 480) - 0.61]);
   for (const p of pts.slice(0, 20)) snapIn(h, p[0], p[1]); // aquecimento (e índice)
   // Melhor de 5 rondas: com a máquina carregada (testes em paralelo) uma ronda isolada
-  // pode passar o limite por ruído. Isolado dá ~0,8 ms; sob carga já deu 2,05 ms, daí 4 ms\n  // (¼ de fotograma a 60 Hz) para dar folga ao ruído sem deixar de medir.
+  // pode passar o limite por ruído. Isolado dá ~0,8 ms; sob carga já deu 2,05 ms, daí 4 ms
+  // (¼ de fotograma a 60 Hz) para dar folga ao ruído sem deixar de medir.
   let ms = Infinity;
   for (let r = 0; r < 5; r++) {
     const t0 = performance.now();
