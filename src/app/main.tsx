@@ -26,6 +26,8 @@ import { DocTabs } from "./DocTabs.tsx";
 import { BomPanel } from "./BomPanel.tsx";
 import { KnowledgePanel } from "./KnowledgePanel.tsx";
 import { SimPanel } from "./SimPanel.tsx";
+import { RecoveryBanner } from "./RecoveryBanner.tsx";
+import { startAutosave } from "./recovery-run.ts";
 import { sectionView } from "./workflow.ts";
 import { conditionAtFace, conditionFaceColors, contactView, loadGlyphSpecs, materialFaceColors, probeMarkerSpecs } from "./sim-actions.ts";
 import { contactColors, type ContactColors } from "./contact-colors.ts";
@@ -99,6 +101,8 @@ function App() {
   const [showProps, setShowProps] = useState(false);
   const density = st.doc.properties?.density ?? DEFAULT_DENSITY;
   const setDensity = (d: number) => store.setPartProperties({ ...st.doc.properties, density: d });
+
+  useEffect(() => startAutosave(store), []);
 
   useEffect(() => {
     const v = new Viewport(host.current!, store.state.settings);
@@ -340,6 +344,7 @@ function App() {
           <div ref={host} class="viewport" />
           {!st.sketch && <HeadsUpToolbar />}
           <StartScreen />
+          <RecoveryBanner />
           {kind === "assembly" && st.asmResult && !st.asmResult.instances.length && <div class="pick-banner">Montagem vazia: Montagem › Inserir para adicionar peças</div>}
           {st.analysis && !st.sketch && <AnalysisPanel />}
           {st.measuring && !st.sketch && kind === "part" && <MeasurePanel />}

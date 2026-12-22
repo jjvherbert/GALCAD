@@ -336,7 +336,7 @@ F  C10a → C10e → C10b → C10c → C10d (Opus) → C10f (Sonnet)  ∥  C10b�
     - P1c topologia virtual: juntar faces pequenas só para a malha (`feat/mesh-virtual-topology` · Opus);
     - P1d contactos completos: faces curvas, folga inicial, deteção automática com pré-visualização (`feat/fem-contact-*` · Opus);
     - P1e pós-processamento: relatório PDF/HTML primeiro, depois secções, isosuperfícies e gráficos ao longo de um caminho (`feat/post-*` · Opus nos dados, Sonnet na UI);
-    - P1f recuperação depois de uma falha: confirmar o autosave e fechar o que faltar (`fix/autosave-recovery` · Sonnet).
+    - ✅ P1f recuperação depois de uma falha: cópias em IndexedDB (últimas 3 por documento, intervalo configurável), faixa «Há uma versão recuperada…» no arranque (`feat/autosave-recovery`).
   - **P2 depois do P1:** refinamento adaptativo com o estimador ZZ e fadiga (S-N, ε-N, Goodman e Gerber). Riks com imperfeições, acoplamento termo-estrutural e tutoriais ficam na lista.
   - **P3 entra já como regra:** orçamento de desempenho no CI (abrir, regenerar, snap, malha) e V&V obrigatório em `docs/VV.md` em cada PR de física.
 

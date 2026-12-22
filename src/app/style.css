@@ -66,6 +66,8 @@ code { background: var(--panel2); padding: 0 4px; border-radius: 4px; }
 .view { flex: 1; position: relative; min-width: 0; }
 .viewport { position: absolute; inset: 0; }
 .pick-banner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #fff; padding: 4px 10px; border-radius: 999px; font-size: 12px; pointer-events: none; }
+.recovery-banner { position: absolute; bottom: 12px; left: 8px; right: 8px; width: fit-content; margin: 0 auto; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: calc(100% - 16px); white-space: nowrap; box-sizing: border-box; padding: 6px 10px; background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, .18); font-size: 12px; }
+.recovery-banner > span { white-space: normal; }
 .statusbar { display: flex; align-items: center; height: 27px; box-sizing: border-box; gap: 12px; padding: 4px 10px; border-top: 1px solid var(--line); background: var(--panel); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .statusbar .busy::before { content: "⟳ "; }
 .statusbar .msg { color: var(--accent); }
