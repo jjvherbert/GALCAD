@@ -30,7 +30,7 @@ function parseValue(s: string): number[][] | number[] | null {
   const start = i;
   for (; i < s.length && depth > 0; i++) { if (s[i] === "(") depth++; else if (s[i] === ")") depth--; }
   const body = s.slice(start, i - 1);
-  if (nu[1] === "scalar") return body.trim().split(/\s+/).map((x) => [Number(x)]);
+  if (nu[1] === "scalar") return body.trim() ? body.trim().split(/\s+/).map((x) => [Number(x)]) : [];
   return [...body.matchAll(/\(([^()]+)\)/g)].map((m) => m[1].trim().split(/\s+/).map(Number));
 }
 
