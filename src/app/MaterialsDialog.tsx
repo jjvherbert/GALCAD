@@ -3,32 +3,28 @@
 // Os estudos guardam uma cópia do material, por isso editar ou apagar aqui não altera estudos existentes.
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { store, useStoreKeys } from "./store.ts";
-import { validateMaterial } from "./material-library.ts";
+import { exportMaterialsJson, importMaterialsJson, validateMaterial, validateRecord } from "./material-library.ts";
 import { assignMaterial, currentFemStudy } from "./sim-actions.ts";
-import { SIM_MATERIALS, type SimMaterial } from "../doc/study.ts";
+import type { SimMaterial } from "../doc/study.ts";
+import {
+  BEHAVIOUR_LABELS, BUILTIN_MATERIALS, FIELD_SPECS, fromSimMaterial, materialValue, prop, searchMaterials, simMaterialOf, uniqueId,
+  type FieldSpec, type MaterialProperty, type MaterialRecord,
+} from "../doc/material-db.ts";
 
-type Key = "name" | "E" | "nu" | "density" | "alpha" | "k" | "yield" | "tangent" | "curve" | "source";
-type Draft = Record<Key, string>;
-/** Campos do formulário: chave, rótulo, unidade, escala (valor guardado = texto × escala), obrigatório. */
-export const FIELDS: [Exclude<Key, "name" | "source" | "curve">, string, string, number, boolean][] = [
-  ["E", "Módulo de Young E", "MPa", 1, true],
-  ["nu", "Coeficiente de Poisson ν", "", 1, true],
-  ["density", "Massa volúmica ρ", "g/cm³", 1, true],
-  ["alpha", "Dilatação térmica α", "10⁻⁶/K", 1e-6, false],
-  ["k", "Condutividade", "W/(m·K)", 1, false],
-  ["yield", "Tensão de cedência", "MPa", 1, false],
-  ["tangent", "Módulo tangente", "MPa", 1, false],
-];
+type Draft = Record<string, string>;
+/** Comportamentos editáveis no formulário, pela ordem em que aparecem (a fadiga ainda não tem campos). */
+const FORM_GROUPS = ["elastic", "density", "thermal", "plastic"] as const;
+const TEXT_KEYS = ["name", "category", "curve", "source"];
 
 const fmt = (v: number | undefined, scale = 1) => (v === undefined ? "" : String(Number((v / scale).toPrecision(10))));
 /** Valor para leitura (vírgula decimal pt-PT); o rascunho do formulário usa `fmt`. */
 const show = (v: number | undefined, scale = 1) => (v === undefined ? "" : Number((v / scale).toPrecision(10)).toLocaleString("pt-PT", { maximumFractionDigits: 6 }));
-const toDraft = (m: SimMaterial): Draft => ({
-  name: m.name, source: m.source ?? "",
-  curve: (m.plasticCurve ?? []).map(([s, ep]) => `${fmt(s)}; ${fmt(ep)}`).join("\n"),
-  ...Object.fromEntries(FIELDS.map(([k, , , s]) => [k, fmt(m[k], s)])),
-} as Draft);
-const EMPTY: Draft = { name: "", E: "", nu: "", density: "", alpha: "", k: "", yield: "", tangent: "", curve: "", source: "" };
+const toDraft = (m: MaterialRecord): Draft => ({
+  name: m.name, category: m.category, source: m.source,
+  curve: (m.behaviours.plastic?.hardening ?? []).map(([s, ep]) => `${fmt(s)}; ${fmt(ep)}`).join("\n"),
+  ...Object.fromEntries(FIELD_SPECS.map((f) => [f.key, fmt(materialValue(m, f.key), f.scale)])),
+});
+const EMPTY: Draft = Object.fromEntries([...TEXT_KEYS, ...FIELD_SPECS.map((f) => f.key)].map((k) => [k, ""]));
 
 /** Curva σ–εp em texto: um ponto por linha, «σ; εp» (ou separados por espaço/tab), vírgula decimal aceite. */
 function parseCurve(text: string): { curve?: [number, number][]; errors: string[] } {
@@ -44,17 +40,19 @@ function parseCurve(text: string): { curve?: [number, number][]; errors: string[
   return errors.length ? { errors } : { curve, errors };
 }
 
-/** Texto do formulário → material (aceita vírgula decimal) e erros de leitura dos números. */
-function fromDraft(d: Draft): { m: SimMaterial; errors: string[]; unread: Set<keyof SimMaterial> } {
+/** Texto do formulário → material plano + cp (aceita vírgula decimal) e erros de leitura dos números. */
+function fromDraft(d: Draft): { m: SimMaterial; cp?: number; errors: string[]; unread: Set<keyof SimMaterial> } {
   const errors: string[] = [];
   const unread = new Set<keyof SimMaterial>();
   const m: SimMaterial = { name: d.name.trim(), E: NaN, nu: NaN, density: NaN };
-  for (const [k, label, , scale, required] of FIELDS) {
-    const t = d[k].trim().replace(",", ".");
-    if (!t) { if (required) { errors.push(`${label}: valor em falta.`); unread.add(k); } continue; }
+  let cp: number | undefined;
+  for (const f of FIELD_SPECS) {
+    const t = d[f.key].trim().replace(",", ".");
+    if (!t) { if (f.required) { errors.push(`${f.label}: valor em falta.`); if (f.sim) unread.add(f.sim); } continue; }
     const v = Number(t);
-    if (!Number.isFinite(v)) { errors.push(`${label}: «${d[k].trim()}» não é um número.`); unread.add(k); continue; }
-    m[k] = v * scale;
+    if (!Number.isFinite(v)) { errors.push(`${f.label}: «${d[f.key].trim()}» não é um número.`); if (f.sim) unread.add(f.sim); continue; }
+    if (f.sim) m[f.sim] = v * f.scale;
+    else cp = v * f.scale;
   }
   const pc = parseCurve(d.curve);
   errors.push(...pc.errors);
@@ -65,93 +63,158 @@ function fromDraft(d: Draft): { m: SimMaterial; errors: string[]; unread: Set<ke
     if (!d.yield.trim()) m.yield = pc.curve[0][0];
   }
   if (d.source.trim()) m.source = d.source.trim();
-  return { m, errors, unread };
+  return { m, cp, errors, unread };
 }
 
-const summary = (m: SimMaterial) =>
-  `E ${show(m.E)} MPa · ν ${show(m.nu)} · ρ ${show(m.density)}${m.yield ? ` · cedência ${show(m.yield)} MPa` : ""}` +
-  (m.plasticCurve?.length ? ` · curva ${m.plasticCurve.length} pts` : "");
+type Props = Record<string, MaterialProperty | undefined>;
+const group = (m: MaterialRecord, f: FieldSpec) => m.behaviours[f.behaviour] as Props | undefined;
+const same = (a: number, b: number) => Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b));
+
+/**
+ * Mantém do registo de origem o que o formulário não mostra: fonte, gama e tabela por propriedade
+ * (quando o valor não mudou) e a fadiga.
+ */
+function keepMeta(base: MaterialRecord | undefined, rec: MaterialRecord): MaterialRecord {
+  if (!base) return rec;
+  for (const f of FIELD_SPECS) {
+    const before = group(base, f)?.[f.key];
+    const now = group(rec, f);
+    const after = now?.[f.key];
+    if (before && now && after && same(before.value, after.value)) now[f.key] = structuredClone(before);
+  }
+  if (base.behaviours.fatigue) rec.behaviours.fatigue = structuredClone(base.behaviours.fatigue);
+  return rec;
+}
+
+const summary = (m: MaterialRecord) => {
+  const s = simMaterialOf(m);
+  return `${m.category ? `${m.category} · ` : ""}E ${show(s.E)} MPa · ν ${show(s.nu)} · ρ ${show(s.density)}${s.yield ? ` · cedência ${show(s.yield)} MPa` : ""}` +
+    (s.plasticCurve?.length ? ` · curva ${s.plasticCurve.length} pts` : "");
+};
 
 /** Propriedades de um material, só leitura. */
-function MatProps({ m }: { m: SimMaterial }) {
+function MatProps({ m }: { m: MaterialRecord }) {
+  const curve = m.behaviours.plastic?.hardening;
+  const sn = m.behaviours.fatigue?.sn;
   return (
     <>
       <table class="info-table mat-props"><tbody>
-        {FIELDS.filter(([k]) => m[k] !== undefined).map(([k, label, unit, scale]) => (
-          <tr key={k}><td>{label}</td><td>{show(m[k], scale)}{unit.startsWith("10") ? " × " : " "}{unit}</td></tr>
+        {m.category && <tr><td>Categoria</td><td>{m.category}</td></tr>}
+        {FIELD_SPECS.filter((f) => materialValue(m, f.key) !== undefined).map((f) => (
+          <tr key={f.key}><td>{f.label}</td><td>{show(materialValue(m, f.key), f.scale)} {f.shownUnit}</td></tr>
         ))}
-        {!!m.plasticCurve?.length && <tr><td>Curva plástica σ–εp</td><td>{m.plasticCurve.length} pontos</td></tr>}
+        {!!curve?.length && <tr><td>Curva plástica σ–εp</td><td>{curve.length} pontos</td></tr>}
+        {!!sn && <tr><td>{BEHAVIOUR_LABELS.fatigue} (S-N)</td><td>{sn.points.length} pontos</td></tr>}
       </tbody></table>
       {m.source && <p class="muted">{m.source}</p>}
     </>
   );
 }
 
+/** Descarrega texto como ficheiro (sem servidor). */
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 export function MaterialsDialog() {
-  const { userMaterials: user, materialTarget: target } = useStoreKeys("userMaterials", "materialTarget");
+  const { materialDb: user, materialQuarantine: quarantined, materialTarget: target } = useStoreKeys("materialDb", "materialQuarantine", "materialTarget");
   const study = currentFemStudy();
   /** Material atribuído agora: o próprio do corpo (null = usa o do estudo) ou o do estudo. */
   const own = target ? study?.bodyMaterials?.[target.path] ?? null : study?.material ?? null;
   const current = own ?? study?.material ?? null;
   /** Material escolhido na lista (o que «Atribuir» aplica). */
-  const [sel, setSel] = useState<{ ref: boolean; name: string } | null>(() => {
+  const [sel, setSel] = useState<{ ref: boolean; id: string } | null>(() => {
     if (!current) return null;
-    if (user.some((x) => x.name === current.name)) return { ref: false, name: current.name };
-    if (SIM_MATERIALS.some((x) => x.name === current.name)) return { ref: true, name: current.name };
-    return null;
+    const u = user.find((x) => x.name === current.name);
+    if (u) return { ref: false, id: u.id };
+    const r = BUILTIN_MATERIALS.find((x) => x.name === current.name);
+    return r ? { ref: true, id: r.id } : null;
   });
-  /** Material do utilizador em edição (nome original), null = novo, undefined = sem formulário. */
-  const [editing, setEditing] = useState<string | null | undefined>(() => (sel && !sel.ref ? sel.name : undefined));
+  /** Material do utilizador em edição (id), null = novo, undefined = sem formulário. */
+  const [editing, setEditing] = useState<string | null | undefined>(() => (sel && !sel.ref ? sel.id : undefined));
   const [draft, setDraft] = useState<Draft>(() => {
-    const m = sel && !sel.ref ? user.find((x) => x.name === sel.name) : undefined;
+    const m = sel && !sel.ref ? user.find((x) => x.id === sel.id) : undefined;
     return m ? toDraft(m) : EMPTY;
   });
   const [errors, setErrors] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [imported, setImported] = useState<{ text: string; errors: string[] } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const initial = useRef<Draft>(draft);
-  const dirty = editing !== undefined && (Object.keys(draft) as Key[]).some((k) => draft[k] !== initial.current[k]);
+  /** Registo de onde vêm os metadados que o formulário não mostra (o editado ou o duplicado). */
+  const base = useRef<MaterialRecord | undefined>(sel && !sel.ref ? user.find((x) => x.id === sel.id) : undefined);
+  const dirty = editing !== undefined && Object.keys(draft).some((k) => draft[k] !== initial.current[k]);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
 
-  const picked = sel ? (sel.ref ? SIM_MATERIALS : user).find((x) => x.name === sel.name) : undefined;
+  const picked = sel ? (sel.ref ? BUILTIN_MATERIALS : user).find((x) => x.id === sel.id) : undefined;
   const discardOk = () => !dirtyRef.current || confirm("Descartar as alterações a este material?");
   const close = () => { if (discardOk()) store.set({ showMaterials: false, materialTarget: null }); };
-  const open = (orig: string | null, d: Draft) => {
+  const open = (id: string | null, d: Draft, from?: MaterialRecord) => {
     if (!discardOk()) return;
-    initial.current = d; setDraft(d); setEditing(orig); setErrors([]);
-    setSel(orig === null ? null : { ref: false, name: orig });
+    initial.current = d; base.current = from; setDraft(d); setEditing(id); setErrors([]);
+    setSel(id === null ? null : { ref: false, id });
   };
-  const pickRef = (name: string) => {
+  const pickRef = (id: string) => {
     if (!discardOk()) return;
     initial.current = EMPTY; setEditing(undefined); setErrors([]);
-    setSel({ ref: true, name });
+    setSel({ ref: true, id });
   };
-  const assign = (m: SimMaterial | null) => {
-    assignMaterial(m, target);
+  const assign = (m: MaterialRecord | null) => {
+    assignMaterial(m && simMaterialOf(m), target);
     store.set({ showMaterials: false, materialTarget: null });
   };
+  const userSim = user.map(simMaterialOf);
   const copyName = (name: string) => {
-    if (!validateMaterial({ name, E: 1, nu: 0, density: 1 }, user).length) return name;
+    if (!validateMaterial({ name, E: 1, nu: 0, density: 1 }, userSim).length) return name;
     for (let i = 1; ; i++) {
       const n = i === 1 ? `${name} (cópia)` : `${name} (cópia ${i})`;
-      if (!validateMaterial({ name: n, E: 1, nu: 0, density: 1 }, user).length) return n;
+      if (!validateMaterial({ name: n, E: 1, nu: 0, density: 1 }, userSim).length) return n;
     }
   };
+  const duplicate = (m: MaterialRecord) => open(null, { ...toDraft(m), name: copyName(m.name) }, m);
 
   const save = () => {
-    const { m, errors: parse, unread } = fromDraft(draft);
-    const others = user.filter((x) => x.name !== editing);
-    const errs = [...parse, ...validateMaterial(m, others, unread)];
+    const { m, cp, errors: parse, unread } = fromDraft(draft);
+    const others = user.filter((x) => x.id !== editing);
+    let errs = [...parse, ...validateMaterial(m, others.map(simMaterialOf), unread)];
+    let rec: MaterialRecord | undefined;
+    if (!errs.length) {
+      const id = editing ?? uniqueId(m.name, [...user, ...BUILTIN_MATERIALS].map((x) => x.id));
+      rec = fromSimMaterial(m, { id, category: draft.category.trim() });
+      if (cp !== undefined) rec.behaviours.thermal = { ...rec.behaviours.thermal, cp: prop("cp", cp) };
+      rec = keepMeta(base.current, rec);
+      errs = validateRecord(rec, others);
+    }
     setErrors(errs);
-    if (errs.length) return;
-    store.updateMaterials(editing === null ? [...user, m] : user.map((x) => (x.name === editing ? m : x)));
-    const d = toDraft(m);
-    initial.current = d; setDraft(d); setEditing(m.name); setSel({ ref: false, name: m.name });
+    if (errs.length || !rec) return;
+    const saved = rec;
+    store.updateMaterials(editing === null ? [...user, saved] : user.map((x) => (x.id === editing ? saved : x)));
+    const d = toDraft(saved);
+    initial.current = d; base.current = saved; setDraft(d); setEditing(saved.id); setSel({ ref: false, id: saved.id });
   };
-  const remove = (name: string) => {
-    if (!confirm(`Apagar o material «${name}»? Os estudos que já o usam mantêm a sua cópia.`)) return;
-    store.updateMaterials(user.filter((x) => x.name !== name));
-    if (editing === name) { initial.current = EMPTY; setEditing(undefined); }
-    if (sel && !sel.ref && sel.name === name) setSel(null);
+  const remove = (m: MaterialRecord) => {
+    if (!confirm(`Apagar o material «${m.name}»? Os estudos que já o usam mantêm a sua cópia.`)) return;
+    store.updateMaterials(user.filter((x) => x.id !== m.id));
+    if (editing === m.id) { initial.current = EMPTY; setEditing(undefined); }
+    if (sel && !sel.ref && sel.id === m.id) setSel(null);
+  };
+  const importFile = async (e: Event) => {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    const text = await file.text();
+    const now = store.state.materialDb;
+    const { added, errors: bad } = importMaterialsJson(text, now);
+    if (added.length) store.updateMaterials([...now, ...added]);
+    setImported({
+      text: `${file.name}: ${added.length} importado(s)${bad.length ? `, ${bad.length} com erros (não importados)` : ""}.`,
+      errors: bad.map((x) => `${x.index < 0 ? "Ficheiro" : `Entrada ${x.index + 1}${x.name ? ` («${x.name}»)` : ""}`}: ${x.reasons.join(" ")}`),
+    });
   };
 
   // Antes da pintura: um Esc logo após abrir não pode escapar ao diálogo (useEffect só corre depois de pintar).
@@ -161,8 +224,12 @@ export function MaterialsDialog() {
     return () => removeEventListener("keydown", onKey, true);
   }, []);
 
-  const set = (k: Key) => (e: Event) => setDraft({ ...draft, [k]: (e.currentTarget as HTMLInputElement | HTMLTextAreaElement).value });
+  const set = (k: string) => (e: Event) => setDraft({ ...draft, [k]: (e.currentTarget as HTMLInputElement | HTMLTextAreaElement).value });
   const canAssign = !!picked && !dirty && editing !== null;
+  const shownUser = searchMaterials(user, query);
+  const shownRef = searchMaterials(BUILTIN_MATERIALS, query);
+  const categories = [...new Set([...BUILTIN_MATERIALS, ...user].map((x) => x.category).filter(Boolean))];
+  const currentRec = current ? fromSimMaterial(current) : undefined;
 
   return (
     <div class="modal-back" onClick={close}>
@@ -172,23 +239,38 @@ export function MaterialsDialog() {
           {current ? <>Atual: <b>{current.name}</b>{target && !own ? " (o do estudo)" : ""}. </> : null}
           Escolha e clique em «Atribuir» (ou duplo clique). Os seus materiais ficam neste browser; o estudo guarda uma cópia, por isso editá-los não altera estudos feitos.
         </p>
+        {quarantined > 0 && <p class="muted">{quarantined} material(is) guardado(s) não puderam ser lidos; ficaram de parte neste browser, não foram apagados.</p>}
+        <div class="mat-tools">
+          <input type="search" placeholder="Pesquisar por nome ou categoria" aria-label="Pesquisar materiais" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+          <button title="Juntar materiais de um ficheiro JSON exportado do GALCAD" onClick={() => fileInput.current?.click()}>Importar JSON…</button>
+          <button title="Guardar os seus materiais num ficheiro JSON" disabled={!user.length} onClick={() => download("galcad-materiais.json", exportMaterialsJson(user))}>Exportar JSON</button>
+          <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={importFile} />
+        </div>
+        {imported && (
+          <div class="mat-import" role="status">
+            <p class="muted">{imported.text} <button onClick={() => setImported(null)}>OK</button></p>
+            {!!imported.errors.length && <ul class="mat-errors">{imported.errors.map((x) => <li key={x}>{x}</li>)}</ul>}
+          </div>
+        )}
         <div class="mat-body">
           <div class="mat-list">
             <div class="mat-head"><h3>Os meus materiais</h3><button onClick={() => open(null, EMPTY)}>+ Novo</button></div>
-            {!user.length && <p class="muted">Ainda não tem materiais. Crie um novo ou duplique um de referência.</p>}
+            {!user.length && <p class="muted">Ainda não tem materiais. Crie um novo, duplique um de referência ou importe um ficheiro.</p>}
+            {!!user.length && !shownUser.length && <p class="muted">Nenhum resultado.</p>}
             <ul>
-              {user.map((m) => (
-                <li key={m.name} class={sel && !sel.ref && sel.name === m.name ? "on" : ""}>
-                  <button class="mat-pick" onClick={() => { if (editing !== m.name) open(m.name, toDraft(m)); }} onDblClick={() => { if (!dirtyRef.current) assign(m); }}><b>{m.name}</b><small>{summary(m)}</small></button>
-                  <button class="icon danger" title="Apagar" aria-label={`Apagar ${m.name}`} onClick={() => remove(m.name)}>✕</button>
+              {shownUser.map((m) => (
+                <li key={m.id} class={sel && !sel.ref && sel.id === m.id ? "on" : ""}>
+                  <button class="mat-pick" onClick={() => { if (editing !== m.id) open(m.id, toDraft(m), m); }} onDblClick={() => { if (!dirtyRef.current) assign(m); }}><b>{m.name}</b><small>{summary(m)}</small></button>
+                  <button class="icon danger" title="Apagar" aria-label={`Apagar ${m.name}`} onClick={() => remove(m)}>✕</button>
                 </li>
               ))}
             </ul>
             <h3>Referência</h3>
+            {!shownRef.length && <p class="muted">Nenhum resultado.</p>}
             <ul>
-              {SIM_MATERIALS.map((m) => (
-                <li key={m.name} class={sel?.ref && sel.name === m.name ? "on" : ""}>
-                  <button class="mat-pick" onClick={() => pickRef(m.name)} onDblClick={() => { if (!dirtyRef.current) assign(m); }}><b>{m.name}</b><small>{summary(m)}</small></button>
+              {shownRef.map((m) => (
+                <li key={m.id} class={sel?.ref && sel.id === m.id ? "on" : ""}>
+                  <button class="mat-pick" onClick={() => pickRef(m.id)} onDblClick={() => { if (!dirtyRef.current) assign(m); }}><b>{m.name}</b><small>{summary(m)}</small></button>
                 </li>
               ))}
             </ul>
@@ -199,29 +281,38 @@ export function MaterialsDialog() {
                 <h3>{picked.name}</h3>
                 <MatProps m={picked} />
                 <p class="muted">Material de referência, só leitura. Para o alterar, duplique-o.</p>
-                <div class="actions"><span class="grow" /><button onClick={() => open(null, { ...toDraft(picked), name: copyName(picked.name) })}>Duplicar</button></div>
+                <div class="actions"><span class="grow" /><button onClick={() => duplicate(picked)}>Duplicar</button></div>
               </>
-            ) : current ? (
+            ) : currentRec ? (
               <>
-                <h3>{current.name} <small class="muted">(atual)</small></h3>
-                <MatProps m={current} />
+                <h3>{currentRec.name} <small class="muted">(atual)</small></h3>
+                <MatProps m={currentRec} />
                 <p class="muted">Não está na biblioteca (alterado no painel do estudo ou vindo de outro computador). Guarde-o para o reutilizar.</p>
-                <div class="actions"><span class="grow" /><button onClick={() => open(null, { ...toDraft(current), name: copyName(current.name) })}>Guardar nos meus materiais</button></div>
+                <div class="actions"><span class="grow" /><button onClick={() => duplicate(currentRec)}>Guardar nos meus materiais</button></div>
               </>
             ) : <p class="muted">Escolha um material da lista, ou crie um novo.</p>) : (
               <>
                 <h3>{editing === null ? "Novo material" : "Editar material"}</h3>
-                <label class="row"><span>Nome</span><input value={draft.name} onInput={set("name")} /></label>
-                {FIELDS.map(([k, label, unit, , req]) => (
-                  <label key={k} class="row"><span>{label}{req ? " *" : ""}</span>
-                    <span class="unit"><input inputMode="decimal" value={draft[k]} onInput={set(k)} placeholder={req ? "" : "opcional"} /><small>{unit}</small></span>
-                  </label>
+                <label class="row"><span>Nome *</span><input value={draft.name} onInput={set("name")} /></label>
+                <label class="row"><span>Categoria</span><input value={draft.category} onInput={set("category")} list="mat-categories" placeholder="ex.: Aço, Alumínio" /></label>
+                <datalist id="mat-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+                {FORM_GROUPS.map((b) => (
+                  <fieldset key={b}>
+                    <legend>{BEHAVIOUR_LABELS[b]}</legend>
+                    {FIELD_SPECS.filter((f) => f.behaviour === b).map((f) => (
+                      <label key={f.key} class="row"><span>{f.label}{f.required ? " *" : ""}</span>
+                        <span class="unit"><input inputMode="decimal" value={draft[f.key]} onInput={set(f.key)} placeholder={f.required ? "" : "opcional"} /><small>{f.shownUnit}</small></span>
+                      </label>
+                    ))}
+                    {b === "plastic" && (
+                      <label class="row curve"><span>Curva plástica σ; εp<small>um ponto por linha (MPa; deformação plástica); o 1.º ponto é a cedência, com εp = 0; plástico perfeito depois do último</small></span>
+                        <textarea rows={4} value={draft.curve} onInput={set("curve")} placeholder={"opcional, ex.:\n235; 0\n270; 0,01\n320; 0,05"} spellcheck={false} />
+                      </label>
+                    )}
+                  </fieldset>
                 ))}
-                <label class="row curve"><span>Curva plástica σ; εp<small>um ponto por linha (MPa; deformação plástica); o 1.º ponto é a cedência, com εp = 0; plástico perfeito depois do último</small></span>
-                  <textarea rows={4} value={draft.curve} onInput={set("curve")} placeholder={"opcional, ex.:\n235; 0\n270; 0,01\n320; 0,05"} spellcheck={false} />
-                </label>
                 <label class="row"><span>Fonte / notas</span><input value={draft.source} onInput={set("source")} placeholder="ex.: ficha técnica do fornecedor" /></label>
-                <p class="muted">* obrigatório. Sem condutividade não há análise térmica; sem cedência não há fator de segurança nem plasticidade. Endurecimento: módulo tangente (bilinear) ou curva (multilinear), não os dois.</p>
+                <p class="muted">* obrigatório. Sem condutividade não há análise térmica; sem cedência não há fator de segurança nem plasticidade. Endurecimento: módulo tangente (bilinear) ou curva (multilinear), não os dois. O calor específico fica guardado, mas os solvers ainda não o usam.</p>
                 {!!errors.length && <ul class="mat-errors" role="alert">{errors.map((x) => <li key={x}>{x}</li>)}</ul>}
                 <div class="actions"><span class="grow" />
                   {dirty && <button onClick={() => { setDraft(initial.current); setErrors([]); }}>Repor</button>}

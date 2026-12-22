@@ -5,6 +5,7 @@ import type { AssemblyResponse, InterferenceResponse, CombsResponse, ContinuityR
 import type { Settings } from "./settings.ts";
 import type { Tool } from "./sketch-types.ts";
 import type { SimMaterial } from "../doc/study.ts";
+import type { MaterialRecord } from "../doc/material-db.ts";
 
 /** Análise de superfície ativa no 3D (separador Avaliar). */
 export type Analysis =
@@ -121,7 +122,11 @@ export interface State {
   /** Feature sob o rato na árvore (realçada no 3D). */
   hoverFeature: string | null;
   settings: Settings;
-  /** Biblioteca de materiais do utilizador (guardada no browser). */
+  /** Biblioteca de materiais do utilizador (guardada no browser, formato por comportamentos). */
+  materialDb: MaterialRecord[];
+  /** Entradas guardadas que não foi possível carregar (ficam guardadas em quarentena). */
+  materialQuarantine: number;
+  /** Vista plana de `materialDb`, lida pelos seletores e estudos. */
   userMaterials: SimMaterial[];
   /** Último comando executado (Enter repete). */
   lastCommand: string | null;
@@ -210,7 +215,7 @@ export const SESSION_KEYS = [
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [
   "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "materialTarget", "showNewStudy", "showConvergence", "showMassProps",
-  "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "settings", "userMaterials", "pmiView", "simView", "simHidden", "simShowAll", "liveMesh",
+  "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "settings", "materialDb", "materialQuarantine", "userMaterials", "pmiView", "simView", "simHidden", "simShowAll", "liveMesh",
   "liveMeshError", "partitionCheck", "agent", "simBusy", "simProgress", "measuring",
 ] as const satisfies readonly (keyof State)[];
 export type DocKey = (typeof DOC_KEYS)[number];

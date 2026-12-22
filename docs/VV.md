@@ -113,6 +113,13 @@ Sonda: N peças-bloco (5 peças diferentes repetidas) inseridas numa montagem, e
 - O que sobra com centenas de mates é a resolução densa das equações normais (O(n³) em 6N incógnitas); aceitável até algumas centenas de componentes ligados por mates.
 - Regressão automática: torre de 60 cubos no solver puro (`tests/assembly.test.ts`), dof 0 em ~0,1 s.
 
+## Materiais: formato versionado e decks invariantes
+
+- Os materiais passam a ter um formato com versão (`galcad-materials` v1): id, nome, categoria, fonte e comportamentos (elástico, densidade, térmico, plástico, fadiga), cada propriedade com valor, unidade canónica, fonte e, opcionalmente, gama/tabela em temperatura. Os solvers continuam a ler o `SimMaterial` plano através de `simMaterialOf`.
+- Invariância: os 5 materiais de referência dão os mesmos valores que antes e os decks CalculiX (estático, modal, térmico e plástico) são idênticos byte a byte aos gerados com as literais antigas (`tests/material-deck.test.ts`).
+- Migração sem perdas da lista antiga do localStorage (incluindo curva plástica e Et = 0); entradas inválidas, versões desconhecidas e JSON corrompido vão para quarentena com a razão e um aviso, nunca são descartadas. Importação JSON validada entrada a entrada (`tests/material-db.test.ts`).
+- Os valores e fontes dos materiais de referência não foram revistos aqui; só a sua estrutura.
+
 ## O que falta para "uso profissional"
 
 - Casca e filetes em peças reais (ver a secção anterior).
