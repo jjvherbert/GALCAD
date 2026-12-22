@@ -53,10 +53,10 @@ export function SimPanel() {
       {s && sec === "study" && <Field label="Nome"><input value={s.name} onChange={(e) => up({ name: (e.target as HTMLInputElement).value })} /></Field>}
       {s?.physics === "fem" && <FemEditor s={s} up={up} assembly={!!asm} section={sec} />}
       {s?.physics === "fem" && asm && sec === "contact" && <AssemblyBodies s={s} up={up} />}
-      {s?.physics === "fem" && !asm && sec === "contact" && <p class="field-hint">O contacto entre corpos existe nos estudos de montagem.</p>}
+      {s?.physics === "fem" && !asm && sec === "contact" && <p class="field-hint">Contacto entre corpos: só nos estudos de montagem.</p>}
       {s?.physics === "fem" && sec === "mesh" && <MeshPreviewBox s={s} doc={docId} />}
       {s?.physics === "cfd" && <CfdEditor s={s} up={up} section={sec} />}
-      {s?.physics === "cfd" && sec === "mesh" && s.solver === "openfoam" && <p class="field-hint">Nível mín./máx.: refinamento junto à parede; cada nível divide a célula por 2. Camadas: células finas encostadas à parede, para captar a camada limite.</p>}
+      {s?.physics === "cfd" && sec === "mesh" && s.solver === "openfoam" && <p class="field-hint">Nível mín./máx.: refinamento junto à parede (cada nível divide a célula por 2). Camadas: células finas na parede, para a camada limite.</p>}
       {s && sec === "convergence" && <ConvergencePanel s={s} />}
       {s && sec === "check" && <CheckPanel s={s} assembly={!!asm} up={up} />}
       {s && (sec === "run" || sec === "results") && <RunBox s={s} doc={docId} part={sec} />}
@@ -182,10 +182,10 @@ export function AgentBox() {
         <span class="agent-action">{off ? "Ligar…" : "Detalhes"}</span>
       </summary>
       {desk ? <>
-        <p class="field-hint">Os solvers (CalculiX, Gmsh, XFOIL) vêm com a GALCAD e correm na sua máquina como programas separados; não há nada a configurar.</p>
+        <p class="field-hint">Solvers incluídos (CalculiX, Gmsh, XFOIL), a correr na sua máquina; nada a configurar.</p>
         <button class="small" disabled={busy} onClick={() => void check()}>Ver solvers</button>
       </> : <>
-        <p class="field-hint">Corre na sua máquina com Node.js (<code>node cad-runner.mjs --serve</code>) e usa os solvers instalados: Gmsh, CalculiX, code_aster, OpenFOAM, SU2, XFOIL. Ao arrancar mostra um token para colar aqui.</p>
+        <p class="field-hint">Arranque com Node.js (<code>node cad-runner.mjs --serve</code>); usa os solvers instalados (Gmsh, CalculiX, code_aster, OpenFOAM, SU2, XFOIL) e mostra um token para colar aqui.</p>
         <Field label="Endereço"><input value={a.url} onChange={(e) => store.setAgentUrl((e.target as HTMLInputElement).value)} /></Field>
         <Field label="Token"><input type="password" autocomplete="off" placeholder={a.token ? "guardado (cole outro para trocar)" : "cole o token do agente"}
           onInput={(e) => store.set({ agent: { ...a, token: (e.target as HTMLInputElement).value.trim() } })} /></Field>
@@ -212,7 +212,7 @@ function RunBox({ s, doc, part }: { s: Study; doc: string; part: "run" | "result
       {part === "run" && <>
       <AgentBox />
       <div class="row conv-line">
-        <span class="field-hint">Convergência da malha: {s.convergence?.enabled ? "ligada (este cálculo corre também as malhas do estudo)" : "desligada"}</span>
+        <span class="field-hint">Convergência da malha: {s.convergence?.enabled ? "ligada (corre também as malhas do estudo)" : "desligada"}</span>
         <button class="small" onClick={() => store.set({ showConvergence: true })}>Convergência…</button>
       </div>
       <div class="row">
@@ -225,7 +225,7 @@ function RunBox({ s, doc, part }: { s: Study; doc: string; part: "run" | "result
       {busy && <JobProgress />}
       {r && <p class="muted">Resultado disponível em «Resultados».</p>}
       </>}
-      {part === "results" && !r && <p class="field-hint">Ainda sem resultados deste estudo: calcule em «Resolver» (ou F5).</p>}
+      {part === "results" && !r && <p class="field-hint">Sem resultados: calcule em «Resolver» (F5).</p>}
       {part === "results" && r && (
         <div class="kw-item ok">
           <b>{r.solver}</b>
