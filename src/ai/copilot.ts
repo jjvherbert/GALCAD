@@ -8,7 +8,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import type { CadDocument } from "../doc/types.ts";
 import { API_DOC } from "../script/api.ts";
-import { CLAUDE_MODEL } from "./claude.ts";
+import { CLAUDE_MODEL } from "./model.ts";
 
 /** Resumo do documento para o copiloto: o que o script pode ler e alterar, sem a geometria. */
 export function scriptContext(doc: CadDocument, values: Record<string, number> = {}, measures: Record<string, number> = {}) {
