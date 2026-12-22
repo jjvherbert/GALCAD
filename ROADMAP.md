@@ -323,6 +323,7 @@ F  C10a → C10e → C10b → C10c → C10d (Opus) → C10f (Sonnet)  ∥  C10b�
 
 **Decisões:**
 - Feita: partições (#124–#126), o que desbloqueia o C8.
+- Feito: C10a base de dados de materiais (#324).
 - Decididas (Juan, dez. 2026):
   - **C9b fechado.** A malha ao vivo (#131–#133, #222) fica como está.
   - **C7b (rosca modelada) não entra agora.** Fica na lista de ideias; a rosca cosmética continua.
@@ -330,7 +331,7 @@ F  C10a → C10e → C10b → C10c → C10d (Opus) → C10f (Sonnet)  ∥  C10b�
   - **Perfil «rigoroso»** opcional e desligado por omissão. Ligado: um sketch sub-definido bloqueia a feature e os avisos bloqueiam «Concluir».
   - **Tabela de furos:** o utilizador escolhe o ponto de origem; por omissão, o canto inferior esquerdo da vista (o comportamento atual do #217).
   - **P1 entra a seguir ao F, intercalado (1 pacote F ∥ 1 pacote P1):**
-    - P1a unidades escritas nas cotas («25 mm», «1 in»), com conversão para mm (`feat/sketch-units` · Opus);
+    - P1a unidades escritas nas cotas («25 mm», «1 in»), com conversão para mm (`feat/sketch-units` · Opus) — **feito (#323)**. Fica para depois: escolher por documento o sistema de unidades mostrado (mm ou in);
     - P1b «Totalmente definir sketch» e barra de ações de contexto junto à seleção (`feat/sketch-fully-define` · Opus no solver, Sonnet na barra);
     - P1c topologia virtual: juntar faces pequenas só para a malha (`feat/mesh-virtual-topology` · Opus);
     - P1d contactos completos: faces curvas, folga inicial, deteção automática com pré-visualização (`feat/fem-contact-*` · Opus);
