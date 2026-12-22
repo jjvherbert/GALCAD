@@ -1,7 +1,7 @@
 // Diálogo «Material…»: escolher o material e atribuí-lo ao estudo FEM (ou a um corpo da montagem),
 // e gerir a biblioteca do utilizador ao lado dos materiais de referência (só leitura).
 // Os estudos guardam uma cópia do material, por isso editar ou apagar aqui não altera estudos existentes.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { store, useStoreKeys } from "./store.ts";
 import { validateMaterial } from "./material-library.ts";
 import { assignMaterial, currentFemStudy } from "./sim-actions.ts";
@@ -154,7 +154,8 @@ export function MaterialsDialog() {
     if (sel && !sel.ref && sel.name === name) setSel(null);
   };
 
-  useEffect(() => {
+  // Antes da pintura: um Esc logo após abrir não pode escapar ao diálogo (useEffect só corre depois de pintar).
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); e.stopImmediatePropagation(); } };
     addEventListener("keydown", onKey, true);
     return () => removeEventListener("keydown", onKey, true);

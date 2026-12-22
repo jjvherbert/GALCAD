@@ -123,7 +123,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
       {(s.analysis === "modal" || s.analysis === "buckling") && <Field label="N.º de modos"><input type="number" min="1" max="50" value={s.modes ?? 6} onChange={(e) => up({ modes: Number((e.target as HTMLInputElement).value) || 6 })} /></Field>}
       {(s.shell || (s.solver ?? "calculix") === "calculix") && <ShellEditor s={s} up={up} />}
       </>}
-      {section === "material" && <fieldset class="checklist">
+      {section === "material" && <fieldset class="checklist form">
         <legend class="field-label">Material</legend>
         <div class="row mat-current">
           <b>{m.name}</b>
