@@ -32,6 +32,8 @@ export interface Settings {
   solveTimeout: number;
   /** Limite sem resposta do núcleo geométrico (s); passado esse tempo, o núcleo é reiniciado. */
   kernelTimeout: number;
+  /** Intervalo (s) da cópia de recuperação; 0 = desligada. */
+  autosaveSeconds: number;
   /** Endereço do agente de solvers (só no browser; o token nunca é guardado). */
   agentUrl: string;
   /** Cartão «O que faz» dos comandos aberto (global; por defeito fechado). */
@@ -66,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   meshTimeout: 120,
   solveTimeout: 3600,
   kernelTimeout: 300,
+  autosaveSeconds: 60,
   agentUrl: "http://127.0.0.1:8765",
   helpExpanded: false,
   plugins: { galkeelHull: false },
@@ -79,6 +82,7 @@ export const LIMITS = {
   meshTimeout: [10, 7200],
   solveTimeout: [60, 7 * 24 * 3600],
   kernelTimeout: [30, 3600],
+  autosaveSeconds: [5, 3600],
 } as const;
 
 const clamp = (v: unknown, [lo, hi]: readonly [number, number], dflt: number) =>
@@ -104,6 +108,7 @@ export function sanitizeSettings(s: Partial<Settings>): Settings {
     meshTimeout: clamp(s.meshTimeout, LIMITS.meshTimeout, d.meshTimeout),
     solveTimeout: clamp(s.solveTimeout, LIMITS.solveTimeout, d.solveTimeout),
     kernelTimeout: clamp(s.kernelTimeout, LIMITS.kernelTimeout, d.kernelTimeout),
+    autosaveSeconds: s.autosaveSeconds === 0 ? 0 : clamp(s.autosaveSeconds, LIMITS.autosaveSeconds, d.autosaveSeconds),
     agentUrl: typeof s.agentUrl === "string" && /^https?:\/\/\S+$/.test(s.agentUrl) ? s.agentUrl : d.agentUrl,
     helpExpanded: bool(s.helpExpanded, d.helpExpanded),
     plugins: { galkeelHull: bool(plugins.galkeelHull, d.plugins.galkeelHull) },
