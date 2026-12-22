@@ -94,7 +94,7 @@ function LaminateEditor({ s, sh, up }: { s: FemStudy; sh: Shell; up: (p: Partial
         </div>
       ))}
       <button class="small" onClick={() => setShell({ regions: [...regions, { faces: [], plies: [] }] })}>+ região de faces</button>
-      {regions.length > 0 && <p class="field-hint">As faces de uma região usam o laminado dela; as restantes usam o laminado comum (ou a espessura uniforme). Cada face só pode estar numa região.</p>}
+      {regions.length > 0 && <p class="field-hint">As faces de uma região usam o laminado dela; as restantes, o laminado comum (ou a espessura uniforme). Cada face só pode estar numa região.</p>}
     </>
   );
 }
