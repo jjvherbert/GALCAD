@@ -4,7 +4,7 @@
 // análise que o solver não faz, material impossível, apoios em falta). `erro` bloqueia o cálculo,
 // `aviso` não; os rótulos do que cada solver faz vêm do que os adaptadores deste repositório
 // implementam e estão verificados, não do que o solver em geral sabe fazer.
-import { type CfdStudy, type FemStudy, type Study, loadEdges, loadFaces, plasticCurveErrors, setKind } from "../doc/study.ts";
+import { type CfdStudy, type FemStudy, type Study, loadEdges, loadFaces, plasticCurveErrors, setKind, staticIncrements } from "../doc/study.ts";
 import { conditionName } from "./terms.ts";
 
 export type CheckLevel = "erro" | "aviso" | "info";
@@ -59,7 +59,8 @@ export function usedFeatures(s: FemStudy): string[] {
   const used: string[] = [];
   const dyn = s.dynamic;
   used.push({ static: "Estática linear", modal: "Modal (frequências próprias)", buckling: "Encurvadura linear", thermal: "Térmica em regime permanente", dynamic: dyn?.scheme === "explicit" ? "Dinâmica explícita" : "Dinâmica implícita" }[s.analysis]);
-  if (s.analysis === "static" && s.nonlinear?.geometry) used.push("Grandes deslocamentos");
+  // a plasticidade estática liga sempre os grandes deslocamentos (curva em tensão/deformação verdadeiras)
+  if (s.analysis === "static" && (s.nonlinear?.geometry || s.nonlinear?.plasticity)) used.push("Grandes deslocamentos");
   if ((s.analysis === "static" || s.analysis === "dynamic") && s.nonlinear?.plasticity) used.push("Plasticidade (von Mises bilinear)");
   if (s.analysis === "static" && (s.steps?.length ?? 0) > 1) used.push("Passos de carga múltiplos");
   const hex = s.mesh.element === "hex";
@@ -119,6 +120,12 @@ function checkFem(s: FemStudy, assembly: boolean): CheckItem[] {
   if (s.nonlinear?.plasticity && !(m.yield! > 0)) add("erro", "material", "Plasticidade: falta a tensão de cedência do material");
   if (s.nonlinear?.plasticity && m.plasticCurve?.length) for (const e of plasticCurveErrors(m)) add("erro", "material", e);
   else if (s.nonlinear?.plasticity && !(m.tangent! >= 0 && m.tangent! < m.E)) add("erro", "material", "Plasticidade: o módulo tangente tem de estar entre 0 e E");
+  // material com plasticidade num cálculo linear: a curva fica de fora e as tensões acima da cedência não são reais
+  if ((s.analysis === "static" || s.analysis === "dynamic") && !s.nonlinear?.plasticity) {
+    if (m.plasticCurve?.length) add("aviso", "material", "O material tem curva plástica, mas o estudo é linear: a curva é ignorada — ligue «Plasticidade» em Não linear");
+    else if (m.yield! > 0 && num(m.tangent) !== undefined) add("info", "material", "O material tem plasticidade bilinear, mas o estudo é linear: tensões acima da cedência não são reais");
+  }
+  if (s.analysis === "static" && (s.nonlinear?.geometry || s.nonlinear?.plasticity)) for (const e of staticIncrements(s.nonlinear).errors) add("erro", "study", `Não linear: ${e}`);
 
   // condições
   s.loads.forEach((l, i) => {

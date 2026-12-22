@@ -86,8 +86,11 @@ export interface FemCase {
    * C = α·M + β·K e n.º de instantes guardados.
    */
   dynamic?: { scheme: "implicit" | "explicit"; duration: number; dt?: number; amplitude: [number, number][]; alpha: number; beta: number; frames: number; /** Velocidade inicial de todos os nós (m/s, global); omisso = repouso. */ v0?: [number, number, number] };
-  /** Estática não linear: geometria (grandes deslocamentos), plasticidade bilinear, incrementos. */
-  nonlinear?: { geometry: boolean; plasticity: boolean; increments: number };
+  /**
+   * Estática não linear: geometria (grandes deslocamentos; sempre ligada com plasticidade na estática),
+   * plasticidade, n.º de incrementos e incrementos mínimo/máximo em fração do passo (só estática).
+   */
+  nonlinear?: { geometry: boolean; plasticity: boolean; increments: number; incMin?: number; incMax?: number };
   /** Estática com vários passos de carga (nomes); omitido = um só passo. */
   steps?: string[];
   modes: number;

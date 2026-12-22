@@ -14,17 +14,24 @@ import {
 type Draft = Record<string, string>;
 /** Comportamentos editáveis no formulário, pela ordem em que aparecem (a fadiga ainda não tem campos). */
 const FORM_GROUPS = ["elastic", "density", "thermal", "plastic"] as const;
-const TEXT_KEYS = ["name", "category", "curve", "source"];
+const TEXT_KEYS = ["name", "category", "curve", "source", "plMode"];
+/** Modo da plasticidade no formulário: desligada (só cedência, para o fator de segurança), bilinear ou tabela σ–εp. */
+type PlMode = "off" | "bilinear" | "table";
+const PL_MODES: [PlMode, string][] = [["off", "Desligada"], ["bilinear", "Bilinear"], ["table", "Tabela"]];
 
 const fmt = (v: number | undefined, scale = 1) => (v === undefined ? "" : String(Number((v / scale).toPrecision(10))));
 /** Valor para leitura (vírgula decimal pt-PT); o rascunho do formulário usa `fmt`. */
 const show = (v: number | undefined, scale = 1) => (v === undefined ? "" : Number((v / scale).toPrecision(10)).toLocaleString("pt-PT", { maximumFractionDigits: 6 }));
-const toDraft = (m: MaterialRecord): Draft => ({
-  name: m.name, category: m.category, source: m.source,
-  curve: (m.behaviours.plastic?.hardening ?? []).map(([s, ep]) => `${fmt(s)}; ${fmt(ep)}`).join("\n"),
-  ...Object.fromEntries(FIELD_SPECS.map((f) => [f.key, fmt(materialValue(m, f.key), f.scale)])),
-});
-const EMPTY: Draft = Object.fromEntries([...TEXT_KEYS, ...FIELD_SPECS.map((f) => f.key)].map((k) => [k, ""]));
+const toDraft = (m: MaterialRecord): Draft => {
+  const hardening = m.behaviours.plastic?.hardening ?? [];
+  const plMode: PlMode = hardening.length ? "table" : materialValue(m, "tangent") !== undefined ? "bilinear" : "off";
+  return {
+    name: m.name, category: m.category, source: m.source, plMode,
+    curve: hardening.map(([s, ep]) => `${fmt(s)}; ${fmt(ep)}`).join("\n"),
+    ...Object.fromEntries(FIELD_SPECS.map((f) => [f.key, fmt(materialValue(m, f.key), f.scale)])),
+  };
+};
+const EMPTY: Draft = { ...Object.fromEntries([...TEXT_KEYS, ...FIELD_SPECS.map((f) => f.key)].map((k) => [k, ""])), plMode: "off" };
 
 /** Curva σ–εp em texto: um ponto por linha, «σ; εp» (ou separados por espaço/tab), vírgula decimal aceite. */
 function parseCurve(text: string): { curve?: [number, number][]; errors: string[] } {
@@ -46,7 +53,10 @@ function fromDraft(d: Draft): { m: SimMaterial; cp?: number; errors: string[]; u
   const unread = new Set<keyof SimMaterial>();
   const m: SimMaterial = { name: d.name.trim(), E: NaN, nu: NaN, density: NaN };
   let cp: number | undefined;
+  const mode = (d.plMode || "off") as PlMode;
   for (const f of FIELD_SPECS) {
+    // o módulo tangente só conta no modo bilinear; a cedência fica sempre (fator de segurança)
+    if (f.key === "tangent" && mode !== "bilinear") continue;
     const t = d[f.key].trim().replace(",", ".");
     if (!t) { if (f.required) { errors.push(`${f.label}: valor em falta.`); if (f.sim) unread.add(f.sim); } continue; }
     const v = Number(t);
@@ -54,7 +64,12 @@ function fromDraft(d: Draft): { m: SimMaterial; cp?: number; errors: string[]; u
     if (f.sim) m[f.sim] = v * f.scale;
     else cp = v * f.scale;
   }
-  const pc = parseCurve(d.curve);
+  if (mode === "bilinear") {
+    if (!d.yield.trim()) errors.push("Plasticidade bilinear: indique a tensão de cedência.");
+    if (!d.tangent.trim()) errors.push("Plasticidade bilinear: indique o módulo tangente (0 = plástico perfeito).");
+  }
+  const pc: ReturnType<typeof parseCurve> = mode === "table" ? parseCurve(d.curve) : { errors: [] };
+  if (mode === "table" && !pc.curve && !pc.errors.length) pc.errors.push("Plasticidade em tabela: indique pelo menos um ponto σ; εp.");
   errors.push(...pc.errors);
   if (pc.errors.length) unread.add("plasticCurve");
   if (pc.curve) {
@@ -117,6 +132,15 @@ function download(name: string, text: string) {
   const a = document.createElement("a");
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+// Texto de ajuda no campo: a cedência é obrigatória no bilinear e, na tabela, vem do 1.º ponto se ficar vazia.
+function placeholderFor(key: string, required: boolean | undefined, mode: string): string {
+  if (required) return "";
+  if (key === "tangent") return "0 = perfeito";
+  if (key === "yield" && mode === "bilinear") return "";
+  if (key === "yield" && mode === "table") return "1.º ponto";
+  return "opcional";
 }
 
 export function MaterialsDialog() {
@@ -298,21 +322,27 @@ export function MaterialsDialog() {
                 <datalist id="mat-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
                 {FORM_GROUPS.map((b) => (
                   <fieldset key={b}>
-                    <legend>{BEHAVIOUR_LABELS[b]}</legend>
-                    {FIELD_SPECS.filter((f) => f.behaviour === b).map((f) => (
-                      <label key={f.key} class="row"><span>{f.label}{f.required ? " *" : ""}</span>
-                        <span class="unit"><input inputMode="decimal" value={draft[f.key]} onInput={set(f.key)} placeholder={f.required ? "" : "opcional"} /><small>{f.shownUnit}</small></span>
-                      </label>
-                    ))}
+                    <legend>{b === "plastic" ? "Plasticidade" : BEHAVIOUR_LABELS[b]}</legend>
                     {b === "plastic" && (
-                      <label class="row curve"><span>Curva plástica σ; εp<small>um ponto por linha (MPa; deformação plástica); o 1.º ponto é a cedência, com εp = 0; plástico perfeito depois do último</small></span>
-                        <textarea rows={4} value={draft.curve} onInput={set("curve")} placeholder={"opcional, ex.:\n235; 0\n270; 0,01\n320; 0,05"} spellcheck={false} />
+                      <label class="row"><span>Endurecimento</span>
+                        <select value={draft.plMode} onChange={set("plMode")}>{PL_MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
                       </label>
                     )}
+                    {FIELD_SPECS.filter((f) => f.behaviour === b && (f.key !== "tangent" || draft.plMode === "bilinear")).map((f) => (
+                      <label key={f.key} class="row"><span>{f.label}{f.required || (f.key === "yield" && draft.plMode === "bilinear") ? " *" : ""}</span>
+                        <span class="unit"><input inputMode="decimal" value={draft[f.key]} onInput={set(f.key)} placeholder={placeholderFor(f.key, f.required, draft.plMode)} /><small>{f.shownUnit}</small></span>
+                      </label>
+                    ))}
+                    {b === "plastic" && draft.plMode === "table" && (
+                      <label class="row curve"><span>Curva σ; εp *<small>um ponto por linha (MPa; deformação plástica verdadeiras); 1.º ponto = cedência, com εp = 0; plástico perfeito depois do último</small></span>
+                        <textarea rows={4} value={draft.curve} onInput={set("curve")} placeholder={"ex.:\n235; 0\n270; 0,01\n320; 0,05"} spellcheck={false} />
+                      </label>
+                    )}
+                    {b === "plastic" && draft.plMode === "off" && <p class="muted">Só a cedência, para o fator de segurança. Os estudos com «Plasticidade» ligada precisam de bilinear ou tabela.</p>}
                   </fieldset>
                 ))}
                 <label class="row"><span>Fonte / notas</span><input value={draft.source} onInput={set("source")} placeholder="ex.: ficha técnica do fornecedor" /></label>
-                <p class="muted">* obrigatório. Sem condutividade não há análise térmica; sem cedência não há fator de segurança nem plasticidade. Endurecimento: módulo tangente (bilinear) ou curva (multilinear), não os dois. O calor específico fica guardado, mas os solvers ainda não o usam.</p>
+                <p class="muted">* obrigatório. Sem condutividade não há análise térmica; sem cedência não há fator de segurança nem plasticidade. O calor específico fica guardado, mas os solvers ainda não o usam.</p>
                 {!!errors.length && <ul class="mat-errors" role="alert">{errors.map((x) => <li key={x}>{x}</li>)}</ul>}
                 <div class="actions"><span class="grow" />
                   {dirty && <button onClick={() => { setDraft(initial.current); setErrors([]); }}>Repor</button>}
