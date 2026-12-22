@@ -106,7 +106,7 @@ export function QualityReport({ q }: { q: NonNullable<RunResult["quality"]> }) {
       {sj && <p class="muted">Jacobiano escalado de {dec(sj.hist.edges[0].toFixed(1))} a 1 (1 = elemento perfeito)</p>}
       <MetricHistograms metrics={q.metrics} />
       {q.worst.length > 0 && <p class="muted">Piores elementos: {q.worst.slice(0, 5).map((w) => `n.º ${w.element} (J = ${dec(w.sj.toFixed(2))}, em ${w.center.map((v) => dec(v.toFixed(1))).join("; ")} mm)`).join("; ")}</p>}
-      <p class="field-hint">Limites por omissão: ângulos das faces, razão de aspeto e fator de forma como no Verify Mesh do Abaqus/CAE; jacobiano e empeno como no Femap. Elementos assinalados longe das zonas de interesse costumam ser aceitáveis.</p>
+      <p class="field-hint" title="Limites por omissão: ângulos das faces, razão de aspeto e fator de forma como no Verify Mesh do Abaqus/CAE; jacobiano e empeno como no Femap.">Elementos assinalados longe das zonas de interesse costumam ser aceitáveis. Limites como no Abaqus/CAE (Verify Mesh) e no Femap.</p>
     </details>
   );
 }
