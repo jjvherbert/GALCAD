@@ -151,7 +151,7 @@ function ItemEditor({ it, items, nominal, up }: { it: PmiItem; items: PmiItem[];
               ))}
             </div>
           )}
-          {needsDatum && !datums.length && <p class="field-hint">Defina primeiro uma referência (Acrescentar → Referência).</p>}
+          {needsDatum && !datums.length && <p class="field-hint">Defina primeiro uma referência (+ anotação… → Referência).</p>}
         </>
       );
     }

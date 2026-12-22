@@ -140,7 +140,7 @@ function ConfigsTab() {
   };
   return (
     <>
-      <p class="field-hint">Cada linha é uma configuração (família de peças). Colunas: variáveis, supressão de features (S = suprimida) e propriedades da peça. Vazio = valor do modelo. Os componentes de uma montagem podem usar configurações diferentes.</p>
+      <p class="field-hint" title="Os componentes de uma montagem podem usar configurações diferentes.">Cada linha é uma configuração (família de peças). Colunas: variáveis, supressão de features (S = suprimida) e propriedades da peça. Vazio = valor do modelo.</p>
       <div class="row">
         <select aria-label="Acrescentar coluna" value={col} onChange={(e) => setCol((e.target as HTMLSelectElement).value)}>
           <option value="">+ coluna…</option>
