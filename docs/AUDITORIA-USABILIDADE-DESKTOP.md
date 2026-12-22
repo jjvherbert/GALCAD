@@ -205,3 +205,44 @@ Objetivo: nenhum erro a vermelho antes de agir. Para o seeding, menos de 4 cliqu
 - Editor de desenho: só o ponto D1. O resto não foi percorrido.
 - M10: a causa do «Não cumprido» não foi confirmada.
 - Estimativas de esforço são indicativas, não medidas.
+
+## 8. Estado (22 dez. 2026)
+
+Todas as fatias U1–U7 estão no `main`. Varrimento e2e completo (14 suites) verde em `c7fcf88`.
+
+| Fatia | PR |
+|---|---|
+| U1.1 G1+P3 | #258 |
+| U1.2 G2+M9 | #259 |
+| U1.3 G7+G8+G6 | #260 |
+| U1.4 P7 (termos) | #261 |
+| U1.5 G5 | #262 |
+| U2.1 estados neutros | #263, #300, #303 |
+| U2.2 jargão e textos | #264 |
+| U3.1 S1 | #266, #282 (CFD) |
+| U3.2 S2+S3+S4 | #268 |
+| U3.3 S6 | #269, #286 |
+| U3.4 S5 | #273, #304 |
+| U3.5 S8+S9 | #279 |
+| U4.1 SE4+SE5+SE6 | #292, #296 |
+| U4.2 SE1+SE2 | #278, #295 |
+| U5.1 M2+M4+M5 | #283 |
+| U5.2 M3 | #284 |
+| U5.3 M6 | #287 |
+| U5.4 M7+M10 | #289 |
+| U6.1 P4 | #285 |
+| U6.2 P5+P6 | #290 |
+| U6.3 G3+G4+S10 (+M8) | #293, #298, #301 |
+| U6.4 P2 | #297 |
+| U7.1 B1 | #291 |
+| U7.2 D1 | #294 |
+
+Correções encontradas pelo caminho: vírgula decimal (#299, #302, #308), tabelas com `tbody` (#305, #307), CSP desktop (#277).
+
+Por verificar ou por fazer:
+
+- B2: só a passagem da U2.2. Falta uma revisão de textos ecrã a ecrã.
+- Sem GPU real nem teste de fumo do Electron com a CSP.
+- Editor de contacto (só em montagens) e tabelas de Calc, Galkeel, PMI e Script: corrigidos no código, não vistos no ecrã.
+- Aviso de vírgula ambígua (#308): visto só no campo Filete. `pow(2,3)` sem espaço também é assinalado; com espaço passa.
+- CFD externo sem setas; legenda de cargas escondida nos resultados; legenda CFD não vista com campo real.
