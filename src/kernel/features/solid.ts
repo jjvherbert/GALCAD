@@ -2,6 +2,7 @@
 import type { EndCondition, ExtrudeFeature, ExtrudeStart, Feature, LoftFeature, RegionRef, RevolveFeature, RibFeature, SweepFeature, Vec3 } from "../../doc/types.ts";
 import { regionKey, resolveRegions } from "../regions.ts";
 import { evalParam } from "../../doc/variables.ts";
+import { startFacePending } from "../../doc/features.ts";
 import { type Region, openGapText } from "../../sketch/profiles.ts";
 import { type Ctx, type SketchResult, type StepReport, type Tool, axisOf, faces as resolveFaces, featureName, modelSize } from "../context.ts";
 import { type Frame, offsetFrame, rotateFrame, to3D } from "../frame.ts";
@@ -169,6 +170,11 @@ function endDistance(ctx: Ctx, e: EndCondition, frame: Frame, n: Vec3, report: S
 function startOffset(ctx: Ctx, from: ExtrudeStart | undefined, frame: Frame, report: StepReport): number {
   if (!from) return 0;
   if (from.type === "offset") return evalParam(from.offset, ctx.scope, "De: desvio");
+  // ainda sem face (acabou de escolher «Face plana»): parte do plano do esboço, com aviso, em vez de falhar
+  if (startFacePending(from)) {
+    report.warnings.push("De: falta escolher a face de início; parte do plano do esboço");
+    return 0;
+  }
   const [face] = resolveFaces(ctx, [from.face], report);
   return planarStartOffset(faceProps(face.face), frame);
 }

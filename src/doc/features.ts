@@ -1,5 +1,5 @@
 // Catálogo de features: nomes, dependências e validação de ordem.
-import type { AxisRef, CadDocument, CurveRef, EndCondition, Feature, FeatureType, PlaneRef, SurfaceTarget, SweepOptions, TopoRef } from "./types.ts";
+import type { AxisRef, CadDocument, CurveRef, EndCondition, ExtrudeStart, Feature, FeatureType, PlaneRef, SurfaceTarget, SweepOptions, TopoRef } from "./types.ts";
 import { pluginKind } from "../plugins/meta.ts";
 
 export const FEATURE_LABELS: Record<FeatureType, string> = {
@@ -52,6 +52,16 @@ export function featureLabel(f: Feature): string {
   }
   if (f.type === "plugin") return pluginKind(f.plugin, f.kind)?.label ?? FEATURE_LABELS.plugin;
   return FEATURE_LABELS[f.type];
+}
+
+/** «De: Face plana» ainda sem face: estado pendente, não erro (o kernel parte do plano do esboço, com aviso). */
+export function startFacePending(from: ExtrudeStart | undefined): boolean {
+  return from?.type === "face" && !from.face.name;
+}
+
+/** Porque é que a feature em edição ainda não se pode aceitar (null = pode). */
+export function confirmBlocked(f: Feature): string | null {
+  return f.type === "extrude" && startFacePending(f.from) ? "Escolha primeiro a face de início" : null;
 }
 
 /** Features cujo sólido-ferramenta pode ser repetido por padrões e espelho. */
