@@ -79,7 +79,7 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
         ))}
       </tbody></table>
       {!inst.length && <p class="muted">Sem instâncias resolvidas.</p>}
-      <p class="field-hint">Só entre faces planas coincidentes; faces curvas (pinos, veios) ainda não são tratadas.</p>
+      <p class="field-hint">Só faces planas coincidentes; faces curvas (pinos, veios) ainda não entram.</p>
     </>
   );
 }
@@ -103,7 +103,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
         onChange={(solver) => up(solver === "openradioss"
           ? { solver, analysis: "dynamic", dynamic: { ...(s.dynamic ?? { duration: 0.001, load: "step" }), scheme: "explicit" }, mesh: { ...s.mesh, order: 1, element: s.mesh.element ?? "hex", integration: "reduced" } }
           : { solver })} />
-      {s.solver === "openradioss" && <p class="field-hint">Explícito, para impacto e choque. O passo de tempo é o estável, calculado pelo solver.</p>}
+      {s.solver === "openradioss" && <p class="field-hint">Passo de tempo: o estável, calculado pelo solver.</p>}
       {s.analysis === "static" && (
         <fieldset class="checklist">
           <legend class="field-label">Não linear</legend>
@@ -142,8 +142,8 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
             : <Field label="Módulo tangente (MPa)"><NumInput value={m.tangent} onValue={(v) => up({ material: { ...m, tangent: v } })} /></Field>}
         </div>
         {s.nonlinear?.plasticity && (curve
-          ? <p class="field-hint">Curva σ–εp com {curve.length} pontos, de {curve[0][0]} a {curve[curve.length - 1][0]} MPa; plástico perfeito depois do último. Edita-se em «Material…».</p>
-          : <p class="field-hint">O módulo tangente de referência é aproximado (≈ E/100). Se a plasticidade for decisiva, use a curva do certificado em «Material…».</p>)}
+          ? <p class="field-hint">Curva σ–εp de {curve[0][0]} a {curve[curve.length - 1][0]} MPa; plástico perfeito depois do último. Edita-se em «Material…».</p>
+          : <p class="field-hint">Módulo tangente de referência aproximado (≈ E/100). Se a plasticidade for decisiva, use a curva do certificado em «Material…».</p>)}
         {m.name === "Personalizado" && <p class="field-hint">Valores alterados aqui só valem neste estudo. Para os reutilizar, guarde-os em «Material…».</p>}
         {m.source && <p class="muted">{m.source}</p>}
       </fieldset>}
@@ -187,7 +187,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
               <PointPick field={`loadcp${i}`} onPick={(point) => setLoad(i, { ...l, point })} />
               <Vec3Input label="F" unit="N" value={l.f ?? [0, 0, 0]} onChange={(f) => setLoad(i, { ...l, f })} />
               <Vec3Input label="M" unit="N·mm" value={l.mo ?? [0, 0, 0]} onChange={(mo) => setLoad(i, { ...l, mo })} />
-              <p class="field-hint">{l.mode === "rigid" ? "Rígido (RBE2): as faces movem-se com o ponto como um corpo rígido." : "Distribuído (RBE3): a carga do ponto reparte-se pelas faces, sem lhes dar rigidez."} Só CalculiX (estrutural).</p>
+              <p class="field-hint">{l.mode === "rigid" ? "As faces movem-se com o ponto como um corpo rígido." : "A carga do ponto reparte-se pelas faces, sem lhes dar rigidez."} Só CalculiX (estrutural).</p>
             </>
           )}
           {l.kind === "pointForce" && (
@@ -552,7 +552,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
       <h3 class="mesh-head">Malha <LiveMeshToggle /></h3>
       {!st.agent.token && (
         <p class="field-hint mesh-agent">
-          <span>A malha é gerada pelo Gmsh, através do agente local, que não está ligado.</span>
+          <span>Agente local desligado: sem ele o Gmsh não gera a malha.</span>
           <button class="small" onClick={() => goToBlocker({ reason: AGENT_HINT, section: "run" })}>Como ligar</button>
         </p>
       )}
@@ -630,7 +630,7 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
           {st.partitionCheck.cuts ? `${pl(st.partitionCheck.cuts, "linha", "linhas")} de corte a violeta no 3D.` : "Nenhuma linha de corte: as partições não dividem o sólido."}
           {st.partitionCheck.warnings.map((w) => <span key={w} class="warn"><br />{w}</span>)}
         </p>}
-        {(m.partitions ?? []).length > 0 && <p class="field-hint">Cortam o sólido em blocos para hexaedros estruturados (ex.: perfil em L cortado nos cantos). Cargas, apoios e refinamentos passam às sub-faces; um corte que falhe é ignorado com aviso.</p>}
+        {(m.partitions ?? []).length > 0 && <p class="field-hint">Blocos para hexaedros estruturados (ex.: perfil em L cortado nos cantos). Cargas, apoios e refinamentos passam às sub-faces; um corte que falhe é ignorado com aviso.</p>}
         {(m.edits ?? []).map((ed, i) => {
           const upd = (x: MeshEditSpec) => set({ edits: (m.edits ?? []).map((y, k) => (k === i ? x : y)) });
           return (
@@ -705,7 +705,7 @@ export function CfdEditor({ s, up, section }: { s: CfdStudy; up: (p: Partial<Cfd
       </>}
       {section === "run" && <>
         <Field label="Iterações"><input type="number" min="10" value={s.iterations} onChange={(e) => up({ iterations: Number((e.target as HTMLInputElement).value) || 500 })} /></Field>
-        <p class="field-hint">Passos do cálculo: mais iterações convergem melhor, mas demoram mais.</p>
+        <p class="field-hint">Mais iterações convergem melhor, mas demoram mais.</p>
       </>}
     </>
   );
