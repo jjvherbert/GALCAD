@@ -69,7 +69,7 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
           <NumInput value={s.contact.mu ?? 0.3} onValue={(v) => up({ contact: { ...s.contact!, mu: v } })} />
         </Field>
       )}
-      <table class="info-table">
+      <table class="info-table"><tbody>
         {inst.map((i) => (
           <tr key={i.path}>
             <td>{i.name}</td>
@@ -77,7 +77,7 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
             <td><button class="small" aria-label={`Alterar material de ${i.name}`} onClick={() => store.set({ showMaterials: true, materialTarget: { path: i.path, name: i.name } })}>Alterar…</button></td>
           </tr>
         ))}
-      </table>
+      </tbody></table>
       {!inst.length && <p class="muted">Sem instâncias resolvidas.</p>}
       <p class="field-hint">Só entre faces planas coincidentes; faces curvas (pinos, veios) ainda não são tratadas.</p>
     </>
