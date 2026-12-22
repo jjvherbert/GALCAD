@@ -91,7 +91,7 @@ function App() {
     "project", "active", "doc", "result", "asmResult", "simResult", "interference", "interferenceFocus", "analysis", "measuring", "dirty", "settings",
     "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature", "hidden",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
-    "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps", "showInsert",
+    "workspace", "sidePanel", "busy", "kernelBusy", "kernelLoaded", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps", "showInsert",
     "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "pmiView", "simView", "simHidden", "simSection", "simShowAll", "liveMesh", "liveMeshError", "agent", "simBusy", "advicePreview",
   );
   const host = useRef<HTMLDivElement>(null);
@@ -359,8 +359,9 @@ function App() {
       {!simWs && kind === "assembly" && st.sidePanel === "bom" && <BomPanel />}
       <footer class="statusbar" data-rebuild={st.rebuildPending ? "pending" : "idle"}>
         {/* texto curto para quem modela; o tempo e o aproveitamento da cache ficam na dica (e em data-reused para os testes) */}
-        <span class={st.busy || st.kernelBusy ? "busy" : ""} title={r && !st.busy && !st.kernelBusy ? `Reconstruído em ${r.ms} ms; ${r.reused} reaproveitadas da reconstrução anterior` : undefined} data-reused={r?.reused}>{st.busy ? "A reconstruir…" : st.kernelBusy ? "Núcleo ocupado…" : r ? "Reconstruído" : "A carregar o núcleo geométrico…"}</span>
-        {st.kernelBusy && <button class="stop" data-role="kernel-stop" title="Cancelar a operação do núcleo (reinicia o núcleo)" onClick={() => store.cancelKernel()}>Parar</button>}
+        <span class={st.busy || st.kernelBusy ? "busy" : ""} title={r && !st.busy && !st.kernelBusy ? `Reconstruído em ${r.ms} ms; ${r.reused} reaproveitadas da reconstrução anterior` : undefined} data-reused={r?.reused}>{!st.kernelLoaded ? "A carregar o núcleo geométrico…" : st.busy ? "A reconstruir…" : st.kernelBusy ? "Núcleo ocupado…" : r ? "Reconstruído" : "Pronto"}</span>
+        {/* enquanto o WASM carrega não há operação para cancelar: «Parar» só reiniciaria o carregamento */}
+        {st.kernelLoaded && st.kernelBusy && <button class="stop" data-role="kernel-stop" title="Cancelar a operação do núcleo (reinicia o núcleo)" onClick={() => store.cancelKernel()}>Parar</button>}
         {errors > 0 && <span class="err">{pl(errors, "feature", "features")} com erro</span>}
         {st.error && <span class="err" role="alert">{st.error}</span>}
         {st.message && <span class="msg">{st.message}</span>}

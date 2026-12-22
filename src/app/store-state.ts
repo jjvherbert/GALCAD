@@ -92,6 +92,8 @@ export interface State {
   busy: boolean;
   /** O worker do núcleo tem pedidos por responder (reconstrução, exportação, análise…): mostra «Parar». */
   kernelBusy: boolean;
+  /** O núcleo já respondeu a um pedido (o WASM carregou): antes disso a barra diz «A carregar» e não mostra «Parar». */
+  kernelLoaded: boolean;
   /** Há uma reconstrução pedida (em espera ou a correr) que ainda não terminou. */
   rebuildPending: boolean;
   error: string | null;
@@ -216,7 +218,7 @@ export const SESSION_KEYS = [
   "advicePreview", "sketchTool", "sketchActive", "sketchDefineBlock",
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [
-  "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "materialTarget", "showNewStudy", "showConvergence", "showMassProps",
+  "workspace", "sidePanel", "busy", "kernelBusy", "kernelLoaded", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "materialTarget", "showNewStudy", "showConvergence", "showMassProps",
   "contextMenu", "contextToolbar", "shortcutBar", "orientationMenu", "gesture", "settings", "materialDb", "materialQuarantine", "userMaterials", "pmiView", "simView", "simHidden", "simShowAll", "liveMesh",
   "liveMeshError", "partitionCheck", "agent", "simBusy", "simProgress", "measuring",
 ] as const satisfies readonly (keyof State)[];
