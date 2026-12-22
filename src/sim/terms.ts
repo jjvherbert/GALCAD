@@ -2,7 +2,7 @@
 // setas, nas faces do 3D e nas mensagens do Verificar. Mudar um nome ou uma cor só aqui.
 import type { FemLoad } from "../doc/study.ts";
 
-export type ConditionKind = FemLoad["kind"] | "inlet" | "outlet";
+export type ConditionKind = FemLoad["kind"] | "inlet" | "outlet" | "freestream";
 
 export interface ConditionTerm {
   /** Nome em todo o lado. */
@@ -30,6 +30,7 @@ export const CONDITION_TERMS: Record<ConditionKind, ConditionTerm> = {
   thermalField: { name: "Campo de temperatura", hint: "tensões térmicas", color: 0xea580c },
   inlet: { name: "Entrada", color: 0x16a34a },
   outlet: { name: "Saída", color: 0xdc2626 },
+  freestream: { name: "Escoamento livre", color: 0x16a34a },
 };
 
 export const conditionName = (k: ConditionKind) => CONDITION_TERMS[k].name;

@@ -28,6 +28,8 @@ export interface LoadGlyph {
   /** Fronteiras do CFD: nome e valor já escritos para a legenda (em vez de «C1 …» e da intensidade). */
   label?: string;
   text?: string;
+  /** Escoamento livre (CFD externo): uma grelha de setas a montante do corpo, no sentido de `vec`. */
+  stream?: true;
 }
 
 /** Grandeza física (as setas só se comparam dentro da mesma). */
@@ -96,10 +98,21 @@ export function loadGlyphs(s: FemStudy, scope: Scope, key: (name: string) => str
 
 /**
  * Setas da entrada e da saída do estudo CFD interno, com o desenho da pressão: na entrada entram no
- * fluido, na saída saem dele. O externo não tem faces de fronteira no corpo (a caixa não se desenha).
+ * fluido, na saída saem dele. O externo não tem faces de fronteira no corpo (a caixa não se desenha):
+ * dá uma só seta de «Escoamento livre», que o 3D desenha como grelha a montante do corpo.
  */
 export function cfdGlyphs(s: CfdStudy, scope: Scope, key: (name: string) => string = (n) => n): LoadGlyph[] {
-  if (s.regime !== "internal") return [];
+  if (s.regime !== "internal") {
+    // Externo: as fronteiras são a caixa (não se desenha); marca-se o escoamento livre a chegar ao corpo.
+    const t = CONDITION_TERMS.freestream;
+    let v: V3;
+    try {
+      v = (s.freestream?.velocity ?? [1, 0, 0]).map((x) => evalExpr(x, scope)) as V3;
+    } catch { return []; }
+    const mag = len(v);
+    if (!(mag > 0)) return [];
+    return [{ kind: "force", index: 0, faces: [], edges: [], vec: v, mag, scale: 1, color: t.color, label: t.name, text: `U∞ ${fmt(mag)} m/s`, stream: true }];
+  }
   const out: LoadGlyph[] = [];
   const inFaces = (s.inlet?.faces ?? []).map((f) => key(f.name));
   if (inFaces.length) {
