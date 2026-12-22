@@ -208,7 +208,7 @@ Objetivo: nenhum erro a vermelho antes de agir. Para o seeding, menos de 4 cliqu
 
 ## 8. Estado (22 dez. 2026)
 
-Todas as fatias U1–U7 estão no `main`. Varrimento e2e completo (14 suites) verde em `c7fcf88`.
+Todas as fatias U1–U7, a passagem B2 e as correções #310–#320 estão no `main`. Varrimento completo verde em `2a9da06`: tsc, lint, build, as 14 suites e2e e o e2e desktop (CSP sem violações).
 
 | Fatia | PR |
 |---|---|
@@ -236,13 +236,17 @@ Todas as fatias U1–U7 estão no `main`. Varrimento e2e completo (14 suites) ve
 | U6.4 P2 | #297 |
 | U7.1 B1 | #291 |
 | U7.2 D1 | #294 |
+| B2 textos ecrã a ecrã | #311 (Calc, Galkeel), #312 (PMI, Script, Conhecimento), #313 (features, esboço), #314 (editores FEM/CFD), #316 (painel de simulação, verificação, convergência, materiais), #318 (desenho, variáveis, linhas de realce) |
 
-Correções encontradas pelo caminho: vírgula decimal (#299, #302, #308), tabelas com `tbody` (#305, #307), CSP desktop (#277).
+Correções encontradas pelo caminho: vírgula decimal (#299, #302, #308), tabelas com `tbody` (#305, #307), CSP desktop (#277), teste de fumo da CSP no Electron (#310), unidade da dilatação térmica (#317), leitura de listas vazias OpenFOAM e histórico SU2 truncado (#315), setas do escoamento livre no CFD externo (#319), rótulos da barra de passos sem reticências (#320).
 
 Por verificar ou por fazer:
 
-- B2: só a passagem da U2.2. Falta uma revisão de textos ecrã a ecrã.
-- Sem GPU real nem teste de fumo do Electron com a CSP.
+- B2 feito, mas dicas novas não vistas no ecrã: qualidade da malha nos resultados, painel CFD, RBE2/RBE3, curva plástica, passo explícito, partição, «Apagar face».
+- Teste de fumo da CSP no Electron existe (#310); não testado contra uma violação forçada nem na app empacotada. Sem GPU real.
 - Editor de contacto (só em montagens) e tabelas de Calc, Galkeel, PMI e Script: corrigidos no código, não vistos no ecrã.
 - Aviso de vírgula ambígua (#308): visto só no campo Filete. `pow(2,3)` sem espaço também é assinalado; com espaço passa.
-- CFD externo sem setas; legenda de cargas escondida nos resultados; legenda CFD não vista com campo real.
+- Legenda de cargas escondida nos resultados: intencional (#168). Legenda CFD vista com um campo real (`cfdView` de teste), sem solver OpenFOAM/SU2 real.
+- SU2 não devolve campo para o 3D: sem cores nem legenda nos resultados SU2.
+- Tabela do Galkeel por ver: falta o submódulo `vendor/galkeel-calculadora`. Polar do Calc sem XFOIL.
+- `tests/sketch-snap-perf.test.ts` falhou uma vez por tempo (2,8 ms > 2 ms) e passou à segunda.
