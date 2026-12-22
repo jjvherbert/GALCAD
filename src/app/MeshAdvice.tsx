@@ -65,7 +65,7 @@ export function MeshAdvicePanel({ s, quality }: { s: FemStudy; quality: MeshRepo
   // sair do painel apaga os fantasmas
   useEffect(() => () => store.set({ advicePreview: null }), []);
 
-  if (!part) return <p class="field-hint">As sugestões da malha ainda só existem para peças (numa montagem, abra a peça).</p>;
+  if (!part) return <p class="field-hint">Sugestões da malha só para peças: numa montagem, abra a peça.</p>;
   if (error) return <p class="error-text">Sugestões da malha: {error}</p>;
   if (!advice) return <p class="muted">A avaliar a malha…</p>;
 
