@@ -22,10 +22,14 @@ async function main() {
     let p = app.windows().find((w) => w.url().startsWith("http://127.0.0.1"));
     while (!p) { const w = await app.waitForEvent("window", { timeout: 120000 }); await w.waitForLoadState("domcontentloaded").catch(() => {}); if (w.url().startsWith("http://127.0.0.1")) p = w; else p = app.windows().find((x) => x.url().startsWith("http://127.0.0.1")); }
     const logs = []; p.on("pageerror", (e) => logs.push(e.message));
+    // violações da política de segurança (CSP): o Chromium regista-as na consola
+    const csp = []; p.on("console", (m) => { if (/Content Security Policy|Refused to (load|execute|connect|apply|create)/i.test(m.text())) csp.push(m.text()); });
     await p.waitForLoadState("domcontentloaded");
     check("ecrã de arranque com a marca mostrado", (await app.evaluate(() => global.galcadSplash)) === "shown");
     const desk = await p.evaluate(() => window.cadDesktop);
     check("agente embutido injetado (endereço e token)", !!desk?.agent?.url?.startsWith("http://127.0.0.1:") && /^[0-9a-f]{32}$/.test(desk.agent.token), JSON.stringify(desk?.agent?.url));
+    const hdr = await p.evaluate(async () => (await fetch(location.href)).headers.get("content-security-policy") ?? "");
+    check("página servida com a política de segurança (CSP)", /default-src 'self'/.test(hdr) && /object-src 'none'/.test(hdr), hdr.slice(0, 80));
     check("a página não tem Node", await p.evaluate(() => typeof require === "undefined" && typeof process === "undefined"));
     await p.evaluate((t) => { localStorage.clear(); localStorage.setItem("cad-prototipo:autosave", t); }, fs.readFileSync(path.join(__dirname, "fixtures/simulacao.cadp.json"), "utf8"));
     await p.reload();
@@ -44,6 +48,7 @@ async function main() {
     check("consola calculada na app: flecha ≈ 0,192 mm", Math.abs(d - 0.192) < 0.01, t.slice(0, 160));
     await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-desktop.png") });
     check("sem erros na página", logs.length === 0, logs.join(" | "));
+    check("sem violações da política de segurança", csp.length === 0, csp.slice(0, 3).join(" | "));
   } finally {
     await app.close();
   }
