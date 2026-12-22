@@ -1,5 +1,5 @@
 // Aplicar o valor de filete/deslocamento e gravar cotas editadas do editor de esboço 2D.
-import { evalExpr } from "../doc/expr.ts";
+import { evalExpr, type ExprKind } from "../doc/expr.ts";
 import { type ChamferSpec, sketchChamfer } from "../sketch/chamfer.ts";
 import { nearParallelNote, offset, sketchFillet } from "../sketch/modify.ts";
 import { type CircularPattern, type LinearPattern, type PatternSpec, sketchPattern } from "../sketch/pattern.ts";
@@ -39,22 +39,39 @@ export function patternPrompt(pkind: "linear" | "circular", at: [number, number]
   return { kind: "pattern", at, text: lv.pattern, target: [...sel, ref], pkind, pmode, text2: patternValueFor(pkind, pmode, lv), flip: false };
 }
 
+type Scope = (n: string) => number | undefined;
+/** Comprimento escrito numa caixa do esboço: «30°» é recusado (os números sem unidade são mm). */
+const len = (t: string, scope: Scope, subject = "Esta distância") => evalExpr(t, scope, { expect: "length", subject });
+/** Ângulo escrito numa caixa do esboço: «10 mm» é recusado (os números sem unidade são graus). */
+const ang = (t: string, scope: Scope) => evalExpr(t, scope, { expect: "angle", subject: "Este campo" });
+
+/** Grandeza de uma cota: o ângulo em graus, todas as outras (distância, raio, diâmetro, arco) em mm. */
+export const dimKind = (type: string): ExprKind => (type === "angle" ? "angle" : "length");
+
+/** Erro de tipo do texto de uma cota enquanto se escreve (só se a expressão já for válida; texto a meio não dá erro). */
+export function dimKindError(text: string, type: string, scope: Scope): string | null {
+  const t = text.trim();
+  if (!t) return null;
+  try { evalExpr(t, scope); } catch { return null; }
+  try { evalExpr(t, scope, { expect: dimKind(type), subject: "Esta cota" }); return null; } catch (e) { return (e as Error).message; }
+}
+
 /** Especificação da repetição a partir do pedido. */
-export function patternSpecOf(p: Prompt, scope: (n: string) => number | undefined): PatternSpec {
+export function patternSpecOf(p: Prompt, scope: Scope): PatternSpec {
   const n = evalExpr(p.text, scope), ref = p.target[p.target.length - 1];
   if (p.pkind === "circular") {
     const mode = (p.pmode ?? "full") as CircularMode;
-    const angle = mode === "full" ? undefined : evalExpr(p.text2 ?? "0", scope) * (p.flip ? -1 : 1);
+    const angle = mode === "full" ? undefined : ang(p.text2 ?? "0", scope) * (p.flip ? -1 : 1);
     return { kind: "circular", n, mode, angle, center: ref };
   }
-  return { kind: "linear", n, mode: (p.pmode ?? "spacing") as LinearMode, value: Math.abs(evalExpr(p.text2 ?? "0", scope)), dir: ref, flip: p.flip };
+  return { kind: "linear", n, mode: (p.pmode ?? "spacing") as LinearMode, value: Math.abs(len(p.text2 ?? "0", scope)), dir: ref, flip: p.flip };
 }
 
 /** Especificação do chanfro a partir do pedido (o segundo valor é o ângulo ou a segunda distância). */
-export function chamferSpecOf(p: Prompt, scope: (n: string) => number | undefined): ChamferSpec {
-  const d = Math.abs(evalExpr(p.text, scope));
-  if (p.mode === "angle") return { mode: "angle", d, angle: Math.abs(evalExpr(p.text2 ?? "45", scope)) };
-  if (p.mode === "two") return { mode: "two", d1: d, d2: Math.abs(evalExpr(p.text2 ?? p.text, scope)) };
+export function chamferSpecOf(p: Prompt, scope: Scope): ChamferSpec {
+  const d = Math.abs(len(p.text, scope));
+  if (p.mode === "angle") return { mode: "angle", d, angle: Math.abs(ang(p.text2 ?? "45", scope)) };
+  if (p.mode === "two") return { mode: "two", d1: d, d2: Math.abs(len(p.text2 ?? p.text, scope)) };
   return { mode: "equal", d };
 }
 
@@ -78,7 +95,8 @@ export function applyPromptIn(c: CmdCtx) {
   if (!prompt) return;
   let v: number, spec: ChamferSpec | null = null, pat: PatternSpec | null = null;
   try {
-    v = evalExpr(prompt.text, scope);
+    // `text` é o número de instâncias na repetição; nos outros pedidos é um comprimento
+    v = prompt.kind === "pattern" ? evalExpr(prompt.text, scope) : len(prompt.text, scope, prompt.kind === "fillet" ? "O raio" : "Esta distância");
     if (prompt.kind === "chamfer") spec = chamferSpecOf(prompt, scope);
     if (prompt.kind === "pattern") pat = patternSpecOf(prompt, scope);
   } catch (e) { setMsg((e as Error).message); return; }
@@ -119,7 +137,8 @@ export function saveDimIn(c: CmdCtx) {
   if (!dimEdit) return;
   const text = dimEdit.text.trim();
   try {
-    const val = evalExpr(text, scope);
+    const type = draft.constraints.find((k) => k.id === dimEdit.id)?.type;
+    const val = evalExpr(text, scope, type ? { expect: dimKind(type), subject: "Esta cota" } : {});
     if (!(val > 0) && !text.startsWith("-")) throw new Error("O valor tem de ser positivo");
     const num = Number(text.replace(",", "."));
     const value = Number.isFinite(num) && /^[-+]?[\d.,]+$/.test(text) ? num : text;

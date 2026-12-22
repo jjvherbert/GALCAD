@@ -67,13 +67,14 @@ test("ExprInput: ida e volta de um número simples pelo texto mostrado", () => {
   for (const v of [0, 0.25, -1.5, 1 / 3, 7.85e-9, 1e21, 210000]) assert.equal(parseExpr(exprText(v)), v, String(v));
 });
 
-test("ambiguousComma: vírgula colada entre algarismos é assinalada («max(1,5, 2)» daria 5 sem aviso)", () => {
+test("ambiguousComma: vírgula colada entre algarismos dentro de parênteses é assinalada («max(1,5, 2)» daria 5 sem aviso)", () => {
   assert.equal(evalExpr("max(1,5, 2)"), 5); // o avaliador aceita-a como separador: por isso a caixa tem de avisar
   assert.equal(ambiguousComma("max(1,5, 2)"), "1,5");
   assert.equal(ambiguousComma("max(-1,5, 2)"), "1,5");
   assert.equal(ambiguousComma("atan2(1,1)"), "1,1");
-  assert.equal(ambiguousComma("L*2,5"), "2,5");
-  assert.equal(ambiguousComma("2,5 cm"), "2,5");
+  // fora de parênteses a vírgula é decimal (pt-PT): não é ambígua
+  assert.equal(ambiguousComma("L*2,5"), undefined);
+  assert.equal(ambiguousComma("2,5 cm"), undefined);
   assert.equal(ambiguousComma("min(L, 12,75)"), "12,75");
 });
 

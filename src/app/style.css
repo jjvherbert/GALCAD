@@ -274,6 +274,7 @@ table.plies tr.invalid td.ply-label { color: var(--bad); }
 .dim.conflict .dimtext { fill: var(--bad); }
 .dim-input { position: absolute; transform: translate(-10px, -28px); display: flex; gap: 2px; background: var(--panel); border: 1px solid var(--accent); border-radius: 6px; padding: 2px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.2); }
 .dim-input input { width: 110px; }
+.dim-err { position: absolute; top: calc(100% + 4px); left: 0; width: max-content; max-width: 280px; padding: 3px 6px; border-radius: 4px; background: var(--panel); border: 1px solid var(--bad); color: var(--bad); font-size: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.2); }
 
 @media (max-width: 800px) {
   .main { flex-direction: column; }

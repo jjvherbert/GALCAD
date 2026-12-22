@@ -252,7 +252,8 @@ function sketchPrimitives(sketch: Pick<SketchFeature, "entities" | "constraints"
     let value: number | undefined;
     if (DIMENSION_TYPES.has(c.type)) {
       try {
-        value = evalExpr(c.value ?? measure(ents, c), scope);
+        // «30°» numa cota de distância (ou «10 mm» num ângulo) é erro desta cota, não um valor convertido
+        value = evalExpr(c.value ?? measure(ents, c), scope, { expect: c.type === "angle" ? "angle" : "length", subject: "Esta cota" });
       } catch (e) {
         valueErrors[c.id] = (e as Error).message;
         continue;
