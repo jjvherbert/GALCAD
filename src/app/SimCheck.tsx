@@ -19,8 +19,8 @@ export function CheckPanel({ s, assembly, up }: { s: Study; assembly: boolean; u
   const used = fem ? usedFeatures(fem) : [];
   return (
     <>
-      <p class="field-hint">O que falta bloqueia o cálculo; os avisos não. Clique num item para ir à secção onde se corrige.</p>
-      {items.length === 0 && <div class="kw-item ok"><b>✓ Sem problemas</b><p class="muted">Nada a assinalar nos dados do modelo (não substitui a verificação da malha e da convergência).</p></div>}
+      <p class="field-hint">O que falta bloqueia o cálculo; os avisos não. Clique num item para o corrigir.</p>
+      {items.length === 0 && <div class="kw-item ok"><b>✓ Sem problemas</b><p class="muted">Dados do modelo sem falhas; a malha e a convergência verificam-se à parte.</p></div>}
       <ul class="check-list">
         {items.map((i, k) => (
           <li key={k} class={`chk chk-${i.level}${i.level === "erro" && !tried ? " todo" : ""}`}>
@@ -56,7 +56,7 @@ export function CheckPanel({ s, assembly, up }: { s: Study; assembly: boolean; u
               ))}
             </tbody>
           </table>
-          <p class="field-hint">● = usado neste estudo. A matriz descreve o que os adaptadores deste software implementam e verificam, não tudo o que cada solver sabe fazer.</p>
+          <p class="field-hint">● = usado neste estudo. A matriz mostra o que a GALCAD implementa e verifica em cada solver, não tudo o que o solver sabe fazer.</p>
         </details>
       )}
     </>

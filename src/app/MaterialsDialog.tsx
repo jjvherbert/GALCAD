@@ -170,7 +170,7 @@ export function MaterialsDialog() {
         <h2>{target ? `Material de ${target.name}` : "Material do estudo"}</h2>
         <p class="muted">
           {current ? <>Atual: <b>{current.name}</b>{target && !own ? " (o do estudo)" : ""}. </> : null}
-          Escolha na lista e clique em «Atribuir» (ou duplo clique). Os seus materiais ficam neste browser; o estudo guarda uma cópia, por isso editá-los não altera estudos já feitos.
+          Escolha e clique em «Atribuir» (ou duplo clique). Os seus materiais ficam neste browser; o estudo guarda uma cópia, por isso editá-los não altera estudos feitos.
         </p>
         <div class="mat-body">
           <div class="mat-list">
@@ -205,7 +205,7 @@ export function MaterialsDialog() {
               <>
                 <h3>{current.name} <small class="muted">(atual)</small></h3>
                 <MatProps m={current} />
-                <p class="muted">Não está na biblioteca: foi alterado no painel do estudo ou vem de outro computador. Guarde-o para o reutilizar noutros estudos.</p>
+                <p class="muted">Não está na biblioteca (alterado no painel do estudo ou vindo de outro computador). Guarde-o para o reutilizar.</p>
                 <div class="actions"><span class="grow" /><button onClick={() => open(null, { ...toDraft(current), name: copyName(current.name) })}>Guardar nos meus materiais</button></div>
               </>
             ) : <p class="muted">Escolha um material da lista, ou crie um novo.</p>) : (
