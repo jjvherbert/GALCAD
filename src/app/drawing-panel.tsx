@@ -101,7 +101,7 @@ export function DrawingPanel({ d }: { d: DrawingDoc }) {
             <span class="ic">▭</span><span class="name">{v.name}</span><span class="muted">{v.kind === "model" ? ORIENT.find((o) => o[0] === v.orientation)?.[1] : { projected: "Projetada", section: "Corte", detail: "Pormenor", auxiliary: "Auxiliar" }[v.kind]}</span>
           </li>
         ))}
-        {!d.views.length && <li class="muted">Sem vistas. Escolha o modelo e use "Colocar vista" ou "3 vistas + iso".</li>}
+        {!d.views.length && <li class="muted">Sem vistas. Escolha o modelo e use «Colocar vista» ou «3 vistas + iso».</li>}
       </ul>
       {selView && <ViewProps d={d} v={selView} />}
       {selAnn && <AnnProps d={d} a={selAnn} res={st.drawingResult} />}

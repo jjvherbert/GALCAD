@@ -489,7 +489,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
           {sel.length > 0 && <button title="Apagar a seleção (Delete)" onClick={remove}><span class="lb">Apagar</span></button>}
         </div>}
         <div class="sk-confirm" role="group" aria-label="Terminar o esboço">
-          <button class="ok" onClick={() => store.exitSketch(true)} title="Guardar o esboço e sair (como o ✓ do SolidWorks)"><span class="ic">✓</span><span>Sair do esboço</span></button>
+          <button class="ok" onClick={() => store.exitSketch(true)} title="Guardar o esboço e sair"><span class="ic">✓</span><span>Sair do esboço</span></button>
           <button class="no" onClick={() => store.exitSketch(false)} title="Descartar as alterações e sair"><span class="ic">✕</span><span>Cancelar</span></button>
         </div>
         {entitySel.length > 0 && (
