@@ -159,7 +159,7 @@ async function main() {
       await p.click(`${CM} button:has-text('Material…')`);
       check("menu: Material… abre os materiais do estudo", (await p.locator(".modal.materials").count()) === 1 && /Atribuir ao estudo/.test(await p.textContent(".modal.materials")));
       await p.keyboard.press("Escape");
-      await p.waitForSelector(".modal.materials", { state: "detached", timeout: 3000 }).catch(() => {});
+      await p.waitForSelector(".modal.materials", { state: "detached", timeout: 3000 });
     }
     await node("Resolver");
     const [dl] = await Promise.all([p.waitForEvent("download"), p.click(`${P} button:has-text('Exportar caso')`)]);
