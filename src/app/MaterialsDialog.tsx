@@ -78,7 +78,7 @@ function MatProps({ m }: { m: SimMaterial }) {
     <>
       <table class="info-table mat-props"><tbody>
         {FIELDS.filter(([k]) => m[k] !== undefined).map(([k, label, unit, scale]) => (
-          <tr key={k}><td>{label}</td><td>{show(m[k], scale)} {unit}</td></tr>
+          <tr key={k}><td>{label}</td><td>{show(m[k], scale)}{unit.startsWith("10") ? " × " : " "}{unit}</td></tr>
         ))}
         {!!m.plasticCurve?.length && <tr><td>Curva plástica σ–εp</td><td>{m.plasticCurve.length} pontos</td></tr>}
       </tbody></table>
