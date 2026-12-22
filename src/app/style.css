@@ -188,12 +188,15 @@ table.plies tr.invalid td.ply-label { color: var(--bad); }
 /* editor de esboço */
 .sketch-editor { position: absolute; inset: 0; display: flex; flex-direction: column; background: transparent; }
 .sk-toolbar { position: absolute; z-index: 5; right: 12px; bottom: 12px; max-width: calc(100% - 24px); display: flex; gap: 4px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-.sk-relations { position: absolute; z-index: 5; top: 8px; left: 8px; right: 8px; width: fit-content; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
+/* barra de relações junto à seleção: a posição (left/top) vem do editor, acima e à direita da seleção */
+.sk-relations { position: absolute; z-index: 5; display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); white-space: nowrap; }
+.sk-relations button { width: 28px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center; border-color: transparent; background: transparent; border-radius: 6px; }
+.sk-relations button:hover { background: var(--accent-soft); }
 .sk-toolbar button { display: flex; gap: 4px; align-items: center; }
 .sk-toolbar .ic { font-size: 15px; }
 .sk-toolbar .sk-opt { display: flex; gap: 4px; align-items: center; white-space: nowrap; font-size: 12px; padding: 0 4px; }
 .sk-toolbar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
-.sk-relations button .glyph { font-weight: 700; color: var(--accent); }
+.sk-relations button .glyph { font-weight: 700; font-size: 14px; color: var(--accent); }
 .sk-canvas { flex: 1; position: relative; overflow: hidden; touch-action: none; }
 .sk-canvas svg { display: block; user-select: none; }
 .sk-canvas svg.tool-select { cursor: default; }
@@ -950,7 +953,7 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .sk-confirm .no { background: var(--panel); border-color: #dc2626; } .sk-confirm .no .ic { background: #dc2626; }
 .sk-confirm button:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(10, 36, 100, .26); }
 /* ecrã estreito: a barra de relações não cabe ao lado do ✓/✕ — desce para baixo deles */
-@media (max-width: 720px) { .sk-relations { top: 92px; } .sk-problems { bottom: 60px; } }
+@media (max-width: 720px) { .sk-problems { bottom: 60px; } }
 
 /* convergência da malha: gráficos, tabelas e exportações */
 .conv-plan { margin: 4px 0; padding: 4px 8px; border-radius: 8px; background: var(--accent-soft); font-size: 12px; }

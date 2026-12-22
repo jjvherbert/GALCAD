@@ -56,8 +56,8 @@ export function Popup({ at, children, label }: { at: [number, number]; children:
   );
 }
 
-export const Item = ({ label, keys, onClick, disabled }: { label: string; keys?: string; onClick: () => void; disabled?: boolean }) => (
-  <button role="menuitem" disabled={disabled} onClick={() => { store.closeOverlays(); onClick(); }}>
+export const Item = ({ label, keys, onClick, disabled, title }: { label: string; keys?: string; onClick: () => void; disabled?: boolean; title?: string }) => (
+  <button role="menuitem" disabled={disabled} title={title} onClick={() => { store.closeOverlays(); onClick(); }}>
     <span>{label}</span>{keys && <kbd>{keys}</kbd>}
   </button>
 );
