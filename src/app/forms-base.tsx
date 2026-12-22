@@ -6,7 +6,7 @@ import { evalExpr } from "../doc/expr.ts";
 import { refLabel, topoLabel } from "../doc/topo-label.ts";
 import { type Pick, pickHandlers, store, useStoreKeys } from "./store.ts";
 import { commandViewport } from "./commands.ts";
-import { exprText, numText, parseExpr, parseNum } from "./num-text.ts";
+import { ambiguousComma, exprText, numText, parseExpr, parseNum } from "./num-text.ts";
 import { asmFaceKey } from "./contact-colors.ts";
 
 /** Operações booleanas de um corpo novo sobre o existente. */
@@ -44,7 +44,10 @@ export function ExprInput({ label, value, onChange, unit = "mm", allowEmpty, fre
     try {
       // `free`: variáveis livres (p. ex. x, y, z num campo) — valida a expressão com 0 e não mostra o valor
       const v = evalExpr(typeof value === "number" ? value : text, (n) => (free?.includes(n) ? 0 : st.result?.variables.values[n]));
-      if (typeof value === "string" && !free?.length && !/^[-+]?[\d.]+$/.test(text)) shown = `= ${fmt(v)} ${unit}`;
+      // «max(1,5, 2)» avalia sem erro mas não diz o que se queria: a vírgula colada a algarismos é ambígua
+      const amb = typeof value === "string" ? ambiguousComma(text) : undefined;
+      if (amb) err = `«${amb}» é ambíguo · nas expressões o decimal é ponto (2.5) e os argumentos separam-se com «, »`;
+      else if (typeof value === "string" && !free?.length && !/^[-+]?[\d.]+$/.test(text)) shown = `= ${fmt(v)} ${unit}`;
     } catch (e) {
       // «2,5 cm» ou «L*2,5»: a vírgula decimal só vale num número simples
       err = (e as Error).message + (text.includes(",") ? " · nas expressões o decimal é ponto (2.5)" : "");

@@ -1,7 +1,7 @@
 // Caixa numérica simples: mostra vírgula decimal e o texto mostrado volta a dar o mesmo número.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { exprText, numText, parseExpr, parseNum } from "../src/app/num-text.ts";
+import { ambiguousComma, exprText, numText, parseExpr, parseNum } from "../src/app/num-text.ts";
 import { evalExpr } from "../src/doc/expr.ts";
 
 test("numText: vírgula decimal, sem separador de milhares nem arredondamento", () => {
@@ -65,4 +65,19 @@ test("parseExpr: a vírgula das funções continua a separar argumentos", () => 
 
 test("ExprInput: ida e volta de um número simples pelo texto mostrado", () => {
   for (const v of [0, 0.25, -1.5, 1 / 3, 7.85e-9, 1e21, 210000]) assert.equal(parseExpr(exprText(v)), v, String(v));
+});
+
+test("ambiguousComma: vírgula colada entre algarismos é assinalada («max(1,5, 2)» daria 5 sem aviso)", () => {
+  assert.equal(evalExpr("max(1,5, 2)"), 5); // o avaliador aceita-a como separador: por isso a caixa tem de avisar
+  assert.equal(ambiguousComma("max(1,5, 2)"), "1,5");
+  assert.equal(ambiguousComma("max(-1,5, 2)"), "1,5");
+  assert.equal(ambiguousComma("atan2(1,1)"), "1,1");
+  assert.equal(ambiguousComma("L*2,5"), "2,5");
+  assert.equal(ambiguousComma("2,5 cm"), "2,5");
+  assert.equal(ambiguousComma("min(L, 12,75)"), "12,75");
+});
+
+test("ambiguousComma: chamadas legítimas passam", () => {
+  for (const t of ["max(1, 5, 2)", "max(a,b)", "max(L1, 2)", "max(L1,2)", "max(x_2,3)", "max(1.5,2)", "pow(L,2)",
+    "max(1e3,2)", "if(L > 1, 2.5, 3)", "L/2", "10 cm", ""]) assert.equal(ambiguousComma(t), undefined, t);
 });

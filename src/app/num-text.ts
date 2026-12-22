@@ -28,3 +28,11 @@ export function parseExpr(t: string): Expr {
   const n = /^[-+]?(\d+[.,]?\d*|[.,]\d+)(e[-+]?\d+)?$/i.test(s) ? parseNum(s) : undefined;
   return n ?? t;
 }
+
+/** Vírgula colada entre algarismos numa expressão («max(1,5, 2)»): o avaliador lê-a como separador de argumentos,
+ *  mas quem escreve vírgula decimal queria 1.5 — o valor sairia errado sem aviso. Devolve o pedaço suspeito
+ *  («1,5») ou `undefined`. Só conta um inteiro (sem ponto nem expoente, e não o fim de um nome como «L1») colado
+ *  a outro algarismo; «max(1, 5)», «max(a,b)», «max(L1, 2)» e «max(1.5,2)» passam. */
+export function ambiguousComma(t: string): string | undefined {
+  return /(?<![\p{L}\p{N}_.])\d+,\d+/u.exec(t)?.[0];
+}
