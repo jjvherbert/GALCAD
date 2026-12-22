@@ -311,44 +311,55 @@ test("CalculiX: convergência da malha da consola (GCI) com tetraedros lineares"
   assert.equal(r.cells, c.meshes[0].cells);
 });
 
-test("CalculiX: plasticidade bilinear em tração uniaxial (ε = σ/E + (σ − σy)/Hp)", { skip: !hasFem && "Gmsh/CalculiX não instalados", timeout: 300000 }, async () => {
+/** Tração uniaxial com deslocamento imposto e NLGEOM (sempre ligado com plasticidade estática): λ = 1 + u/L,
+ *  ε = ln λ (logarítmica) e σ verdadeira; a curva σ–εp é lida como tensão verdadeira × deformação plástica
+ *  logarítmica. `sigmaOf` inverte σ/E + εp(σ) = ε; a reação é F = σ·A0·J/λ, com J = exp((1 − 2ν)·σ/E). */
+async function uniaxialPlastic(material: FemStudy["material"], u: number, sigmaOf: (eps: number) => number, epOf: (s: number) => number) {
   const { doc, face } = await bar();
-  // apoios de simetria (sem restrição lateral): estado de tensão uniforme σ = F/A
+  // apoios de simetria (sem restrição lateral): estado de tensão uniforme
   const sym: FemStudy["loads"] = [{ kind: "displacement", faces: [face(0, 0)], ux: 0 }, { kind: "displacement", faces: [face(1, 0)], uy: 0 }, { kind: "displacement", faces: [face(2, 0)], uz: 0 }];
-  const E = 210000, sy = 235, Et = 2100, Hp = (E * Et) / (E - Et), sigma = 300;
-  const r = await (await solve(doc, fem({ mesh: { size: 5, order: 2, curvature: 0 }, nonlinear: { plasticity: true, increments: 6 }, loads: [...sym, { kind: "force", faces: [face(0, 100)], f: [sigma * 100, 0, 0] }] }))).run();
+  const r = await (await solve(doc, fem({ material, mesh: { size: 5, order: 2, curvature: 0 }, nonlinear: { plasticity: true, increments: 6 }, loads: [...sym, { kind: "displacement", faces: [face(0, 100)], ux: u }] }))).run();
   const f = r.fem!;
-  const eps = sigma / E + (sigma - sy) / Hp;
-  const tip = f.positions.reduce<number[]>((a, _, i) => (i % 3 === 0 && Math.abs(f.positions[i] - 100) < 1e-6 ? [...a, f.displacements[0].values[i]] : a), []);
-  near(tip.reduce((a, b) => a + b, 0) / tip.length, eps * 100, 0.005);
+  const L = 100, A0 = 100, nu = material.nu, E = material.E;
+  const sig = (uu: number) => sigmaOf(Math.log(1 + uu / L));
+  const force = (uu: number) => { const s = sig(uu); return (s * A0 * Math.exp(((1 - 2 * nu) * s) / E)) / (1 + uu / L); };
   const peeq = f.fields.find((x) => /plástica/.test(x.name))!.values;
-  near(peeq.reduce((a, b) => a + b, 0) / peeq.length, (sigma - sy) / Hp, 0.01);
-  near(Math.max(...f.fields.find((x) => /von Mises/.test(x.name))!.values), sigma, 0.005);
-  // curva carga–deslocamento: elástica até σy (u = σ·L/E), depois com a inclinação de Et
-  assert.equal(f.history.length, 6);
-  assert.ok(Math.abs(f.history.at(-1)!.time - 1) < 1e-9);
-  const h1 = f.history[0]; // 50 MPa: ainda elástico
-  near(h1.umax, (sigma / 6) * 100 / E, 0.02);
-  near(-h1.reaction![0], sigma * 100 / 6, 1e-5);
-  assert.ok(r.metrics.some((m) => m.key === "peeq"));
+  const mises = f.fields.find((x) => /von Mises/.test(x.name))!.values;
+  const mean = (v: ArrayLike<number>) => Array.from(v).reduce((a, b) => a + b, 0) / v.length;
+  const R = f.groupReactions!.find((g) => g.group === "L4_DISPLACEMENT")!.f[0]!;
+  return { r, f, sigma: sig(u), ep: epOf(sig(u)), F: force(u), peeqMean: mean(peeq), misesMean: mean(mises), misesMax: Math.max(...mises), R };
+}
+
+test("CalculiX: plasticidade bilinear em tração uniaxial (NLGEOM, ε = ln λ = σ/E + (σ − σy)/Hp)", { skip: !hasFem && "Gmsh/CalculiX não instalados", timeout: 300000 }, async () => {
+  const E = 210000, sy = 235, Et = 2100, Hp = (E * Et) / (E - Et);
+  const sigmaOf = (eps: number) => (eps <= sy / E ? E * eps : (eps + sy / Hp) / (1 / E + 1 / Hp));
+  const epOf = (s: number) => Math.max(0, (s - sy) / Hp);
+  const v = await uniaxialPlastic({ ...SIM_MATERIALS[0] }, 3, sigmaOf, epOf);
+  near(v.peeqMean, v.ep, 0.01);
+  near(v.misesMean, v.sigma, 0.005);
+  near(v.misesMax, v.sigma, 0.01);
+  near(Math.abs(v.R), v.F, 0.005);
+  // 6 incrementos iguais do deslocamento imposto (o máximo inclui a contração lateral, < 1 %)
+  assert.equal(v.f.history.length, 6);
+  assert.ok(Math.abs(v.f.history.at(-1)!.time - 1) < 1e-9);
+  for (const h of v.f.history) assert.ok(h.umax >= 3 * h.time - 1e-9 && h.umax < 3 * h.time * 1.01, `${h.time}: ${h.umax}`);
+  assert.ok(v.r.metrics.some((m) => m.key === "peeq"));
 });
 
-test("CalculiX: plasticidade multilinear em tração uniaxial (εp interpolado na curva σ–εp)", { skip: !hasFem && "Gmsh/CalculiX não instalados", timeout: 300000 }, async () => {
-  const { doc, face } = await bar();
-  const sym: FemStudy["loads"] = [{ kind: "displacement", faces: [face(0, 0)], ux: 0 }, { kind: "displacement", faces: [face(1, 0)], uy: 0 }, { kind: "displacement", faces: [face(2, 0)], uz: 0 }];
-  const E = 210000, sigma = 300;
-  const material = { ...SIM_MATERIALS[0], tangent: undefined, plasticCurve: [[235, 0], [270, 0.01], [320, 0.05]] as [number, number][] };
-  // εp(σ) por interpolação linear entre os pontos da curva
-  const ep = (s: number) => (s <= 270 ? ((s - 235) / 35) * 0.01 : 0.01 + ((s - 270) / 50) * 0.04);
-  const r = await (await solve(doc, fem({ material, mesh: { size: 5, order: 2, curvature: 0 }, nonlinear: { plasticity: true, increments: 6 }, loads: [...sym, { kind: "force", faces: [face(0, 100)], f: [sigma * 100, 0, 0] }] }))).run();
-  const f = r.fem!;
-  const tip = f.positions.reduce<number[]>((a, _, i) => (i % 3 === 0 && Math.abs(f.positions[i] - 100) < 1e-6 ? [...a, f.displacements[0].values[i]] : a), []);
-  near(tip.reduce((a, b) => a + b, 0) / tip.length, (sigma / E + ep(sigma)) * 100, 0.005);
-  const peeq = f.fields.find((x) => /plástica/.test(x.name))!.values;
-  near(peeq.reduce((a, b) => a + b, 0) / peeq.length, ep(sigma), 0.01);
-  // incremento 5 (250 MPa) cai no 1.º troço da curva: confirma a interpolação, não só o último ponto
-  assert.equal(f.history.length, 6);
-  near(f.history[4].umax, (250 / E + ep(250)) * 100, 0.02);
+test("CalculiX: plasticidade multilinear em tração uniaxial (NLGEOM, εp interpolado na curva σ–εp)", { skip: !hasFem && "Gmsh/CalculiX não instalados", timeout: 300000 }, async () => {
+  const E = 210000;
+  const curve: [number, number][] = [[235, 0], [270, 0.01], [320, 0.05]];
+  const material = { ...SIM_MATERIALS[0], tangent: undefined, plasticCurve: curve };
+  // εp(σ) por interpolação linear entre os pontos da curva (extrapolação linear além do último)
+  const epOf = (s: number) => (s <= 235 ? 0 : s <= 270 ? ((s - 235) / 35) * 0.01 : 0.01 + ((s - 270) / 50) * 0.04);
+  const sigmaOf = (eps: number) => { let lo = 0, hi = 1000; for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (m / E + epOf(m) < eps) lo = m; else hi = m; } return (lo + hi) / 2; };
+  const v = await uniaxialPlastic(material, 3, sigmaOf, epOf);
+  near(v.peeqMean, v.ep, 0.01);
+  near(v.misesMean, v.sigma, 0.005);
+  near(Math.abs(v.R), v.F, 0.005);
+  // o estado final (σ ≈ 293 MPa) cai no 2.º troço da curva: εp acumula o 1.º troço inteiro e parte do 2.º
+  assert.ok(v.sigma > 270 && v.sigma < 320);
+  assert.equal(v.f.history.length, 6);
 });
 
 test("CalculiX: grandes deslocamentos (NLGEOM) — consola elástica de Bisshopp–Drucker, PL²/EI = 1", { skip: !hasFem && "Gmsh/CalculiX não instalados", timeout: 300000 }, async () => {

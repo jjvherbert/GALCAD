@@ -578,7 +578,8 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
       L.push(`*STEP, INC=${dyn.increments + 100}`, c.dynamic!.scheme === "explicit" ? "*DYNAMIC, EXPLICIT, DIRECT" : "*DYNAMIC, DIRECT", `${fmt(dyn.dt)}, ${fmt(c.dynamic!.duration)}`);
     } else if (nl || contact) {
       const n = nl?.increments ?? 10, inc = 1 / n;
-      L.push(`*STEP${nl?.geometry ? ", NLGEOM" : ""}, INC=${Math.max(200, 20 * n)}`, "*STATIC", `${fmt(inc)}, 1., ${fmt(inc * 1e-4)}, ${fmt(inc)}`);
+      // plasticidade estática corre sempre com NLGEOM: a curva é de tensão e deformação verdadeiras (Cauchy/log)
+      L.push(`*STEP${nl?.geometry || nl?.plasticity ? ", NLGEOM" : ""}, INC=${Math.max(200, 20 * n)}`, "*STATIC", `${fmt(inc)}, 1., ${fmt(nl?.incMin ?? inc * 1e-4)}, ${fmt(nl?.incMax ?? inc)}`);
     } else if (c.analysis === "static") L.push("*STEP", "*STATIC", ...(nSteps > 1 ? ["1., 1., 1e-05, 1."] : []));
     else if (c.analysis === "modal") L.push("*STEP", "*FREQUENCY", String(c.modes));
     else if (c.analysis === "buckling") L.push("*STEP", "*BUCKLE", String(c.modes));

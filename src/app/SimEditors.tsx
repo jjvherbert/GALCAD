@@ -1,7 +1,7 @@
 // Editores de pré-processamento do painel de simulação: FEM (cargas, conjuntos, dinâmica, malha, montagem) e CFD.
 import { useEffect, useState } from "preact/hooks";
 import type { Expr, TopoRef } from "../doc/types.ts";
-import { type CfdStudy, type FemDynamic, type FemLoad, type LoadCsys, type FemSet, type FemStudy, type MeshEditSpec, type MeshSeed, type Probe, type SimMesh, SIM_FLUIDS, loadEdges, loadFaces, loadTargetSummary, setKind } from "../doc/study.ts";
+import { type CfdStudy, type FemDynamic, type FemLoad, type LoadCsys, type FemSet, type FemStudy, type MeshEditSpec, type MeshSeed, type Probe, type SimMesh, SIM_FLUIDS, loadEdges, loadFaces, loadTargetSummary, setKind, staticIncrements } from "../doc/study.ts";
 import { allMaterials } from "./material-library.ts";
 import { type SimSection, store, useStoreKeys } from "./store.ts";
 import { STRUCT_LOADS, THERMAL_LOADS, newLoad } from "./sim-actions.ts";
@@ -106,11 +106,13 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
           : { solver })} />
       {s.solver === "openradioss" && <p class="field-hint">Passo de tempo: o estável, calculado pelo solver.</p>}
       {s.analysis === "static" && (
-        <fieldset class="checklist">
+        <fieldset class="checklist form">
           <legend class="field-label">Não linear</legend>
-          <Check label="Grandes deslocamentos e rotações" value={!!s.nonlinear?.geometry} onChange={(geometry) => up({ nonlinear: { ...s.nonlinear, geometry } })} />
+          <Check label="Grandes deslocamentos e rotações" value={!!(s.nonlinear?.geometry || s.nonlinear?.plasticity)} disabled={!!s.nonlinear?.plasticity}
+            title={s.nonlinear?.plasticity ? "Sempre ligados com plasticidade" : undefined} onChange={(geometry) => up({ nonlinear: { ...s.nonlinear, geometry } })} />
           <Check label="Plasticidade (von Mises)" value={!!s.nonlinear?.plasticity} onChange={(plasticity) => up({ nonlinear: { ...s.nonlinear, plasticity } })} />
-          {(s.nonlinear?.geometry || s.nonlinear?.plasticity) && <Field label="Incrementos de carga"><input type="number" min="1" max="200" value={s.nonlinear?.increments ?? 10} onChange={(e) => up({ nonlinear: { ...s.nonlinear, increments: Number((e.target as HTMLInputElement).value) || 10 } })} /></Field>}
+          {s.nonlinear?.plasticity && <p class="field-hint">Com plasticidade, os grandes deslocamentos ficam sempre ligados: tensão e deformação verdadeiras, como na curva do material.</p>}
+          {(s.nonlinear?.geometry || s.nonlinear?.plasticity) && <NonlinearIncrements s={s} up={up} />}
         </fieldset>
       )}
       {s.analysis === "dynamic" && (
@@ -267,6 +269,24 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
       <button class="small" onClick={() => up({ probes: [...(s.probes ?? []), { name: `Sonda ${(s.probes ?? []).length + 1}`, quantity: thermal ? "T" : "u", at: { kind: "faces", faces: [] } }] })}>+ sonda</button>
       </>}
       {section === "mesh" && <MeshEditor mesh={s.mesh} thermal={thermal} study={s} onChange={(mesh) => up({ mesh })} />}
+    </>
+  );
+}
+
+// Incrementos do passo estático não linear (*STATIC do CalculiX): número inicial e limites do controlo automático, em fração do passo.
+function NonlinearIncrements({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>) => void }) {
+  const nl = s.nonlinear ?? {};
+  const inc = staticIncrements(nl);
+  const set = (p: Partial<NonNullable<FemStudy["nonlinear"]>>) => up({ nonlinear: { ...nl, ...p } });
+  return (
+    <>
+      <Field label="Incrementos de carga" hint="Incremento inicial = 1/N do passo; o solver reduz ou aumenta conforme converge">
+        <input type="number" min="1" max="200" value={nl.increments ?? 10} onChange={(e) => set({ increments: Number((e.target as HTMLInputElement).value) || 10 })} />
+      </Field>
+      <Field label="Incremento mín. (fração do passo)"><NumInput value={inc.min} onValue={(incMin) => set({ incMin })} /></Field>
+      <Field label="Incremento máx. (fração do passo)"><NumInput value={inc.max} onValue={(incMax) => set({ incMax })} /></Field>
+      {inc.errors.map((e) => <p key={e} class="error-text">{e}</p>)}
+      {(nl.incMin !== undefined || nl.incMax !== undefined) && <button class="small" onClick={() => set({ incMin: undefined, incMax: undefined })}>Repor limites automáticos</button>}
     </>
   );
 }

@@ -33,6 +33,18 @@ export interface SimMaterial {
   source?: string;
 }
 
+/**
+ * Curva bilinear (cedência σy, módulo tangente Et) como tabela de encruamento isotrópico
+ * (σ verdadeira MPa, εp verdadeira): σ = σy + Hp·εp com Hp = E·Et/(E − Et), escrita em dois pontos
+ * (εp = 0 e εp = 1). Et = 0 dá plástico perfeito. Exige 0 ≤ Et < E.
+ */
+export function bilinearToTable(sy: number, Et: number, E: number): [number, number][] {
+  if (!(sy > 0)) throw new Error("A cedência tem de ser positiva");
+  if (!(Et >= 0 && Et < E)) throw new Error("O módulo tangente tem de estar entre 0 e E");
+  const Hp = (E * Et) / (E - Et);
+  return [[sy, 0], [sy + Hp, 1]];
+}
+
 /** Erros da curva plástica de um material (vazio = sem curva ou curva válida). */
 export function plasticCurveErrors(m: SimMaterial): string[] {
   const c = m.plasticCurve;
@@ -42,6 +54,8 @@ export function plasticCurveErrors(m: SimMaterial): string[] {
   const e: string[] = [];
   if (c[0][1] !== 0) e.push("O primeiro ponto da curva plástica tem de ter εp = 0 (início da cedência).");
   if (!(c[0][0] > 0)) e.push("A tensão do primeiro ponto da curva plástica tem de ser positiva.");
+  const neg = c.findIndex((p) => p[0] < 0 || p[1] < 0);
+  if (neg > 0) e.push(`Curva plástica: σ e εp não podem ser negativos (ponto ${neg + 1}).`);
   for (let i = 1; i < c.length; i++) {
     if (!(c[i][1] > c[i - 1][1])) { e.push(`Curva plástica: εp tem de crescer de ponto para ponto (ponto ${i + 1}).`); break; }
     if (c[i][0] < c[i - 1][0]) { e.push(`Curva plástica: σ não pode descer (amolecimento não suportado, ponto ${i + 1}).`); break; }
@@ -238,6 +252,25 @@ export interface FemNonlinear {
   plasticity?: boolean;
   /** N.º de incrementos de carga (mínimo; o solver pode subdividir). */
   increments?: number;
+  /** Incremento mínimo, em fração do passo (por omissão 1e-4/incrementos); abaixo disto o solver desiste. */
+  incMin?: number;
+  /** Incremento máximo, em fração do passo (por omissão 1/incrementos). */
+  incMax?: number;
+}
+
+/**
+ * Incrementos da estática não linear (*STATIC do CalculiX), em fração do passo: inicial 1/n, total 1,
+ * mínimo e máximo pedidos ou, por omissão, 1e-4/n e 1/n. `errors` vem vazio quando 0 < mín ≤ inicial ≤ máx ≤ 1.
+ */
+export function staticIncrements(nl: FemNonlinear): { increments: number; initial: number; min: number; max: number; errors: string[] } {
+  const increments = Math.max(1, Math.round(nl.increments ?? 10)), initial = 1 / increments;
+  const min = nl.incMin ?? initial * 1e-4, max = nl.incMax ?? initial;
+  const errors: string[] = [];
+  if (!(Number.isFinite(min) && min > 0)) errors.push("O incremento mínimo tem de ser positivo.");
+  else if (!(min <= initial)) errors.push(`O incremento mínimo não pode passar o inicial (1/${increments} do passo).`);
+  if (!(Number.isFinite(max) && max <= 1)) errors.push("O incremento máximo não pode passar o passo inteiro (1).");
+  else if (!(max >= initial)) errors.push(`O incremento máximo não pode ser menor que o inicial (1/${increments} do passo).`);
+  return { increments, initial, min, max, errors };
 }
 
 /**
