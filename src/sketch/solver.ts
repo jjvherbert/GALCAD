@@ -240,11 +240,8 @@ function geometryPrimitives(ents: Record<string, SketchEntity>): SketchPrimitive
 
 const baseId = (pid: string) => pid.split("#")[0];
 
-/** Resolve o esboço. Com `drag`, puxa um ponto/raio para a posição do rato (restrição temporária). */
-export function solveSketch(sketch: Pick<SketchFeature, "entities" | "constraints">, scope: Scope = () => undefined, dragTargets?: DragTarget | DragTarget[]): SolveResult {
-  const drags = dragTargets === undefined ? [] : Array.isArray(dragTargets) ? dragTargets : [dragTargets];
-  if (!wrapper) throw new Error("Solver não inicializado (initSolver)");
-  const g = wrapper;
+/** Primitivas do PlaneGCS para o esboço: geometria, restrições comandantes e retenções temporárias. */
+function sketchPrimitives(sketch: Pick<SketchFeature, "entities" | "constraints">, scope: Scope, drags: DragTarget[]) {
   const ents = allEntities(sketch);
   const valueErrors: Record<string, string> = {};
   const prims = geometryPrimitives(ents);
@@ -288,7 +285,15 @@ export function solveSketch(sketch: Pick<SketchFeature, "entities" | "constraint
       prims.push({ id: `#dragr${k}`, type: t === "arc" ? "arc_radius" : "circle_radius", [t === "arc" ? "a_id" : "c_id"]: drag.id, radius: drag.r, temporary: true } as unknown as SketchPrimitive);
     }
   });
+  return { prims, valueErrors };
+}
 
+/** Resolve o esboço. Com `drag`, puxa um ponto/raio para a posição do rato (restrição temporária). */
+export function solveSketch(sketch: Pick<SketchFeature, "entities" | "constraints">, scope: Scope = () => undefined, dragTargets?: DragTarget | DragTarget[]): SolveResult {
+  const drags = dragTargets === undefined ? [] : Array.isArray(dragTargets) ? dragTargets : [dragTargets];
+  if (!wrapper) throw new Error("Solver não inicializado (initSolver)");
+  const g = wrapper;
+  const { prims, valueErrors } = sketchPrimitives(sketch, scope, drags);
   g.clear_data();
   g.push_primitives_and_params(prims);
   const status = g.solve(Algorithm.DogLeg);
@@ -320,34 +325,53 @@ export function solveSketch(sketch: Pick<SketchFeature, "entities" | "constraint
 }
 
 /**
- * Entidades sub-definidas (ainda se podem mover), por teste de perturbação:
- * puxa cada ponto (e cada raio) ligeiramente e verifica se se move.
+ * Entidades sub-definidas (ainda se podem mover). Para cada ponto, junta restrições que o fixam onde
+ * está e compara os graus de liberdade: se não baixam, essas coordenadas já estavam determinadas pelas
+ * outras restrições (a característica do jacobiano não muda). O mesmo para o raio de círculos e arcos.
+ * Uma curva está definida quando os seus pontos (e o raio) estão. Se o esboço não resolve, avalia-se
+ * sem as restrições em conflito (essas entidades aparecem a vermelho de qualquer forma).
  */
 export function freeEntities(sketch: Pick<SketchFeature, "entities" | "constraints">, scope: Scope = () => undefined): Set<string> {
+  if (!wrapper) throw new Error("Solver não inicializado (initSolver)");
+  const g = wrapper;
+  const base = solveSketch(sketch, scope);
   const free = new Set<string>();
-  const ents = sketch.entities;
-  const span = Math.max(1, ...Object.values(ents).flatMap((e) => (e.type === "point" ? [Math.abs(e.x), Math.abs(e.y)] : [])));
-  const d = span * 1e-3;
-  for (const [id, e] of Object.entries(ents)) {
-    if (e.type === "point") {
-      const r = solveSketch(sketch, scope, { kind: "point", id, x: e.x + d, y: e.y + d });
-      const q = r.entities[id] as typeof e;
-      if (r.ok && Math.hypot(q.x - e.x, q.y - e.y) > d * 0.05) free.add(id);
-    } else if (e.type === "circle" || e.type === "arc") {
-      const r = solveSketch(sketch, scope, { kind: "radius", id, r: e.r + d });
-      const q = r.entities[id] as typeof e;
-      if (r.ok && Math.abs(q.r - e.r) > d * 0.05) free.add(id);
-    }
+  if (!base.ok) {
+    const rest = sketch.constraints.filter((c) => !base.conflicting.includes(c.id));
+    return rest.length < sketch.constraints.length ? freeEntities({ ...sketch, constraints: rest }, scope) : free;
   }
-  // uma curva é livre se algum dos seus pontos (ou o raio) for livre
-  for (const [id, e] of Object.entries(ents)) {
-    if (e.type === "line" && (free.has(e.p1) || free.has(e.p2))) free.add(id);
-    if ((e.type === "circle" || e.type === "arc") && free.has(e.c)) free.add(id);
-    if (e.type === "arc" && (free.has(e.s) || free.has(e.e))) free.add(id);
-    if (e.type === "spline" && e.pts.some((p) => free.has(p))) free.add(id);
+  if (base.dof <= 0) return free;
+  const solved = { ...sketch, entities: base.entities };
+  const { prims } = sketchPrimitives(solved, scope, []);
+  const dofWith = (locks: object[]) => {
+    g.clear_data();
+    g.push_primitives_and_params([...prims, ...(locks as SketchPrimitive[])]);
+    g.solve(Algorithm.DogLeg);
+    return g.gcs.dof();
+  };
+  for (const [id, e] of Object.entries(base.entities)) {
+    if (isImplicit(id) || (e.type === "point" && e.fixed)) continue;
+    const locks =
+      e.type === "point" ? [{ id: "#lockx", type: "coordinate_x", p_id: id, x: e.x }, { id: "#locky", type: "coordinate_y", p_id: id, y: e.y }]
+      : e.type === "circle" ? [{ id: "#lockr", type: "circle_radius", c_id: id, radius: e.r }]
+      : e.type === "arc" ? [{ id: "#lockr", type: "arc_radius", a_id: id, radius: e.r }]
+      : null;
+    if (locks && dofWith(locks) < base.dof) free.add(id);
   }
-  for (const id of [...free]) if (isImplicit(id)) free.delete(id);
-  return free;
+  return curvesFromParts(base.entities, free);
+}
+
+/** Junta às entidades livres as curvas com algum ponto (ou o raio) livre. */
+export function curvesFromParts(ents: Record<string, SketchEntity>, free: Set<string>): Set<string> {
+  const out = new Set(free);
+  for (const [id, e] of Object.entries(ents)) {
+    if (e.type === "line" && (out.has(e.p1) || out.has(e.p2))) out.add(id);
+    if ((e.type === "circle" || e.type === "arc") && out.has(e.c)) out.add(id);
+    if (e.type === "arc" && (out.has(e.s) || out.has(e.e))) out.add(id);
+    if (e.type === "spline" && e.pts.some((p) => out.has(p))) out.add(id);
+  }
+  for (const id of [...out]) if (isImplicit(id)) out.delete(id);
+  return out;
 }
 
 /**

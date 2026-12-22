@@ -46,12 +46,46 @@ test("sub-definido: graus de liberdade e entidades livres", () => {
   assert.ok(free.has("a") && free.has("l1"));
 });
 
+test("entidades livres: só as que ainda se movem, em qualquer direção", () => {
+  // linha fixa a -45°; um ponto sobre ela só desliza ao longo de (1, -1)
+  const entities: Record<string, SketchEntity> = {
+    a: { type: "point", x: 0, y: 0, fixed: true }, b: { type: "point", x: 10, y: -10, fixed: true }, l: L("a", "b"),
+    p: P(3, -3), q: P(20, 5), m: L("p", "q"),
+  };
+  const s = { entities, constraints: [C("pointOn", ["p", "l"]), C("coincident", ["q", "O"])] };
+  assert.equal(solveSketch(s).dof, 1);
+  assert.deepEqual([...freeEntities(s)].sort(), ["m", "p"]);
+  // fixar p no meio de l: tudo definido
+  const s2 = { entities, constraints: [...s.constraints, C("distance", ["a", "p"], 5)] };
+  assert.equal(solveSketch(s2).dof, 0);
+  assert.deepEqual([...freeEntities(s2)], []);
+});
+
+test("entidades livres: raio de círculo e arco", () => {
+  const entities: Record<string, SketchEntity> = {
+    c: P(0, 0), k: { type: "circle", c: "c", r: 5 },
+    ac: P(40, 0), as: P(50, 0), ae: P(40, 10), arc: { type: "arc", c: "ac", s: "as", e: "ae", r: 10, a0: 0, a1: Math.PI / 2 },
+  };
+  const fixedCentres = [C("coincident", ["c", "O"]), C("distance", ["c", "ac"], 40), C("horizontal", ["c", "ac"])];
+  // centros definidos, raios livres: o centro não fica azul, o círculo e o arco sim
+  const free = freeEntities({ entities, constraints: fixedCentres });
+  assert.ok(free.has("k") && free.has("arc") && !free.has("c") && !free.has("ac"));
+  const all = [...fixedCentres, C("radius", ["k"], 6), C("radius", ["arc"], 8), C("horizontal", ["ac", "as"]), C("vertical", ["ac", "ae"])];
+  const r = solveSketch({ entities, constraints: all });
+  assert.ok(r.ok, r.message ?? "");
+  assert.equal(r.dof, 0);
+  assert.deepEqual([...freeEntities({ entities, constraints: all })], []);
+});
+
 test("conflito e erros de expressão são reportados", () => {
   const s = rect(50, 20);
   s.constraints.push(C("distance", ["a", "b"], 30));
   const r = solveSketch(s);
   assert.equal(r.ok, false);
   assert.ok(r.conflicting.length >= 2);
+  // sem resolver, as entidades livres avaliam-se sem as restrições em conflito: uma reta solta continua livre
+  const loose = { ...s, entities: { ...s.entities, u: P(100, 100), v: P(120, 110), m: L("u", "v") } };
+  assert.ok(freeEntities(loose).has("m"));
   const s2 = rect("X + 1", 20);
   const r2 = solveSketch(s2);
   assert.match(Object.values(r2.valueErrors)[0] ?? "", /desconhecida "X"/);

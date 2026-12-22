@@ -426,12 +426,14 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   useEffect(() => () => cancelGesture(), []);
 
   // --- desenho ----------------------------------------------------------------------
-  // cores de estado como no SolidWorks: azul = sub-definido, preto = definido,
-  // vermelho = sobredefinido (restrição a mais), amarelo = não resolve
+  // cores de estado como no SolidWorks: azul = subdefinido, preto = definido,
+  // vermelho = sobredefinido (restrição a mais), amarelo = não resolve.
+  // Uma curva em conflito leva os seus pontos com ela.
   const state = sketchState(info);
   const problems = problemConstraints(info);
   const conflicts = new Set(problems);
-  const conflictEnts = new Set(draft.constraints.filter((c) => conflicts.has(c.id)).flatMap((c) => c.refs));
+  const conflictEnts = new Set(draft.constraints.filter((c) => conflicts.has(c.id)).flatMap((c) => c.refs)
+    .flatMap((r) => { const e = draft.entities[r]; return e ? [r, ...entityPoints(e)] : [r]; }));
   const stateCls = state === "unsolved" ? "conflict unsolved" : "conflict";
   const cls = (id: string, e: SketchEntity) =>
     ["ent", e.construction ? "constr" : "", "ext" in e && e.ext ? "ext" : "", sel.includes(id) ? "sel" : hover === id ? "hover" : "", conflictEnts.has(id) ? stateCls : free.has(id) ? "free" : "defined"].join(" ");
@@ -445,9 +447,9 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   // sem geometria própria (só referências externas) o solver diz "definido": aqui diz-se o que é
   const empty = !Object.values(draft.entities).some((e) => !("ext" in e && e.ext));
   const status = empty ? "Vazio" : !info ? "" : {
-    under: `Por definir · ${pl(info.dof, "grau de liberdade", "graus de liberdade")}`,
+    under: `Subdefinido · ${pl(info.dof, "grau livre", "graus livres")}`,
     defined: "Totalmente definido",
-    over: "Restrições a mais",
+    over: "Sobredefinido",
     unsolved: `Não resolve · ${info.message ?? "erro do solver"}`,
   }[state];
 
@@ -580,7 +582,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
         </svg>
         {problems.length > 0 && (
           <div class={`sk-problems ${state}`} role="region" aria-label="Restrições em conflito">
-            <div class="hd">{state === "over" ? "Restrições a mais: escolha uma para tirar" : "Não resolve: restrições em conflito"}</div>
+            <div class="hd">{state === "over" ? "Sobredefinido: escolha uma restrição para tirar" : "Não resolve: restrições em conflito"}</div>
             {problems.map((id) => {
               const c = draft.constraints.find((k) => k.id === id);
               if (!c) return null;
