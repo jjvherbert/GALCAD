@@ -36,7 +36,7 @@ export function VariablesDialog() {
               );
             })}
             {rows.length === 0 && (
-              <tr><td colSpan={5} class="muted vars-empty">Ainda sem variáveis. Crie uma com «+ Variável» e use o nome em cotas e parâmetros: mudar o valor aqui atualiza o modelo.</td></tr>
+              <tr><td colSpan={5} class="muted vars-empty">Ainda sem variáveis. Crie uma com «+ Variável»; mudar o valor aqui atualiza o modelo.</td></tr>
             )}
           </tbody>
         </table>
