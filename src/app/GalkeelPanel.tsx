@@ -26,7 +26,7 @@ export function GalkeelPanel() {
   if (!calcAvailable) return (
     <div class="knowledge-panel galkeel-panel">
       <div class="tree-head"><b>Galkeel</b><button class="small" onClick={() => store.set({ sidePanel: null })}>← Árvore</button></div>
-      <p class="field-hint">Esta compilação não inclui a galkeel-calculadora (submódulo privado da Galkeel): a análise integrada de painéis está indisponível. O resto da aplicação não muda.</p>
+      <p class="field-hint">Esta compilação não inclui a galkeel-calculadora (submódulo privado da Galkeel): a análise integrada de painéis está indisponível.</p>
     </div>
   );
   return <GalkeelPanelInner />;
@@ -180,7 +180,7 @@ function GalkeelPanelInner() {
             {embedded && <button class="small primary" onClick={send}>Enviar ao caso (Galkeel)</button>}
           </div>
           {sent && <p class="muted" role="status">{sent}</p>}
-          <p class="field-hint">Resultado indicativo, veredito indeterminado: não é declaração de conformidade nem certificação. Confirmar apoios, laminado real e a edição aplicável com o técnico responsável.</p>
+          <p class="field-hint">Resultado indicativo (veredito indeterminado), não é certificação. Confirmar apoios, laminado real e edição aplicável com o técnico responsável.</p>
         </div>
       )}
     </div>
