@@ -7,6 +7,7 @@ import type { Expr, PlaneRef, TopoRef, Vec3 } from "./types.ts";
 import type { ConvergenceReport } from "../sim/convergence.ts";
 import type { OrthoPly } from "../sim/laminate.ts";
 import { pl } from "./plural.ts";
+import { BUILTIN_MATERIALS, simMaterialOf } from "./material-db.ts";
 
 /** Material isotrópico linear (com a origem dos valores). */
 export interface SimMaterial {
@@ -390,14 +391,11 @@ export interface CfdStudy {
 
 export type Study = FemStudy | CfdStudy;
 
-/** Materiais de referência (valores nominais à temperatura ambiente; confirmar na ficha do material). */
-export const SIM_MATERIALS: SimMaterial[] = [
-  { name: "Aço S235JR", E: 210000, nu: 0.3, density: 7.85, alpha: 12e-6, k: 50, yield: 235, tangent: 2100, source: "EN 10025-2 (valores nominais)" },
-  { name: "Aço inox AISI 316L", E: 193000, nu: 0.3, density: 8.0, alpha: 16e-6, k: 16, yield: 170, tangent: 1930, source: "EN 10088-2 (valores nominais)" },
-  { name: "Alumínio EN AW-6082 T6", E: 70000, nu: 0.33, density: 2.7, alpha: 23e-6, k: 170, yield: 250, tangent: 700, source: "EN 755-2 (valores nominais)" },
-  { name: "Alumínio EN AW-5083 H111", E: 70000, nu: 0.33, density: 2.66, alpha: 24e-6, k: 117, yield: 125, tangent: 700, source: "EN 485-2 (valores nominais)" },
-  { name: "PRFV (laminado E-vidro/poliéster, isotrópico equivalente)", E: 12000, nu: 0.3, density: 1.6, alpha: 25e-6, k: 0.3, yield: 100, source: "Valor indicativo — laminados reais são ortotrópicos: usar o módulo de compósitos" },
-];
+/**
+ * Materiais de referência (valores nominais à temperatura ambiente; confirmar na ficha do material),
+ * na vista plana lida pelos solvers. A fonte de verdade é `BUILTIN_MATERIALS` (material-db.ts).
+ */
+export const SIM_MATERIALS: SimMaterial[] = BUILTIN_MATERIALS.map(simMaterialOf);
 
 /** Fluidos de referência (20 °C, 1 atm). */
 export const SIM_FLUIDS: CfdStudy["fluid"][] = [
