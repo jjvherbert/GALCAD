@@ -12,7 +12,8 @@ import type { PartSignature } from "../kernel/signature.ts";
 import { computeBom } from "../assembly/bom.ts";
 import { type Suggestion, classify } from "./bom-assistant.ts";
 
-export const CLAUDE_MODEL = "claude-opus-5-5";
+import { CLAUDE_MODEL } from "./model.ts";
+export { CLAUDE_MODEL };
 
 const SuggestionSchema = z.object({
   part: z.string().describe("Id da peça (p1, p2, …) ou vazio para o projeto"),

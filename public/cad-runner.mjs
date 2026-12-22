@@ -26,6 +26,17 @@ const UNITS = {
 	deg: 1,
 	rad: 180 / Math.PI
 };
+const LEN = [1, 0];
+const ANG = [0, 1];
+const UNIT_DIM = {
+	mm: LEN,
+	cm: LEN,
+	m: LEN,
+	in: LEN,
+	ft: LEN,
+	deg: ANG,
+	rad: ANG
+};
 const D2R = Math.PI / 180;
 const FUNCS = {
 	sin: {
@@ -126,6 +137,7 @@ const CONSTS = {
 function tokenize(src) {
 	const toks = [];
 	let i = 0;
+	let depth = 0;
 	while (i < src.length) {
 		const ch = src[i];
 		if (/\s/.test(ch)) {
@@ -133,11 +145,11 @@ function tokenize(src) {
 			continue;
 		}
 		if (/[0-9.]/.test(ch)) {
-			const m = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(i));
+			const m = depth === 0 ? /^\d+,\d+([eE][+-]?\d+)?(?![\d.])/.exec(src.slice(i)) ?? /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(i)) : /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(i));
 			if (!m) throw new ExprError(`Número inválido`, i);
 			toks.push({
 				t: "num",
-				v: m[0],
+				v: m[0].replace(",", "."),
 				pos: i
 			});
 			i += m[0].length;
@@ -184,6 +196,8 @@ function tokenize(src) {
 			continue;
 		}
 		if ("+-*/%^(),<>!".includes(ch)) {
+			if (ch === "(") depth++;
+			else if (ch === ")") depth = Math.max(0, depth - 1);
 			toks.push({
 				t: "op",
 				v: ch,
@@ -311,7 +325,11 @@ function parse(src) {
 			const u = peek();
 			if (u.t === "id" && u.v in UNITS && !(toks[i + 1]?.v === "(")) {
 				eat();
-				v *= UNITS[u.v];
+				return {
+					k: "num",
+					v: v * UNITS[u.v],
+					d: UNIT_DIM[u.v]
+				};
 			}
 			return {
 				k: "num",

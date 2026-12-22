@@ -28,8 +28,8 @@ export { externalParts } from "./store-features.ts";
 import { defaultFeature } from "./defaults.ts";
 import { type Settings, loadSettings, saveSettings } from "./settings.ts";
 import { applyTheme } from "./theme.ts";
-import { loadMaterials, saveMaterials } from "./material-library.ts";
-import type { SimMaterial } from "../doc/study.ts";
+import { loadMaterialDb, saveMaterialDb } from "./material-library.ts";
+import { type MaterialRecord, simMaterialOf } from "../doc/material-db.ts";
 
 /** App de ambiente de trabalho (GALCAD para Windows): agente embutido, com endereço e token próprios. */
 export const desktopAgent = (): { url: string; token: string } | null => (globalThis as { cadDesktop?: { agent: { url: string; token: string } | null } }).cadDesktop?.agent ?? null;
@@ -92,13 +92,14 @@ export class Store {
     // janela própria de um desenho (F5): `?drawing=<id>` abre já nesse desenho, no Desenho
     const drawingId = typeof location !== "undefined" ? drawingFromUrl(project, location.search) : null;
     const settings = loadSettings();
+    const materialDb = loadMaterialDb();
     applyTheme(settings.theme);
     this.state = {
       project, active: drawingId ? { kind: "drawing", id: drawingId } : { kind: "part", id: doc.id }, doc, asmResult: null, drawingResult: null,
       edit: null, sketch: null, choosingPlane: false, confirmed: null, simFocus: null, result: null, busy: false, kernelBusy: false, rebuildPending: false, error: null, message: null,
       pickTarget: null, selection: [], selectedFeature: null, showVariables: false, showSettings: false, showMaterials: false, materialTarget: null, showNewStudy: false, showConvergence: false, showMassProps: false, fileName: project.name, dirty: false,
       contextMenu: null, contextToolbar: null, shortcutBar: null, orientationMenu: null, gesture: null, hoverFeature: null, hidden: [],
-      settings, userMaterials: loadMaterials(), lastCommand: null, analysis: null, measuring: false, mateEdit: null, componentEdit: null, showInsert: false, interference: null, interferenceFocus: null, sidePanel: null, pmiSel: null, pmiView: null, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, sketchDefineBlock: null, poleSel: null, poleAxis: "free",
+      settings, materialDb: materialDb.materials, materialQuarantine: materialDb.quarantine.length, userMaterials: materialDb.materials.map(simMaterialOf), lastCommand: null, analysis: null, measuring: false, mateEdit: null, componentEdit: null, showInsert: false, interference: null, interferenceFocus: null, sidePanel: null, pmiSel: null, pmiView: null, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, sketchDefineBlock: null, poleSel: null, poleAxis: "free",
       workspace: drawingId ? "drawing" : "design", simStudy: null, simSection: "study", simTried: null, simBusy: null, simProgress: null,
       simResult: null, simView: { field: 0, disp: 0, scale: 0, hidden: [] }, simHidden: false, simShowAll: false, liveMesh: true, liveMeshError: null, partitionCheck: null, agent: desktopAgent() ?? { url: settings.agentUrl, token: "" },
     };
@@ -372,10 +373,10 @@ export class Store {
     this.set({ settings });
   }
 
-  /** Substitui a biblioteca de materiais do utilizador e guarda-a no browser. */
-  updateMaterials(userMaterials: SimMaterial[]) {
-    saveMaterials(userMaterials);
-    this.set({ userMaterials });
+  /** Substitui a biblioteca de materiais do utilizador e guarda-a no browser (a quarentena mantém-se). */
+  updateMaterials(materialDb: MaterialRecord[]) {
+    saveMaterialDb(materialDb);
+    this.set({ materialDb, userMaterials: materialDb.map(simMaterialOf) });
   }
 
   /** Endereço do agente (browser): usa-o já e guarda-o nas Definições se for válido; o token fica só em memória. */

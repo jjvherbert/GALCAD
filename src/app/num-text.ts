@@ -29,10 +29,16 @@ export function parseExpr(t: string): Expr {
   return n ?? t;
 }
 
-/** Vírgula colada entre algarismos numa expressão («max(1,5, 2)»): o avaliador lê-a como separador de argumentos,
- *  mas quem escreve vírgula decimal queria 1.5 — o valor sairia errado sem aviso. Devolve o pedaço suspeito
- *  («1,5») ou `undefined`. Só conta um inteiro (sem ponto nem expoente, e não o fim de um nome como «L1») colado
- *  a outro algarismo; «max(1, 5)», «max(a,b)», «max(L1, 2)» e «max(1.5,2)» passam. */
+/** Vírgula colada entre algarismos dentro de parênteses («max(1,5, 2)»): ali o avaliador lê-a como separador de
+ *  argumentos, mas quem escreve vírgula decimal queria 1.5 — o valor sairia errado sem aviso. Fora de parênteses a
+ *  vírgula é decimal («2,5 cm», «L*2,5») e não há ambiguidade. Devolve o pedaço suspeito («1,5») ou `undefined`.
+ *  Só conta um inteiro (sem ponto nem expoente, e não o fim de um nome como «L1») colado a outro algarismo;
+ *  «max(1, 5)», «max(a,b)», «max(L1, 2)» e «max(1.5,2)» passam. */
 export function ambiguousComma(t: string): string | undefined {
-  return /(?<![\p{L}\p{N}_.])\d+,\d+/u.exec(t)?.[0];
+  for (const m of t.matchAll(/(?<![\p{L}\p{N}_.])\d+,\d+/gu)) {
+    let depth = 0;
+    for (const ch of t.slice(0, m.index)) depth += ch === "(" ? 1 : ch === ")" ? -1 : 0;
+    if (depth > 0) return m[0];
+  }
+  return undefined;
 }

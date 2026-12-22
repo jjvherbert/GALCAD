@@ -1,0 +1,95 @@
+// Validação em tempo de execução do formato de materiais (zod fica na camada da app, fora do núcleo).
+// Um esquema por comportamento; as verificações cruzadas (Et < E, curva coerente com a cedência)
+// ficam em validateMaterial (material-library.ts), que lê a vista plana.
+
+import { z } from "zod";
+import { FIELD_SPECS, type BehaviourKind } from "../doc/material-db.ts";
+
+const spec = (key: string) => {
+  const f = FIELD_SPECS.find(s => s.key === key);
+  if (!f) throw new Error(`campo desconhecido: ${key}`);
+  return f;
+};
+const pair = (what: string) => z.tuple([z.number(), z.number()], { error: `${what}: cada ponto tem de ser um par de números.` });
+
+/** Propriedade com unidade canónica fixa e uma regra física simples sobre o valor. */
+function property(key: string, rule: (v: number) => boolean, ruleMsg: string) {
+  const { label, unit } = spec(key);
+  return z.strictObject({
+    value: z.number({ error: `${label}: tem de ser um número.` }).refine(rule, { error: ruleMsg }),
+    unit: z.literal(unit, { error: `${label}: a unidade tem de ser ${unit ? `«${unit}»` : "vazia (adimensional)"}.` }),
+    source: z.string({ error: `${label}: a fonte tem de ser texto (pode ficar vazia).` }),
+    tempRange: z.tuple([z.number(), z.number()], { error: `${label}: gama de temperatura = [mín, máx] em °C.` })
+      .refine(([a, b]) => a < b, { error: `${label}: a gama de temperatura tem de ter mín < máx.` }).optional(),
+    table: z.array(pair(`${label} (tabela)`)).min(2, { error: `${label}: a tabela precisa de pelo menos 2 temperaturas.` })
+      .refine(t => t.every((p, i) => i === 0 || p[0] > t[i - 1][0]), { error: `${label}: na tabela, a temperatura tem de crescer.` }).optional(),
+  }, { error: `${label}: propriedade mal formada.` });
+}
+
+const positive = (v: number) => v > 0;
+
+export const ELASTIC_SCHEMA = z.strictObject({
+  E: property("E", positive, "E tem de ser positivo."),
+  nu: property("nu", v => v >= 0 && v < 0.5, "ν tem de estar entre 0 e 0,5 (exclusive)."),
+}, { error: "Falta o comportamento elástico (E, ν)." });
+
+export const DENSITY_SCHEMA = z.strictObject({
+  rho: property("rho", positive, "ρ tem de ser positiva."),
+}, { error: "Falta a massa volúmica ρ." });
+
+export const THERMAL_SCHEMA = z.strictObject({
+  alpha: property("alpha", () => true, "").optional(),
+  k: property("k", positive, "k tem de ser positivo (ou ficar vazio).").optional(),
+  cp: property("cp", positive, "cp tem de ser positivo (ou ficar vazio).").optional(),
+}, { error: "Comportamento térmico mal formado." });
+
+export const PLASTIC_SCHEMA = z.strictObject({
+  yield: property("yield", positive, "A cedência tem de ser positiva (ou ficar vazia)."),
+  tangent: property("tangent", v => v >= 0, "Et não pode ser negativo.").optional(),
+  hardening: z.array(pair("Curva plástica")).optional(),
+}, { error: "Comportamento plástico mal formado (precisa da cedência)." });
+
+/** Reservado para P2 (S-N/ε-N): só a forma é verificada, nenhum solver o lê. */
+export const FATIGUE_SCHEMA = z.strictObject({
+  sn: z.strictObject({
+    points: z.array(pair("Curva S-N")).min(2, { error: "Curva S-N: pelo menos 2 pontos (N, S)." }),
+    ratio: z.number().optional(),
+    source: z.string(),
+  }, { error: "Curva S-N mal formada." }).optional(),
+  notes: z.string().optional(),
+}, { error: "Comportamento de fadiga mal formado." });
+
+export const BEHAVIOUR_SCHEMAS = {
+  elastic: ELASTIC_SCHEMA, density: DENSITY_SCHEMA, thermal: THERMAL_SCHEMA, plastic: PLASTIC_SCHEMA, fatigue: FATIGUE_SCHEMA,
+} as const satisfies Record<BehaviourKind, z.ZodType>;
+
+export const MATERIAL_RECORD_SCHEMA = z.strictObject({
+  id: z.string().min(1, { error: "Falta o identificador." }),
+  name: z.string({ error: "O nome tem de ser texto." }),
+  category: z.string({ error: "A categoria tem de ser texto." }),
+  source: z.string({ error: "A fonte tem de ser texto (pode ficar vazia)." }),
+  behaviours: z.strictObject({
+    elastic: ELASTIC_SCHEMA,
+    density: DENSITY_SCHEMA,
+    thermal: THERMAL_SCHEMA.optional(),
+    plastic: PLASTIC_SCHEMA.optional(),
+    fatigue: FATIGUE_SCHEMA.optional(),
+  }, { error: "Faltam os comportamentos do material." }),
+}, { error: "Não é um material (objeto esperado)." });
+
+function messages(r: { success: true } | { success: false; error: z.ZodError }): string[] {
+  if (r.success) return [];
+  const out = r.error.issues.map(i =>
+    i.code === "unrecognized_keys" ? `Campo desconhecido${i.keys.length > 1 ? "s" : ""}: ${i.keys.join(", ")}.` : i.message);
+  return [...new Set(out)];
+}
+
+/** Erros (pt-PT) de um comportamento isolado; [] se válido. */
+export function validateBehaviour(kind: BehaviourKind, value: unknown): string[] {
+  return messages(BEHAVIOUR_SCHEMAS[kind].safeParse(value));
+}
+
+/** Erros de estrutura de um registo (sem as verificações cruzadas nem nomes repetidos). */
+export function recordShapeErrors(value: unknown): string[] {
+  return messages(MATERIAL_RECORD_SCHEMA.safeParse(value));
+}
