@@ -121,14 +121,14 @@ const SOLID_UI: { readonly [K in SolidUiType]: FeatureUi<K> } = {
         <Select label="Cabeça" value={f.head ?? "none"} options={f.kind === "tapped" ? [["none", "Nenhuma"], ["counterbore", "Rebaixo"], ["countersink", "Escareado (chanfro de entrada)"]] : [["none", "Nenhuma"], ["counterbore", "Rebaixo (parafuso cilíndrico)"], ["countersink", "Escareado (parafuso de cabeça escareada)"]]} onChange={(head) => up({ head })} />
         {f.head && f.head !== "none" && (
           <>
-            {noHeadTable && !(f.kind === "tapped" && f.head === "countersink") && <p class="field-hint">Sem valores típicos de cabeça para {size.thread.label}: indica o diâmetro{f.head === "counterbore" ? " e a profundidade" : ""}.</p>}
+            {noHeadTable && !(f.kind === "tapped" && f.head === "countersink") && <p class="field-hint">Sem valores típicos de cabeça para {size.thread.label}: indique o diâmetro{f.head === "counterbore" ? " e a profundidade" : ""}.</p>}
             <ExprInput label="Diâmetro da cabeça (vazio = tabela)" allowEmpty value={f.headDiameter} onChange={(headDiameter) => up({ headDiameter })} />
             {f.head === "counterbore" ? <ExprInput label="Profundidade do rebaixo (vazio = tabela)" allowEmpty value={f.headDepth} onChange={(headDepth) => up({ headDepth })} />
               : <ExprInput label="Ângulo do escareado (vazio = 90°)" unit="°" allowEmpty value={f.headAngle} onChange={(headAngle) => up({ headAngle })} />}
           </>
         )}
         <Check label="Inverter direção" value={f.flip} onChange={(flip) => up({ flip })} />
-        <p class="field-hint">Os furos são colocados nos pontos isolados do esboço (pontos que não são extremos de linhas nem de construção).</p>
+        <p class="field-hint">Um furo por cada ponto isolado do esboço (ponto que não é extremo de linha nem de construção).</p>
       </>
     );
   },

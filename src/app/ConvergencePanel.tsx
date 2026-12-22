@@ -75,7 +75,7 @@ export function ConvergencePanel({ s }: { s: Study }) {
 
   return (
     <>
-      <p class="field-hint">Repete o cálculo com malhas cada vez mais finas e estima quanto o resultado ainda depende da malha. Fica guardado no estudo, com tabelas, gráficos e relatório.{" "}
+      <p class="field-hint">Repete o cálculo com malhas cada vez mais finas e estima quanto o resultado ainda depende da malha. Guarda no estudo tabelas, gráficos e relatório.{" "}
         <span class="info-tip" tabIndex={0} title="Estimativa da incerteza de discretização (GCI, Celik et al. 2008; ASME V&V 20). É uma estimativa, não uma garantia." aria-label="Método: GCI, Celik et al. 2008; ASME V&V 20. Estimativa, não garantia.">?</span></p>
       <fieldset class="checklist form">
         <legend class="field-label">Configuração</legend>
@@ -87,7 +87,7 @@ export function ConvergencePanel({ s }: { s: Study }) {
           {cfg.mode === "auto" && <Field label="GCI alvo (%)"><input type="number" min="0.05" max="50" step="0.1" value={cfg.target} onChange={(e) => setConvergence({ target: Number((e.target as HTMLInputElement).value) || 1 })} /></Field>}
         </div>
         <Select label="Grandeza seguida" value={cfg.metric} options={metricOptions} onChange={(metric) => setConvergence({ metric })} />
-        <p class="field-hint">Razão r: de uma malha para a seguinte, o tamanho das células é dividido por r.{cfg.mode === "sweep" ? " Varrimento: corre n malhas mais grossas e n mais finas à volta do tamanho pedido." : cfg.mode === "auto" ? " Automático: refina até o GCI ficar abaixo do alvo ou atingir o máximo de malhas." : ""}</p>
+        <p class="field-hint">Razão r: cada malha divide por r o tamanho das células da anterior.{cfg.mode === "sweep" ? " Varrimento: corre n malhas mais grossas e n mais finas à volta do tamanho pedido." : cfg.mode === "auto" ? " Automático: refina até o GCI ficar abaixo do alvo ou atingir o máximo de malhas." : ""}</p>
         {cfg.ratio < 1.3 && <p class="error-text">r &lt; 1,3: o GCI perde fiabilidade (recomendado ≥ 1,3).</p>}
         {plan.length > 0 && (
           <div class="conv-plan" aria-label="Malhas previstas">
@@ -102,7 +102,7 @@ export function ConvergencePanel({ s }: { s: Study }) {
         {!st.agent.token && <p class="field-hint">{AGENT_HINT}</p>}
       </fieldset>
 
-      {!report && <p class="field-hint">Ainda sem estudos de convergência guardados neste estudo.</p>}
+      {!report && <p class="field-hint">Sem convergências guardadas neste estudo.</p>}
       {report && run && (
         <>
           <div class="row conv-runs">
