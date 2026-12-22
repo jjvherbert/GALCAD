@@ -16,7 +16,11 @@ import { VIEWS, type ViewName } from "./viewport-views.ts";
 import { describeName } from "./forms.tsx";
 import { gestureLabel } from "./gesture-label.ts";
 import { pl } from "../doc/plural.ts";
-import { commandInWorkspace, modelingAllowed } from "./workspaces.ts";
+import { commandInWorkspace, modelingAllowed, openSimSection } from "./workspaces.ts";
+import { addCondition, currentFemStudy } from "./sim-actions.ts";
+import { SEED_TOOL, activeSeed, startSeedTool } from "./seed-actions.ts";
+import { seedRef } from "./seed-tool.ts";
+import type { FemLoad } from "../doc/study.ts";
 
 /** Feature que criou uma face/aresta (pelo primeiro id do nome topológico). */
 export function featureOfPick(p: Pick | null): string | null {
@@ -76,7 +80,12 @@ function menuContext(st: Readonly<State>, pick: Pick | null): { ctx: MenuContext
     const i = list.findIndex((c) => c.id === id);
     if (i >= 0) return { component: list[i], ctx: { ...base, target: "component", component: { kind: list[i].ref.kind, fixed: list[i].fixed ?? i === 0 } } };
   }
-  // Fora do Design de uma peça (FEM, CFD, montagem) não há modelação: o menu fica só com a vista.
+  // Na simulação estrutural/térmica o menu da face ou aresta traz as condições, as divisões e o material.
+  if (st.workspace === "fem") {
+    const sim = { thermal: currentFemStudy()?.analysis === "thermal", assembly: st.active.kind === "assembly" };
+    return { ctx: { ...base, target: pick?.kind === "face" || pick?.kind === "edge" ? pick.kind : "none", sim } };
+  }
+  // Fora do Design de uma peça (CFD, montagem) não há modelação: o menu fica só com a vista.
   if (!modeling || !pick) return { ctx: { ...base, target: "none" } };
   const fid = featureOfPick(pick);
   const feature = fid ? st.doc.features.find((f) => f.id === fid) : undefined;
@@ -90,6 +99,26 @@ function menuContext(st: Readonly<State>, pick: Pick | null): { ctx: MenuContext
   };
 }
 
+/** Nome da face no documento: na montagem leva o caminho do componente. */
+const pickRefName = (p: { name: string; component?: string }) => (p.component ? `${p.component}/${p.name}` : p.name);
+
+/** Corpo da montagem a que pertence a face ou aresta (o caminho antes do "|"); na peça, null (material do estudo). */
+function bodyOf(p: Pick): { path: string; name: string } | null {
+  if (!store.activeAssembly() || !("name" in p)) return null;
+  const name = pickRefName(p as { name: string; component?: string });
+  const bar = name.indexOf("|");
+  if (bar < 0) return null;
+  const path = name.slice(0, bar);
+  return { path, name: store.state.asmResult?.instances.find((i) => i.path === path)?.name ?? path };
+}
+
+/** «Divisões nesta aresta»: abre a ferramenta das divisões numa seed nova com esta aresta (ou junta-a à seed em curso). */
+function seedAt(p: Pick) {
+  if (store.state.pickTarget?.field !== SEED_TOOL) { store.set({ pickTarget: null }); startSeedTool(); }
+  const ref = seedRef(p);
+  if (ref && !activeSeed()?.edges.some((e) => e.name === ref.name)) store.pick(p, false);
+}
+
 export function ContextMenu() {
   const st = useStoreKeys("contextMenu", "doc", "project", "lastCommand", "workspace", "active", "hidden");
   const m = st.contextMenu!;
@@ -98,7 +127,7 @@ export function ContextMenu() {
   const more = moreFor === m;
   const { ctx, feature, component } = menuContext(store.state, m.pick);
   const items = contextMenuItems(ctx);
-  const p = component || modelingAllowed(st.workspace, st.active.kind) ? m.pick : null;
+  const p = component || ctx.sim || modelingAllowed(st.workspace, st.active.kind) ? m.pick : null;
   const doc = st.active.id;
 
   const run = (e: MenuEntry) => {
@@ -114,6 +143,12 @@ export function ContextMenu() {
       case "view.showAll": return runCommand("view.showAll");
       case "view.orientation": return store.set({ orientationMenu: { at: m.at } });
       case "repeat": return runCommand(st.lastCommand!);
+      case "sim.contact": return openSimSection("contact");
+      case "sim.seed": return p && seedAt(p);
+      case "sim.material": return store.set({ showMaterials: true, materialTarget: p ? bodyOf(p) : null });
+    }
+    if (e.id.startsWith("sim.load:") && p && (p.kind === "face" || p.kind === "edge")) {
+      addCondition(e.id.slice(9) as FemLoad["kind"], { kind: "face", name: pickRefName(p), hint: p.hint });
     }
   };
   const title = component ? component.name : !p || p.kind === "region" ? null : p.kind === "plane" || p.kind === "axis" || p.kind === "point" ? p.label : describeName(st.doc, p.name);

@@ -1,7 +1,8 @@
 // Caixa numérica simples: mostra vírgula decimal e o texto mostrado volta a dar o mesmo número.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { numText, parseNum } from "../src/app/num-text.ts";
+import { exprText, numText, parseExpr, parseNum } from "../src/app/num-text.ts";
+import { evalExpr } from "../src/doc/expr.ts";
 
 test("numText: vírgula decimal, sem separador de milhares nem arredondamento", () => {
   assert.equal(numText(2.5), "2,5");
@@ -36,4 +37,32 @@ test("ida e volta: parseNum(numText(v)) devolve exatamente v", () => {
   for (const v of [0, 1, -1, 0.1, 0.3, 2.5, 1 / 3, 210000, 7.85e-9, 1e21, -123.456, Number.MAX_SAFE_INTEGER]) {
     assert.equal(parseNum(numText(v)), v, String(v));
   }
+});
+
+test("exprText: número simples com vírgula, expressão tal como foi escrita", () => {
+  assert.equal(exprText(0.25), "0,25");
+  assert.equal(exprText(12), "12");
+  assert.equal(exprText(undefined), "");
+  assert.equal(exprText("L/2"), "L/2");
+  assert.equal(exprText("max(1.5, L)"), "max(1.5, L)");
+});
+
+test("parseExpr: «0,25» e «0.25» passam a número; expressões ficam texto intacto", () => {
+  assert.equal(parseExpr("0,25"), 0.25);
+  assert.equal(parseExpr(" 0.25 "), 0.25);
+  assert.equal(parseExpr("-3"), -3);
+  assert.equal(parseExpr("2,"), 2);
+  assert.equal(parseExpr("7,85e-9"), 7.85e-9);
+  assert.equal(parseExpr("1e3"), 1000);
+  for (const t of ["L/2", "10 cm", "max(1.5, 2)", "atan2(1, 1)", "2,5 cm", "1,2,3", "1.2.3", "."]) assert.equal(parseExpr(t), t, t);
+});
+
+test("parseExpr: a vírgula das funções continua a separar argumentos", () => {
+  const v = parseExpr("max(1.5, L/2)");
+  assert.equal(typeof v, "string");
+  assert.equal(evalExpr(v, (n) => (n === "L" ? 10 : undefined)), 5);
+});
+
+test("ExprInput: ida e volta de um número simples pelo texto mostrado", () => {
+  for (const v of [0, 0.25, -1.5, 1 / 3, 7.85e-9, 1e21, 210000]) assert.equal(parseExpr(exprText(v)), v, String(v));
 });

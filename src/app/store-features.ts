@@ -8,6 +8,7 @@ import { knownPlugin } from "../plugins/index.ts";
 import type { Pick } from "./store-state.ts";
 import type { Store } from "./store.ts";
 import { pl } from "../doc/plural.ts";
+import { confirmBlocked } from "../doc/features.ts";
 
 /** Peças de que um documento depende por referências externas (transitivamente). */
 export function externalParts(project: CadProject, doc: CadDocument): PartDoc[] {
@@ -231,6 +232,9 @@ export function updateDraft(s: Store, patch: Partial<Feature>) {
 export function confirmEdit(s: Store) {
   const e = s.state.edit;
   if (!e) return;
+  // ✓ e Enter passam por aqui: uma feature incompleta (ex.: «De: Face plana» sem face) não se aceita
+  const blocked = confirmBlocked(e.draft);
+  if (blocked) return void s.set({ message: blocked });
   const { doc } = s.state;
   let next: CadDocument;
   if (e.isNew) {

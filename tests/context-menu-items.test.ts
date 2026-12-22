@@ -50,3 +50,17 @@ test("ocultos: cada documento tem os seus", () => {
   assert.deepEqual(hiddenIn(show(h, "a1", ["c1"]), "a1"), ["c2"]);
   assert.deepEqual(show(h, "a1"), ["m1/f3"]);
 });
+
+test("simulação: condições na face, divisões na aresta, material do corpo e nada de modelação", () => {
+  const all = (c: MenuContext) => { const r = contextMenuItems(c); return ids([...r.main, ...r.more]); };
+  const sim = { thermal: false, assembly: false };
+  assert.deepEqual(ids(contextMenuItems({ target: "face", sim }).main).slice(0, 4), ["sim.load:fixed", "sim.load:pressure", "sim.load:force", "sim.material"]);
+  assert.deepEqual(ids(contextMenuItems({ target: "face", sim: { ...sim, thermal: true } }).main).slice(0, 3), ["sim.load:temperature", "sim.load:convection", "sim.load:heatFlux"]);
+  assert.ok(!all({ target: "face", sim }).includes("sim.contact"), "contacto só em montagens");
+  assert.ok(all({ target: "face", sim: { ...sim, assembly: true } }).includes("sim.contact"));
+  assert.deepEqual(ids(contextMenuItems({ target: "edge", sim }).main).slice(0, 2), ["sim.seed", "sim.material"]);
+  assert.ok(!all({ target: "face", sim }).some((id) => id.startsWith("cmd:feature.")));
+  assert.deepEqual(all({ target: "none", sim }), ["cmd:view.fit", "view.orientation", "cmd:view.previous"]);
+  const busy = contextMenuItems({ target: "face", sim: { thermal: false, assembly: true }, last: "Força" });
+  assert.ok(busy.main.length + (busy.more.length ? 1 : 0) <= MAX_ITEMS);
+});
