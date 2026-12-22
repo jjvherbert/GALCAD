@@ -274,6 +274,7 @@ export const COMMANDS: Command[] = [
     .map(([k, short, label, icon]): Command => ({ id: `sk.${k}`, label, short, group: "Esboço", icon, run: () => inSketch(() => store.featureFromSketch(k as SketchFeatureKind)) })),
   { id: "sk.exit", label: "Sair do esboço (guardar)", short: "Sair do esboço", group: "Esboço", icon: "✓", run: () => inSketch(() => store.exitSketch(true)) },
   { id: "sk.cancel", label: "Cancelar o esboço (descartar alterações)", short: "Cancelar", group: "Esboço", icon: "✕", run: () => inSketch(() => store.exitSketch(false)) },
+  { id: "sk.fullyDefine", label: "Totalmente definir: acrescenta as relações e cotas que faltam", short: "Totalmente definir", group: "Esboço", icon: "⊡", run: () => inSketch(() => store.sketchFullyDefine?.()) },
   // um comando por tipo de cada plugin instalado; a visibilidade e a execução dependem da flag (`commandAvailable`)
   ...activePlugins(ALL_PLUGIN_FLAGS).flatMap((p) => Object.entries(p.kinds).map(([k, kind]): Command => ({
     id: `plugin.${p.id}.${k}`, label: `${p.name}: ${kind.label}`, short: kind.label, group: "Módulos", icon: "⧉", repeatable: true, plugin: p.id,

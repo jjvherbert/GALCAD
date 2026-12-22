@@ -24,7 +24,17 @@ import { Item, Popup } from "./Overlays.tsx";
 import { type CommitResult, type Draw, type DimMode, type Snap, type Tool, GEOM_CONSTRAINTS, TOOLS, fmt } from "./sketch-types.ts";
 import { Constraints, DimGhost, Dimensions, Grid, labelPos } from "./SketchOverlays.tsx";
 import { pl } from "../doc/plural.ts";
+import { fullyDefine } from "../sketch/fully-define.ts";
 
+
+/** Relações que a barra junto à seleção oferece, por tipo de seleção (o arco conta como círculo). */
+const BAR_RELATIONS: Record<string, ConstraintType[]> = {
+  line: ["horizontal", "vertical"],
+  "line+line": ["parallel", "perpendicular", "equal", "collinear"],
+  "line+point": ["pointOn", "midpoint"],
+  "circle+circle": ["concentric", "equal", "tangent"],
+  "circle+line": ["tangent"],
+};
 
 export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   // `settings`: a quadrícula (sketchGrid) é lida no render
@@ -344,6 +354,27 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
   function constrain(t: ConstraintType) {
     if (commit(applyConstraint(data(), t, entitySel), CONSTRAINT_LABEL[t])) setSel([]);
   }
+  /** Fixar uma linha = fixar os seus extremos (a restrição «fixo» é só de pontos). */
+  function fixLine(id: string) {
+    const e = ents[id];
+    if (e?.type !== "line") return;
+    if (commit(applyConstraint(data(), "fix", [e.p1, e.p2].filter((p) => !isImplicit(p))), CONSTRAINT_LABEL.fix)) setSel([]);
+  }
+  // sem geometria própria (só referências externas) o solver diz "definido": aqui diz-se o que é
+  const empty = !Object.values(draft.entities).some((e) => !("ext" in e && e.ext));
+  // «Totalmente definir» fica bloqueado (com o motivo na dica) com o esboço vazio, já definido ou sem solução
+  const defineBlock = empty ? "Esboço vazio" : !info ? "A resolver o esboço…"
+    : { defined: "Já está totalmente definido", unsolved: "O esboço não resolve", under: null, over: null }[sketchState(info)];
+  /** Acrescenta, numa só operação a desfazer, as relações e cotas (medidas, nada se move) que faltam. */
+  function fullyDefineCmd() {
+    if (defineBlock) { setMsg(defineBlock); return; }
+    const r = fullyDefine(data(), { scope });
+    if (!r.constraints.length) { setMsg("Nada a acrescentar: nenhuma relação ou cota baixa os graus livres"); return; }
+    if (commit({ ...data(), constraints: [...data().constraints, ...r.constraints] }, "Totalmente definir")) {
+      setSel([]);
+      setMsg(r.dof === 0 ? "Totalmente definido" : `Faltam ${pl(r.dof, "grau livre", "graus livres")}: nenhuma relação ou cota medida os fixa`);
+    }
+  }
   function remove() {
     if (!sel.length) return;
     commit(deleteItems(data(), sel), "Apagar");
@@ -378,6 +409,14 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
     };
     return () => { store.sketchUndo = null; };
   }, []);
+  // «Totalmente definir» da barra de cima e da paleta: corre no esboço aberto, bloqueado pelo mesmo motivo
+  const fdRef = useRef(fullyDefineCmd); fdRef.current = fullyDefineCmd;
+  useEffect(() => {
+    store.sketchFullyDefine = () => fdRef.current();
+    return () => { store.sketchFullyDefine = null; };
+  }, []);
+  useLayoutEffect(() => { store.set({ sketchDefineBlock: defineBlock }); }, [defineBlock]);
+  useEffect(() => () => store.set({ sketchDefineBlock: null }), []);
 
   const cmdCtx = () => ({ prompt, dimEdit, draft, scope, data, commit, lastValue, setMsg, setPrompt, setSel, setDimEdit });
   function applyPrompt() { applyPromptIn(cmdCtx()); }
@@ -444,8 +483,33 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
 
   const preview = previewOf(ents, S, mouse, drawing);
 
-  // sem geometria própria (só referências externas) o solver diz "definido": aqui diz-se o que é
-  const empty = !Object.values(draft.entities).some((e) => !("ext" in e && e.ext));
+  // barra de relações junto à seleção (como a barra de contexto do SolidWorks): só as relações válidas e
+  // a cota, acima e à direita da seleção para não a tapar, dentro do canvas; some ao desenhar ou arrastar
+  const relBar = (() => {
+    if (!entitySel.length || drawing || drag.current?.moved || !size[0]) return null;
+    const kinds = entitySel.map((id) => (ents[id].type === "arc" ? "circle" : ents[id].type)).sort().join("+");
+    const types = (BAR_RELATIONS[kinds] ?? GEOM_CONSTRAINTS).filter((t) => applicable.includes(t));
+    const fix = kinds === "line" && !isImplicit(entitySel[0]);
+    const dim = !!smartDimension(data(), entitySel, "auto");
+    const n = types.length + (fix ? 1 : 0) + (dim ? 1 : 0);
+    if (!n) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const grow = (p: P2, r = 0) => {
+      const [sx, sy] = S(p), rr = r * v.k;
+      x0 = Math.min(x0, sx - rr); x1 = Math.max(x1, sx + rr); y0 = Math.min(y0, sy - rr); y1 = Math.max(y1, sy + rr);
+    };
+    for (const id of entitySel) {
+      const e = ents[id];
+      if (e.type === "point") grow([e.x, e.y]);
+      else if (e.type === "circle" || e.type === "arc") grow(pt(ents, e.c), e.r);
+      else for (const p of entityPoints(e)) grow(pt(ents, p));
+    }
+    const w = n * 30 + 8, h = 36, gap = 12;
+    const left = Math.max(4, Math.min(x1 + gap, size[0] - w - 4));
+    // por cima; se não couber, por baixo; nunca fora do canvas
+    const top = y0 - h - gap >= 4 ? y0 - h - gap : Math.min(y1 + gap, size[1] - h - 4);
+    return { kinds, types, fix, dim, left, top: Math.max(4, top) };
+  })();
   const status = empty ? "Vazio" : !info ? "" : {
     under: `Subdefinido · ${pl(info.dof, "grau livre", "graus livres")}`,
     defined: "Totalmente definido",
@@ -492,16 +556,14 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
           <button class="ok" onClick={() => store.exitSketch(true)} title="Guardar o esboço e sair"><span class="ic">✓</span><span>Sair do esboço</span></button>
           <button class="no" onClick={() => store.exitSketch(false)} title="Descartar as alterações e sair"><span class="ic">✕</span><span>Cancelar</span></button>
         </div>
-        {entitySel.length > 0 && (
-          <div class="sk-relations" aria-label="Relações">
-            <span class="muted">Relações:</span>
-            {GEOM_CONSTRAINTS.filter((t) => applicable.includes(t)).map((t) => (
-              <button key={t} onClick={() => constrain(t)} title={CONSTRAINT_LABEL[t]}>
-                <span class="glyph">{CONSTRAINT_GLYPH[t]}</span> {CONSTRAINT_LABEL[t]}
-              </button>
-            ))}
-            {!applicable.length && <span class="muted">nenhuma para esta seleção</span>}
-            {entitySel.length && (() => { const d = smartDimension(data(), entitySel, "auto"); return d ? <button onClick={() => { setTool("dim"); setDrawing({ kind: "dim", picks: entitySel }); setMsg("Clique onde quer a cota"); }}>↔ Cotar</button> : null; })()}
+        {relBar && (
+          <div class="sk-relations" role="toolbar" aria-label="Relações da seleção" style={{ left: `${relBar.left}px`, top: `${relBar.top}px` }}>
+            {relBar.types.map((t) => {
+              const title = t === "pointOn" && relBar.kinds === "line+point" ? "Coincidente" : CONSTRAINT_LABEL[t];
+              return <button key={t} onClick={() => constrain(t)} title={title} aria-label={title}><span class="glyph">{CONSTRAINT_GLYPH[t]}</span></button>;
+            })}
+            {relBar.fix && <button onClick={() => fixLine(entitySel[0])} title="Fixar (os extremos)" aria-label="Fixar"><span class="glyph">{CONSTRAINT_GLYPH.fix}</span></button>}
+            {relBar.dim && <button onClick={() => { setTool("dim"); setDrawing({ kind: "dim", picks: entitySel }); setMsg("Clique onde quer a cota"); }} title="Cota: clique depois onde a quer" aria-label="Cota"><span class="glyph">↔</span></button>}
           </div>
         )}
         <svg width={size[0]} height={size[1]} onPointerDown={onDown as never} onPointerMove={onMove as never} onPointerUp={onUp as never} onPointerLeave={() => setSnapHint(null)} class={`tool-${tool}`}>
@@ -605,6 +667,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
             <Item label="Desfazer" keys="Ctrl+Z" disabled={!hist.current.canUndo} onClick={() => { setCtxMenu(null); undo(); }} />
             <Item label="Refazer" keys="Ctrl+Y" disabled={!hist.current.canRedo} onClick={() => { setCtxMenu(null); redo(); }} />
             <Item label="Cota inteligente" keys="D" onClick={() => { setCtxMenu(null); runGesture("sk:dim"); }} />
+            <Item label="Totalmente definir" disabled={!!defineBlock} title={defineBlock ?? "Acrescenta as relações e cotas que faltam"} onClick={() => { setCtxMenu(null); fullyDefineCmd(); }} />
             <Item label="Linha" keys="L" onClick={() => { setCtxMenu(null); runGesture("sk:line"); }} />
             <Item label="Círculo" keys="C" onClick={() => { setCtxMenu(null); runGesture("sk:circle"); }} />
             <Item label="Retângulo" keys="R" onClick={() => { setCtxMenu(null); runGesture("sk:rect"); }} />

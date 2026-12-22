@@ -79,6 +79,8 @@ export interface State {
   sketchTool: Tool | null;
   /** Ferramenta em uso no editor de esboço (espelho só de leitura, para a aba «Esboço» marcar o botão ativo). */
   sketchActive: Tool | null;
+  /** Porque «Totalmente definir» está bloqueado (espelho do editor de esboço; null = disponível). */
+  sketchDefineBlock: string | null;
   /** Escolha do plano antes de criar um esboço. */
   choosingPlane: boolean;
   /** Última feature confirmada (o 3D mostra um realce que se desvanece). */
@@ -206,7 +208,7 @@ export const DOC_KEYS = [
 export const SESSION_KEYS = [
   "edit", "sketch", "choosingPlane", "confirmed", "simFocus", "pickTarget", "selection", "selectedFeature", "hoverFeature", "hidden",
   "lastCommand", "mateEdit", "componentEdit", "showInsert", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "simTried", "drawingTool", "drawingSel",
-  "advicePreview", "sketchTool", "sketchActive",
+  "advicePreview", "sketchTool", "sketchActive", "sketchDefineBlock",
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [
   "workspace", "sidePanel", "busy", "kernelBusy", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "materialTarget", "showNewStudy", "showConvergence", "showMassProps",

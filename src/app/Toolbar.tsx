@@ -12,7 +12,7 @@ import logo from "../../desktop/brand/splash-logo.png";
 
 export function Toolbar() {
   // `project`: o histórico (desfazer/refazer) só muda quando o projeto muda
-  const st = useStoreKeys("edit", "sketch", "sketchActive", "mateEdit", "workspace", "active", "result", "project", "settings", "simSection", "simBusy", "agent", "doc", "simStudy");
+  const st = useStoreKeys("edit", "sketch", "sketchActive", "sketchDefineBlock", "mateEdit", "workspace", "active", "result", "project", "settings", "simSection", "simBusy", "agent", "doc", "simStudy");
   const [tabs0, setTab] = useState<Record<string, string>>({});
   // separador escolhido durante o esboço (por defeito o Esboço); volta ao normal ao abrir/fechar um esboço
   const [skTab, setSkTab] = useState<string | null>(null);
@@ -48,12 +48,14 @@ export function Toolbar() {
     const sk = id.startsWith("sk.");
     // com o esboço aberto, as features que partem dele (Extrusão, Corte, …) ficam ativas no separador Features
     const fromSketch = sketching && !editing && FROM_SKETCH.has(id);
-    const disabled = sk ? !st.sketch : busy && !fromSketch && c.group !== "Editar" && c.group !== "Avaliar";
+    // «Totalmente definir» fica cinzento com o esboço vazio, já definido ou sem solução (o motivo vai na dica)
+    const skBlock = id === "sk.fullyDefine" && st.sketch ? st.sketchDefineBlock : null;
+    const disabled = sk ? !st.sketch || !!skBlock : busy && !fromSketch && c.group !== "Editar" && c.group !== "Avaliar";
     const on = sk && !!st.sketch && (id === `sk.${st.sketchActive}` || (id === "sk.hole" && st.sketch.intent === "hole"));
     // «Calcular» bloqueado fica clicável (aria-disabled): a dica diz o que falta e o clique leva lá
     const block = id === "sim.run" && !disabled ? runBlocker() : null;
     return (
-      <button key={id} class={`cmd${on ? " on" : ""}${block ? " is-disabled" : ""}`} title={HELP[id] ? undefined : `${c.label}${key ? ` (${key})` : ""}${block ? ` — Falta: ${block.reason}` : ""}`} aria-label={`${c.label}${key ? ` (${key})` : ""}`} aria-pressed={sk && st.sketch ? on : undefined} aria-disabled={block ? "true" : undefined} disabled={disabled} onMouseEnter={(e) => showTip(id, e.currentTarget)} onMouseLeave={hideTip} onFocus={(e) => showTip(id, e.currentTarget)} onBlur={hideTip} onClick={() => { hideTip(); if (block) goToBlocker(block); else runCommand(id); }}>
+      <button key={id} class={`cmd${on ? " on" : ""}${block ? " is-disabled" : ""}`} title={HELP[id] ? undefined : `${c.label}${key ? ` (${key})` : ""}${block ? ` — Falta: ${block.reason}` : ""}${skBlock ? ` — ${skBlock}` : ""}`} aria-label={`${c.label}${key ? ` (${key})` : ""}`} aria-pressed={sk && st.sketch ? on : undefined} aria-disabled={block ? "true" : undefined} disabled={disabled} onMouseEnter={(e) => showTip(id, e.currentTarget)} onMouseLeave={hideTip} onFocus={(e) => showTip(id, e.currentTarget)} onBlur={hideTip} onClick={() => { hideTip(); if (block) goToBlocker(block); else runCommand(id); }}>
         <span class="ic">{c.icon ?? "•"}</span><span class="lb">{c.short}</span>
       </button>
     );
