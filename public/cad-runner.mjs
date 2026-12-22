@@ -6650,9 +6650,11 @@ function listBody(text, from = 0) {
 	};
 }
 const stripHeader = (t) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/FoamFile\s*\{[\s\S]*?\}/, "");
+/** Números de uma lista, separados por espaços; lista vazia ("0()") → [] (não [0]). */
+const numbers = (body) => body.trim() ? body.trim().split(/\s+/).map(Number) : [];
 function readLabels(text) {
 	const l = listBody(stripHeader(text));
-	return l ? l.body.trim().split(/\s+/).map(Number) : [];
+	return l ? numbers(l.body) : [];
 }
 function readPoints(text) {
 	const l = listBody(stripHeader(text));
@@ -6686,7 +6688,7 @@ function readScalarField(text) {
 		const nu = /nonuniform\s+List<scalar>\s*/.exec(s);
 		if (nu) {
 			const l = listBody(s, nu.index);
-			return l ? l.body.trim().split(/\s+/).map(Number) : null;
+			return l ? numbers(l.body) : null;
 		}
 		return null;
 	};
@@ -6876,7 +6878,7 @@ function parseValue(s) {
 	for (; i < s.length && depth > 0; i++) if (s[i] === "(") depth++;
 	else if (s[i] === ")") depth--;
 	const body = s.slice(start, i - 1);
-	if (nu[1] === "scalar") return body.trim().split(/\s+/).map((x) => [Number(x)]);
+	if (nu[1] === "scalar") return body.trim() ? body.trim().split(/\s+/).map((x) => [Number(x)]) : [];
 	return [...body.matchAll(/\(([^()]+)\)/g)].map((m) => m[1].trim().split(/\s+/).map(Number));
 }
 function readField(text) {
@@ -7297,13 +7299,34 @@ async function runSu2(c, dir, log, regenerate) {
 		regenerate
 	});
 	await run(t.su2.path, ["case.cfg"], dir, "log.su2", log);
-	const hist = existsSync(join(dir, "history.csv")) ? readFileSync(join(dir, "history.csv"), "utf8").trim().split(/\r?\n/) : [];
-	const summary = [["Iterações", String(Math.max(0, hist.length - 1))], ["Re", c.reynolds.toExponential(2)]];
+	const { summary: hs, metrics } = su2History(existsSync(join(dir, "history.csv")) ? readFileSync(join(dir, "history.csv"), "utf8") : "");
+	return {
+		ok: true,
+		physics: "cfd",
+		solver: "SU2",
+		summary: [
+			hs[0],
+			["Re", c.reynolds.toExponential(2)],
+			...hs.slice(1)
+		],
+		warnings: [],
+		metrics,
+		cells: Number(/NELEM=\s*(\d+)/.exec(readFileSync(join(dir, "mesh.su2"), "utf8").slice(0, 400))?.[1] ?? 0),
+		log: tail(join(dir, "log.su2"))
+	};
+}
+/**
+* Resumo do history.csv do SU2: iterações (linhas de dados) e, da última linha, os coeficientes,
+* caudais, quedas de pressão e o resíduo de pressão; métricas CD/CL, dp, caudal mássico e rms[P].
+*/
+function su2History(text) {
+	const hist = text.trim() ? text.trim().split(/\r?\n/) : [];
+	const summary = [["Iterações", String(Math.max(0, hist.length - 1))]];
 	const metrics = [];
 	if (hist.length > 1) {
 		const h = hist[0].split(",").map((x) => x.replace(/"/g, "").trim()), v = hist.at(-1).split(",");
 		h.forEach((k, i) => {
-			if (!/rms\[P\]|^C[DL]$|Press|Massflow|Drop/i.test(k)) return;
+			if (!/rms\[P\]|^C[DL]$|Press|Massflow|Drop/i.test(k) || v[i] === void 0) return;
 			summary.push([k, v[i].trim()]);
 			if (/^C[DL]$/i.test(k)) metrics.push({
 				key: k.toLowerCase(),
@@ -7325,7 +7348,7 @@ async function runSu2(c, dir, log, regenerate) {
 			});
 		});
 		const rms = h.findIndex((k) => /rms\[P\]/i.test(k));
-		if (rms >= 0) metrics.push({
+		if (rms >= 0 && v[rms] !== void 0) metrics.push({
 			key: "rmsP",
 			label: "Resíduo RMS de pressão (log10)",
 			unit: "",
@@ -7333,14 +7356,8 @@ async function runSu2(c, dir, log, regenerate) {
 		});
 	}
 	return {
-		ok: true,
-		physics: "cfd",
-		solver: "SU2",
 		summary,
-		warnings: [],
-		metrics,
-		cells: Number(/NELEM=\s*(\d+)/.exec(readFileSync(join(dir, "mesh.su2"), "utf8").slice(0, 400))?.[1] ?? 0),
-		log: tail(join(dir, "log.su2"))
+		metrics
 	};
 }
 // tools/cad-runner.ts
