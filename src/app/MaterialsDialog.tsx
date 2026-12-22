@@ -76,12 +76,12 @@ const summary = (m: SimMaterial) =>
 function MatProps({ m }: { m: SimMaterial }) {
   return (
     <>
-      <table class="info-table mat-props">
+      <table class="info-table mat-props"><tbody>
         {FIELDS.filter(([k]) => m[k] !== undefined).map(([k, label, unit, scale]) => (
           <tr key={k}><td>{label}</td><td>{show(m[k], scale)} {unit}</td></tr>
         ))}
         {!!m.plasticCurve?.length && <tr><td>Curva plástica σ–εp</td><td>{m.plasticCurve.length} pontos</td></tr>}
-      </table>
+      </tbody></table>
       {m.source && <p class="muted">{m.source}</p>}
     </>
   );

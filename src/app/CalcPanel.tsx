@@ -216,13 +216,13 @@ export function CalcPanel() {
       {polar && (
         <div class="kw-item ok">
           <p><b>{polar.airfoil}</b> · Re {polar.re.toExponential(2)} · M {polar.mach} · Ncrit {polar.ncrit} · {polar.solver}</p>
-          <table class="info-table data">
+          <table class="info-table data"><tbody>
             <tr><td>CLα</td><td><b>{polar.summary.clAlphaDeg?.toFixed(4) ?? "—"}</b> /° ({polar.summary.clAlphaRad?.toFixed(3) ?? "—"} /rad)</td></tr>
             <tr><td>α de sustentação nula</td><td>{polar.summary.alpha0?.toFixed(2) ?? "—"}°</td></tr>
             <tr><td>CLmax</td><td>{polar.summary.clMax !== null ? `${polar.summary.clMax.toFixed(3)} a ${polar.summary.alphaClMax}°` : "não atingido"}</td></tr>
             <tr><td>CDmin</td><td>{polar.summary.cdMin.toFixed(5)} (CL {polar.summary.clAtCdMin.toFixed(3)})</td></tr>
             <tr><td>(L/D)max</td><td>{polar.summary.ldMax.toFixed(1)} a {polar.summary.alphaLdMax}°</td></tr>
-          </table>
+          </tbody></table>
           <PolarPlot r={polar} />
           {polar.warnings.map((w) => <p key={w} class="error-text">⚠ {w}</p>)}
           <div class="row">
@@ -230,8 +230,8 @@ export function CalcPanel() {
             <button class="small" onClick={() => download(`polar-${polar.airfoil.replace(/[^\w-]+/g, "_")}.csv`, "alpha,CL,CD,CDp,CM,Xtr_top,Xtr_bot\n" + polar.polar.map((p) => [p.alpha, p.cl, p.cd, p.cdp, p.cm, p.xtrTop, p.xtrBot].join(",")).join("\n"), "text/csv")}>CSV</button>
           </div>
           <details><summary>Polar ({polar.polar.length} pontos)</summary>
-            <div class="table-scroll"><table class="info-table data"><tr><th>α</th><th>CL</th><th>CD</th><th>CM</th><th>Xtr ext.</th><th>Xtr int.</th></tr>
-              {polar.polar.map((p) => <tr key={p.alpha}><td>{p.alpha}</td><td>{p.cl.toFixed(4)}</td><td>{p.cd.toFixed(5)}</td><td>{p.cm.toFixed(4)}</td><td>{p.xtrTop.toFixed(3)}</td><td>{p.xtrBot.toFixed(3)}</td></tr>)}
+            <div class="table-scroll"><table class="info-table data"><thead><tr><th>α</th><th>CL</th><th>CD</th><th>CM</th><th>Xtr ext.</th><th>Xtr int.</th></tr></thead>
+              <tbody>{polar.polar.map((p) => <tr key={p.alpha}><td>{p.alpha}</td><td>{p.cl.toFixed(4)}</td><td>{p.cd.toFixed(5)}</td><td>{p.cm.toFixed(4)}</td><td>{p.xtrTop.toFixed(3)}</td><td>{p.xtrBot.toFixed(3)}</td></tr>)}</tbody>
             </table></div>
           </details>
           <details><summary>Hipóteses e limites</summary><ul>{polar.hypotheses.map((h) => <li key={h}>{h}</li>)}</ul></details>

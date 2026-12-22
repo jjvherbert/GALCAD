@@ -260,14 +260,14 @@ function Attributes() {
   const hits = searchAttributes(docs, q);
   return (
     <>
-      <table class="info-table">
+      <table class="info-table"><tbody>
         {attrs.map((a, i) => (
           <tr key={i}>
             <td>{targetLabel(a.target)}</td>
             <td><b>{a.key}</b> = {a.value} <button class="icon" aria-label={`Apagar atributo ${a.key}`} onClick={() => save(attrs.filter((_, k) => k !== i))}>✕</button></td>
           </tr>
         ))}
-      </table>
+      </tbody></table>
       <fieldset class="checklist">
         <legend class="field-label">Novo atributo</legend>
         <Select label="Alvo" value={target} options={[["body", "Corpo (peça)"], ["feature", "Feature"], ["face", "Face"]]} onChange={setTarget} />
@@ -290,7 +290,7 @@ function Attributes() {
         <button class="small" disabled={!hits.length} onClick={() => download("atributos.csv", attributesCSV(hits), "text/csv")}>CSV</button>
       </div>
       <table class="info-table attr-hits">
-        {hits.map((h, i) => <tr key={i}><td>{h.docName}</td><td>{h.target} · <b>{h.key}</b> = {h.value}</td></tr>)}
+        <tbody>{hits.map((h, i) => <tr key={i}><td>{h.docName}</td><td>{h.target} · <b>{h.key}</b> = {h.value}</td></tr>)}</tbody>
       </table>
       {!hits.length && <p class="muted">Sem resultados.</p>}
     </>
