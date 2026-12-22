@@ -153,7 +153,7 @@ export function ScriptPanel() {
       )}
       <details class="claude-box">
         <summary>Copiloto (Claude)</summary>
-        <p class="field-hint">Escreva o que quer automatizar; o Claude gera o script com a API e o contexto do modelo (variáveis, features, estudos — sem a geometria). O código fica no editor para rever antes de correr. A chave fica só em memória.</p>
+        <p class="field-hint">Descreva o que quer automatizar: o Claude escreve o script com o contexto do modelo (variáveis, features e estudos, sem geometria) e deixa-o no editor para rever antes de correr. A chave fica só em memória.</p>
         <input type="password" aria-label="Chave API da Anthropic" placeholder="sk-ant-…" autocomplete="off" value={apiKey} onInput={(e) => setApiKey((e.target as HTMLInputElement).value)} />
         <textarea aria-label="Pedido ao copiloto" rows={3} placeholder="Ex.: varre a espessura t de 2 a 6 mm e encontra a mais leve com tensão de von Mises abaixo de 150 MPa" value={ask} onInput={(e) => setAsk((e.target as HTMLTextAreaElement).value)} />
         <div class="row">

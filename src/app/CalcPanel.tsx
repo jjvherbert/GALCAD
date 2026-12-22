@@ -237,7 +237,7 @@ export function CalcPanel() {
           <details><summary>Hipóteses e limites</summary><ul>{polar.hypotheses.map((h) => <li key={h}>{h}</li>)}</ul></details>
         </div>
       )}
-      <p class="field-hint">Cálculos de apoio ao projeto por métodos de manual e ferramentas abertas: não são certificação nem substituem os métodos e coeficientes do regulamento aplicável. O escantilhonamento naval está no painel Galkeel (galkeel-calculadora).</p>
+      <p class="field-hint">Cálculos de apoio por métodos de manual e ferramentas abertas: não são certificação nem substituem o regulamento aplicável. Escantilhonamento naval: painel Galkeel.</p>
     </div>
   );
 }
