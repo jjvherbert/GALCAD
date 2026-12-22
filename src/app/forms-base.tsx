@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { BodyOp, CadDocument, Expr, TopoRef } from "../doc/types.ts";
-import { evalExpr } from "../doc/expr.ts";
+import { evalExpr, type ExprKind } from "../doc/expr.ts";
 import { refLabel, topoLabel } from "../doc/topo-label.ts";
 import { type Pick, pickHandlers, store, useStoreKeys } from "./store.ts";
 import { commandViewport } from "./commands.ts";
@@ -29,8 +29,16 @@ export function Field({ label, children, hint }: { label: string; children: Comp
   );
 }
 
-/** Campo numérico que aceita expressões com variáveis ("L/2", "10 cm"). Um número simples mostra e aceita
- *  vírgula decimal («2,5»); numa expressão o decimal é ponto, porque a vírgula separa argumentos. */
+/** Dica das caixas onde se escreve uma cota. Sem unidade, o número vale na unidade base (mm ou °). */
+export const UNITS_HINT = "Unidades: mm, cm, m, in, ft, °";
+const KIND_HINT: Record<ExprKind, string> = { length: "Unidades: mm, cm, m, in, ft (sem unidade: mm)", angle: "Unidades: °, rad (sem unidade: °)" };
+
+/** Grandeza que a caixa espera, pela unidade mostrada: «mm» é comprimento, «°» é ângulo; as outras não se verificam. */
+export const kindOfUnit = (unit: string): ExprKind | undefined => (unit === "mm" ? "length" : unit === "°" ? "angle" : undefined);
+
+/** Campo numérico que aceita expressões com variáveis ("L/2", "10 cm"). A vírgula decimal vale fora de parênteses
+ *  («2,5», «2,5 cm»); dentro deles separa argumentos («max(1.5, L/2)»). Numa caixa de comprimento (mm) ou de ângulo
+ *  (°) recusa a grandeza errada («30°» num comprimento). */
 export function ExprInput({ label, value, onChange, unit = "mm", allowEmpty, free, autoFocus }: { label: string; value: Expr | undefined; onChange: (v: Expr | undefined) => void; unit?: string; allowEmpty?: boolean; free?: string[]; autoFocus?: boolean }) {
   const st = useStoreKeys("result");
   const input = useRef<HTMLInputElement>(null);
@@ -39,24 +47,27 @@ export function ExprInput({ label, value, onChange, unit = "mm", allowEmpty, fre
   // enquanto se escreve mostra o texto tal como está («2,» não pode virar «2»); ao sair volta a mostrar o valor
   const [editing, setEditing] = useState<string | null>(null);
   const text = value === undefined ? "" : String(value);
+  const kind = kindOfUnit(unit);
   let shown = "", err = "";
   if (text.trim()) {
     try {
       // `free`: variáveis livres (p. ex. x, y, z num campo) — valida a expressão com 0 e não mostra o valor
-      const v = evalExpr(typeof value === "number" ? value : text, (n) => (free?.includes(n) ? 0 : st.result?.variables.values[n]));
+      const v = evalExpr(typeof value === "number" ? value : text, (n) => (free?.includes(n) ? 0 : st.result?.variables.values[n]),
+        { expect: kind, subject: "Este campo" });
       // «max(1,5, 2)» avalia sem erro mas não diz o que se queria: a vírgula colada a algarismos é ambígua
       const amb = typeof value === "string" ? ambiguousComma(text) : undefined;
       if (amb) err = `«${amb}» é ambíguo · nas expressões o decimal é ponto (2.5) e os argumentos separam-se com «, »`;
-      else if (typeof value === "string" && !free?.length && !/^[-+]?[\d.]+$/.test(text)) shown = `= ${fmt(v)} ${unit}`;
+      else if (typeof value === "string" && !free?.length && !/^[-+]?[\d.,]+$/.test(text)) shown = `= ${fmt(v)} ${unit}`;
     } catch (e) {
-      // «2,5 cm» ou «L*2,5»: a vírgula decimal só vale num número simples
-      err = (e as Error).message + (text.includes(",") ? " · nas expressões o decimal é ponto (2.5)" : "");
+      // «1,2,3»: fora de parênteses a vírgula só vale como decimal de um número
+      err = (e as Error).message + (text.includes(",") ? " · dentro de parênteses o decimal é ponto (2.5)" : "");
     }
   } else if (!allowEmpty) err = "Obrigatório";
   return (
     <Field label={label} hint={err || shown}>
       <div class={`expr ${err ? "invalid" : ""}`}>
         <input ref={input} value={editing ?? exprText(value)} spellcheck={false} aria-invalid={!!err}
+          title={kind && KIND_HINT[kind]}
           onInput={(e) => {
             const t = (e.target as HTMLInputElement).value;
             setEditing(t);

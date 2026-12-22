@@ -1,7 +1,10 @@
 // Avaliador de expressões seguro (sem eval). Comprimentos em mm, ângulos em graus.
 //
-// Sintaxe: números (com sufixo de unidade opcional: mm, cm, m, in, deg ou °, rad), variáveis,
-// + - * / % ^ (potência, associativa à direita), parênteses e funções.
+// Sintaxe: números (com sufixo de unidade opcional: mm, cm, m, in, ft, deg ou °, rad), variáveis,
+// + - * / % ^ (potência, associativa à direita), parênteses e funções. Fora de parênteses a vírgula
+// entre algarismos é decimal («2,5 cm»); dentro deles separa os argumentos («max(1, 5)»).
+// As unidades escritas dão uma grandeza (comprimento, ângulo); números simples e variáveis não têm
+// grandeza e valem na unidade base da caixa (mm ou °).
 // Comparações (< <= > >= == !=) e lógica (and/&&, or/||, not/!) dão 1 ou 0, para regras e
 // verificações: if(L > 100 and t < 3, 5, 3). Trigonometria em graus: sin(30) = 0.5, asin(0.5) = 30.
 
@@ -16,7 +19,7 @@ export class ExprError extends Error {
 }
 
 type Node =
-  | { k: "num"; v: number }
+  | { k: "num"; v: number; d?: Dim }
   | { k: "var"; name: string; pos: number }
   | { k: "neg"; a: Node }
   | { k: "not"; a: Node }
@@ -27,6 +30,12 @@ const UNITS: Record<string, number> = {
   mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8,
   deg: 1, rad: 180 / Math.PI,
 };
+/** Grandeza como expoentes [comprimento, ângulo]: [1, 0] mm, [0, 1] °, [2, 0] mm², [0, 0] sem grandeza. */
+type Dim = readonly [number, number];
+const NONE: Dim = [0, 0];
+const LEN: Dim = [1, 0];
+const ANG: Dim = [0, 1];
+const UNIT_DIM: Record<string, Dim> = { mm: LEN, cm: LEN, m: LEN, in: LEN, ft: LEN, deg: ANG, rad: ANG };
 
 const D2R = Math.PI / 180;
 const FUNCS: Record<string, { n: [number, number]; f: (...a: number[]) => number }> = {
@@ -61,13 +70,16 @@ type Tok = { t: "num" | "id" | "op" | "end"; v: string; pos: number };
 function tokenize(src: string): Tok[] {
   const toks: Tok[] = [];
   let i = 0;
+  let depth = 0;
   while (i < src.length) {
     const ch = src[i];
     if (/\s/.test(ch)) { i++; continue; }
     if (/[0-9.]/.test(ch)) {
-      const m = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(i));
+      // Fora de parênteses a vírgula não separa nada (seria erro), por isso «2,5» é decimal: «2,5 cm».
+      const m = depth === 0 ? /^\d+,\d+([eE][+-]?\d+)?(?![\d.])/.exec(src.slice(i)) ?? /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(i))
+        : /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(i));
       if (!m) throw new ExprError(`Número inválido`, i);
-      toks.push({ t: "num", v: m[0], pos: i });
+      toks.push({ t: "num", v: m[0].replace(",", "."), pos: i });
       i += m[0].length;
       continue;
     }
@@ -82,7 +94,11 @@ function tokenize(src: string): Tok[] {
     }
     const two = src.slice(i, i + 2);
     if (["<=", ">=", "==", "!=", "&&", "||"].includes(two)) { toks.push({ t: "op", v: two, pos: i }); i += 2; continue; }
-    if ("+-*/%^(),<>!".includes(ch)) { toks.push({ t: "op", v: ch, pos: i }); i++; continue; }
+    if ("+-*/%^(),<>!".includes(ch)) {
+      if (ch === "(") depth++;
+      else if (ch === ")") depth = Math.max(0, depth - 1);
+      toks.push({ t: "op", v: ch, pos: i }); i++; continue;
+    }
     throw new ExprError(`Carácter inesperado "${ch}"`, i);
   }
   toks.push({ t: "end", v: "", pos: src.length });
@@ -156,7 +172,7 @@ export function parse(src: string): Node {
       let v = parseFloat(t.v);
       // sufixo de unidade colado ou separado por espaço: "10mm", "30 deg"
       const u = peek();
-      if (u.t === "id" && u.v in UNITS && !(toks[i + 1]?.v === "(")) { eat(); v *= UNITS[u.v]; }
+      if (u.t === "id" && u.v in UNITS && !(toks[i + 1]?.v === "(")) { eat(); return { k: "num", v: v * UNITS[u.v], d: UNIT_DIM[u.v] }; }
       return { k: "num", v };
     }
     if (t.t === "id") {
@@ -233,7 +249,101 @@ export function identifiers(node: Node, out = new Set<string>()): Set<string> {
   return out;
 }
 
+// ---- grandezas ----
+// Conservador: só as unidades escritas dão grandeza; números, variáveis e constantes servem para qualquer uma.
+// As funções trigonométricas inversas devolvem um número sem grandeza (em graus), como antes.
+
+const isNone = (d: Dim) => d[0] === 0 && d[1] === 0;
+const same = (a: Dim, b: Dim) => Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
+
+function dimName(d: Dim): string {
+  if (same(d, LEN)) return "um comprimento";
+  if (same(d, ANG)) return "um ângulo";
+  if (same(d, [2, 0])) return "uma área";
+  if (same(d, [3, 0])) return "um volume";
+  return "uma grandeza sem sentido aqui";
+}
+
+/** Junta duas grandezas que se somam ou comparam: sem grandeza adapta-se à outra; diferentes é erro. */
+function unify(a: Dim, b: Dim, what: string, pos: number): Dim {
+  if (isNone(a)) return b;
+  if (isNone(b) || same(a, b)) return a;
+  throw new ExprError(`Não se pode ${what} ${dimName(a)} com ${dimName(b)}`, pos);
+}
+
+const nodePos = (n: Node): number => (n.k === "var" || n.k === "call" ? n.pos : 0);
+
+function dimOf(node: Node, scope: Scope): Dim {
+  switch (node.k) {
+    case "num": return node.d ?? NONE;
+    case "var": return NONE;
+    case "neg": return dimOf(node.a, scope);
+    case "not": dimOf(node.a, scope); return NONE;
+    case "bin": {
+      const a = dimOf(node.a, scope), b = dimOf(node.b, scope);
+      switch (node.op) {
+        case "+": return unify(a, b, "somar", nodePos(node.b));
+        case "-": return unify(a, b, "subtrair", nodePos(node.b));
+        case "%": return unify(a, b, "juntar", nodePos(node.b));
+        case "*": return [a[0] + b[0], a[1] + b[1]];
+        case "/": return [a[0] - b[0], a[1] - b[1]];
+        case "^": {
+          if (isNone(a)) return NONE;
+          const p = evaluate(node.b, scope);
+          return [a[0] * p, a[1] * p];
+        }
+        case "&&": case "||": return NONE;
+        default: unify(a, b, "comparar", nodePos(node.b)); return NONE; // < <= > >= == !=
+      }
+    }
+    case "call": {
+      const ds = node.args.map((x) => dimOf(x, scope));
+      switch (node.fn) {
+        case "sin": case "cos": case "tan":
+          if (ds[0][0] !== 0) throw new ExprError(`"${node.fn}" espera um ângulo, não ${dimName(ds[0])}`, node.pos);
+          return NONE;
+        case "sqrt": return [ds[0][0] / 2, ds[0][1] / 2];
+        case "pow": {
+          if (isNone(ds[0])) return NONE;
+          const p = evaluate(node.args[1], scope);
+          return [ds[0][0] * p, ds[0][1] * p];
+        }
+        case "abs": case "round": case "floor": case "ceil": return ds[0];
+        case "min": case "max": case "clamp": return ds.reduce((x, y) => unify(x, y, "comparar", node.pos));
+        case "if": return unify(ds[1], ds[2], "juntar", node.pos);
+        default: return NONE;
+      }
+    }
+  }
+}
+
+/** Grandeza que a caixa espera. Um número simples vale sempre, na unidade base (mm ou °). */
+export type ExprKind = "length" | "angle";
+export interface EvalOpts {
+  /** Rejeita um resultado com outra grandeza («30°» numa cota de comprimento). */
+  expect?: ExprKind;
+  /** Sujeito da mensagem de erro, p. ex. «Esta cota» (por omissão «Este valor»). */
+  subject?: string;
+}
+
+function checkKind(d: Dim, expect: ExprKind, text: string, subject = "Este valor"): void {
+  const ok = expect === "length" ? isNone(d) || Math.abs(d[0] - 1) < 1e-9 // [1, 1]: raio × ângulo (comprimento de arco)
+    : Math.abs(d[0]) < 1e-9 && (Math.abs(d[1]) < 1e-9 || Math.abs(d[1] - 1) < 1e-9);
+  if (ok) return;
+  throw new ExprError(`${subject} é ${expect === "length" ? "um comprimento" : "um ângulo"}; «${text.trim()}» é ${dimName(d)}.`, 0);
+}
+
 const cache = new Map<string, Node>();
+const unitTrees = new WeakMap<Node, boolean>();
+function hasUnits(n: Node): boolean {
+  let r = unitTrees.get(n);
+  if (r === undefined) {
+    r = n.k === "num" ? !!n.d : n.k === "neg" || n.k === "not" ? hasUnits(n.a) : n.k === "bin" ? hasUnits(n.a) || hasUnits(n.b)
+      : n.k === "call" ? n.args.some(hasUnits) : false;
+    unitTrees.set(n, r);
+  }
+  return r;
+}
 function parseCached(src: string): Node {
   let n = cache.get(src);
   if (!n) {
@@ -244,12 +354,25 @@ function parseCached(src: string): Node {
   return n;
 }
 
-/** Avalia um número ou texto de expressão. Lança ExprError. */
-export function evalExpr(value: number | string, scope: Scope = () => undefined): number {
+/** Avalia um número ou texto de expressão. Lança ExprError, também se as unidades escritas não batem
+ *  («10 mm + 5°») ou, com `opts.expect`, se a grandeza não é a da caixa («30°» numa cota de comprimento). */
+export function evalExpr(value: number | string, scope: Scope = () => undefined, opts: EvalOpts = {}): number {
   if (typeof value === "number") return value;
-  const v = evaluate(parseCached(value), scope);
+  const node = parseCached(value);
+  const v = evaluate(node, scope);
   if (!Number.isFinite(v)) throw new ExprError(`Resultado não finito (${v})`, 0);
+  if (hasUnits(node)) {
+    const d = dimOf(node, scope);
+    if (opts.expect) checkKind(d, opts.expect, value, opts.subject);
+  }
   return v;
+}
+
+/** Grandeza do resultado: "length", "angle", "none" (sem unidades escritas) ou "other" (mm², 1/mm…). */
+export function exprKind(value: number | string, scope: Scope = () => undefined): ExprKind | "none" | "other" {
+  if (typeof value === "number") return "none";
+  const d = dimOf(parseCached(value), scope);
+  return isNone(d) ? "none" : same(d, LEN) ? "length" : same(d, ANG) ? "angle" : "other";
 }
 
 export function exprIdentifiers(value: number | string): Set<string> {

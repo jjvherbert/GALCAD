@@ -85,9 +85,9 @@ export function Dimensions({ constraints, ents, S, W, sel, conflicts, scope, onE
     <g class="dims">
       {constraints.filter((c) => DIMENSION_TYPES.has(c.type)).map((c) => {
         let value: number;
-        try { value = c.driven || c.value === undefined ? measure(ents, c) : evalExpr(c.value, scope); } catch { value = NaN; }
+        try { value = c.driven || c.value === undefined ? measure(ents, c) : evalExpr(c.value, scope, { expect: c.type === "angle" ? "angle" : "length" }); } catch { value = NaN; }
         const shown = c.type === "radius" ? `R${fmt(value)}` : c.type === "diameter" ? `⌀${fmt(value)}` : c.type === "angle" ? `${fmt(value)}°` : c.type === "arcLength" ? `⌒${fmt(value)}` : fmt(Math.abs(value));
-        const text = c.driven ? `(${shown})` : typeof c.value === "string" && !/^[-+]?[\d.]+$/.test(c.value) ? `${c.value} = ${shown}` : shown;
+        const text = c.driven ? `(${shown})` : typeof c.value === "string" && !/^[-+]?[\d.,]+$/.test(c.value) ? `${c.value} = ${shown}` : shown;
         const pos = c.pos ?? labelPos(c, ents), lp = S(pos);
         return (
           <g key={c.id} class={`dim ${c.driven ? "driven" : ""} ${sel.includes(c.id) ? "sel" : ""} ${conflicts.has(c.id) ? "conflict" : ""}`}>

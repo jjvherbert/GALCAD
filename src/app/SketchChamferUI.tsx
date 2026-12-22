@@ -5,6 +5,7 @@ import { chamferGeometry } from "../sketch/chamfer.ts";
 import type { SketchData } from "../sketch/ops.ts";
 import { type ChamferMode, type LastValues, type Prompt, chamferSpecOf } from "./sketch-cmd.ts";
 import { PatternFields } from "./SketchPatternUI.tsx";
+import { UNITS_HINT } from "./forms-base.tsx";
 
 export const CHAMFER_MODES: [ChamferMode, string][] = [["equal", "Distância igual"], ["angle", "Distância + ângulo"], ["two", "Duas distâncias"]];
 
@@ -37,6 +38,7 @@ export function PromptBox({ prompt, setPrompt, apply, lv }: { prompt: Prompt; se
   return (
     <div class="dim-input" style={{ left: `${prompt.at[0]}px`, top: `${prompt.at[1]}px` }}>
       <input ref={first} value={prompt.text} aria-label={prompt.kind === "chamfer" && two ? "Primeira distância do chanfro" : LABEL[prompt.kind]}
+        title={prompt.kind === "pattern" ? undefined : UNITS_HINT}
         onInput={(e) => setPrompt({ ...prompt, text: (e.target as HTMLInputElement).value })} onKeyDown={keys} />
       {two && (
         <input value={prompt.text2 ?? ""} aria-label={prompt.mode === "angle" ? "Ângulo do chanfro (°)" : "Segunda distância do chanfro"}

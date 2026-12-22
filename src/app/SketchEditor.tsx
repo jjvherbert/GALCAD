@@ -6,7 +6,7 @@ import { type HitOpts, dimHitIn, hitAtIn, hitRefIn } from "./sketch-hit.ts";
 import { REL_GLYPH, gridStep, relationPreview, snapIn } from "./sketch-snap.ts";
 import { finishSplineIn, handleClick } from "./sketch-click.ts";
 import { convertEdges } from "./sketch-convert.ts";
-import { type ChamferMode, type LastValues, type Prompt, LAST_DEFAULTS, applyPromptIn, saveDimIn } from "./sketch-cmd.ts";
+import { type ChamferMode, type LastValues, type Prompt, LAST_DEFAULTS, applyPromptIn, dimKindError, saveDimIn } from "./sketch-cmd.ts";
 import { ChamferModeSelect, ChamferPreview, PromptBox, withChamferMode } from "./SketchChamferUI.tsx";
 import { pathOf, previewOf } from "./sketch-draw.tsx";
 import { History } from "../doc/history.ts";
@@ -16,7 +16,7 @@ import { isLineCorner } from "../sketch/modify.ts";
 import { type SketchData, CONSTRAINT_GLYPH, CONSTRAINT_LABEL, applicableConstraints, applyConstraint, convertRadiusValue, deleteItems, moveDimLabel, roundDim, smartDimension, toggleConstruction, toggleRadiusDiameter } from "../sketch/ops.ts";
 import type { RebuildResponse } from "../kernel/protocol.ts";
 import { store, useStoreKeys } from "./store.ts";
-import { focusSelect } from "./forms-base.tsx";
+import { UNITS_HINT, focusSelect } from "./forms-base.tsx";
 import { commandViewport, runCommand } from "./commands.ts";
 import { gestureDir } from "./gestures.ts";
 import type { GestureDir } from "./settings.ts";
@@ -618,9 +618,13 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
           const c = draft.constraints.find((x) => x.id === dimEdit.id);
           if (!c) return null;
           const [x, y] = S(c.pos ?? labelPos(c, ents));
+          const kindErr = dimKindError(dimEdit.text, c.type, scope);
+          // em ecrã estreito a caixa (≈200 px) e o erro não podem sair pela direita do canvas
+          const left = size[0] > 0 ? Math.max(10, Math.min(x, size[0] - 200)) : x;
           return (
-            <div key={dimEdit.id} class="dim-input" style={{ left: `${x}px`, top: `${y}px` }}>
+            <div key={dimEdit.id} class="dim-input" style={{ left: `${left}px`, top: `${y}px` }}>
               <input ref={focusSelect} value={dimEdit.text} aria-label="Valor da cota (número ou expressão)"
+                title={UNITS_HINT} placeholder={UNITS_HINT} aria-invalid={kindErr ? true : undefined}
                 onInput={(e) => setDimEdit({ ...dimEdit, text: (e.target as HTMLInputElement).value })}
                 onKeyDown={(e) => { if (e.key === "Enter") saveDim(); if (e.key === "Escape") setDimEdit(null); }} />
               {(c.type === "radius" || c.type === "diameter") && (
@@ -634,6 +638,7 @@ export function SketchEditor({ result }: { result: RebuildResponse | null }) {
               )}
               <button onClick={saveDim} title="Aplicar a cota (Enter)" aria-label="Confirmar cota">✓</button>
               <button onClick={() => { setDimEdit(null); }} title="Fechar sem alterar (Esc)" aria-label="Cancelar cota">✕</button>
+              {kindErr && <span class="dim-err" role="alert" style={size[0] > 0 ? { maxWidth: `${Math.min(280, size[0] - left - 2)}px` } : undefined}>{kindErr}</span>}
             </div>
           );
         })()}
