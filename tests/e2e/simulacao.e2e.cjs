@@ -158,8 +158,7 @@ async function main() {
       await findMenu(/Material…/);
       await p.click(`${CM} button:has-text('Material…')`);
       check("menu: Material… abre os materiais do estudo", (await p.locator(".modal.materials").count()) === 1 && /Atribuir ao estudo/.test(await p.textContent(".modal.materials")));
-      // o Esc do diálogo liga-se num efeito (depois de pintar): fechar pelo botão evita a corrida
-      await p.click(".modal.materials button:has-text('Cancelar')");
+      await p.keyboard.press("Escape");
       await p.waitForSelector(".modal.materials", { state: "detached", timeout: 3000 });
     }
     await node("Resolver");
