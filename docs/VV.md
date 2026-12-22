@@ -61,6 +61,7 @@ Cada linha corresponde a um ou mais testes em `tests/`:
 | Barras coladas (em altura e em série aço/alumínio) | Mecânica dos materiais | CalculiX |
 | Contacto com atrito (μ·N, separação) | Coulomb | CalculiX |
 | Painel encastrado sob pressão ISO 12215 | Roark | CalculiX |
+| Barra uniaxial além da cedência, endurecimento bilinear e multilinear (PEEQ, von Mises, reação; NLGEOM) | Plasticidade J2 em deformação logarítmica | CalculiX |
 | Consola sob degrau (pico ≈ 2× estático em T₁/2) | Dinâmica de 1 GL | OpenRadioss |
 | Encurvadura de placas (k → 4, Johnson) | Teoria de placas | analítico interno |
 | Avaliador de malha: placa fina (≥ 4 elementos lineares / 2 quadráticos na espessura), furo (≤ 15–20° por elemento), aresta minúscula (seed com bias), L em hexaedros (partição em blocos), Jacobiano negativo (refino local); aceitar cada sugestão melhora a métrica e faz a sugestão desaparecer | Limites e fontes em `src/sim/quality.ts` (`ADVISOR_LIMITS`) | plano de malha (sem solver) |
@@ -112,6 +113,25 @@ Sonda: N peças-bloco (5 peças diferentes repetidas) inseridas numa montagem, e
 - O solver de mates (Levenberg-Marquardt, 6 incógnitas por componente livre) calculava o jacobiano reavaliando todos os mates por cada incógnita; agora só perturba um componente de cada vez e só reavalia os mates que lhe tocam, e o produto JᵀJ e a eliminação saltam os zeros. Todas as torres ficam com 0 graus de liberdade.
 - O que sobra com centenas de mates é a resolução densa das equações normais (O(n³) em 6N incógnitas); aceitável até algumas centenas de componentes ligados por mates.
 - Regressão automática: torre de 60 cubos no solver puro (`tests/assembly.test.ts`), dof 0 em ~0,1 s.
+
+## Plasticidade metálica (CalculiX)
+
+Barra 10×10×100 mm com apoios de simetria (x = 0, y = 0, z = 0; sem restrição lateral, tensão uniforme) e deslocamento imposto u = 3 mm na face x = 100 (λ = 1,03, ε = ln λ). Material E = 210 000 MPa, ν = 0,3, σy = 235 MPa. Passo NLGEOM em 6 incrementos, malha de 5 mm, ordem 2 (`tests/sim.test.ts`, ccx real).
+
+Referência analítica (J2, deformação logarítmica, endurecimento linear Hp = E·Et/(E − Et)): σ = (ε + σy/Hp)/(1/E + 1/Hp), εp = ε − σ/E, F = σ·A0·exp((1 − 2ν)σ/E)/λ.
+
+| Caso | Grandeza | MEF | Analítico | Erro |
+|---|---|---|---|---|
+| Bilinear (Et = 2100 MPa) | PEEQ médio | 0,0282517 | 0,0281554 | +0,34 % |
+| | von Mises (médio = máx.) | 294,925 MPa | 294,723 MPa | +0,07 % |
+| | Reação | 28 649,9 N | 28 630,0 N | +0,07 % |
+| Multilinear ([235; 0], [270; 0,01], [320; 0,05]) | PEEQ médio | 0,0282624 | 0,0281650 | +0,35 % |
+| | von Mises médio | 292,825 MPa | 292,706 MPa | +0,04 % |
+| | Reação | 28 445,8 N | 28 433,9 N | +0,04 % |
+
+- Tolerâncias dos testes: PEEQ 1 %, von Mises 0,5 %, reação 0,5 %.
+- Num estudo estático, a plasticidade liga sempre NLGEOM (curva lida como tensão verdadeira vs. deformação plástica logarítmica).
+- Não verificado aqui: plasticidade em code_aster (VMIS_ISOT_LINE/TRAC) e em OpenRadioss, nem descarga/carga cíclica.
 
 ## Materiais: formato versionado e decks invariantes
 

@@ -106,10 +106,10 @@ export function Select<T extends string>({ label, value, options, onChange, titl
   );
 }
 
-export function Check({ label, value, onChange }: { label: string; value: boolean | undefined; onChange: (v: boolean) => void }) {
+export function Check({ label, value, onChange, disabled, title }: { label: string; value: boolean | undefined; onChange: (v: boolean) => void; disabled?: boolean; title?: string }) {
   return (
-    <label class="check">
-      <input type="checkbox" checked={!!value} onChange={(e) => onChange((e.target as HTMLInputElement).checked)} />
+    <label class="check" title={title}>
+      <input type="checkbox" checked={!!value} disabled={disabled} onChange={(e) => onChange((e.target as HTMLInputElement).checked)} />
       {label}
     </label>
   );

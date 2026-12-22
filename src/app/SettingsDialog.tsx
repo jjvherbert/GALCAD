@@ -116,6 +116,12 @@ export function SettingsDialog() {
         </section>
 
         <section>
+          <h3>Recuperação</h3>
+          <label class="row" title="Guarda uma cópia neste browser enquanto há alterações por guardar. Se a aplicação fechar de repente, oferece-a no arranque."><span>Cópia automática</span><input type="checkbox" checked={s.autosaveSeconds > 0} onChange={(e) => set({ autosaveSeconds: (e.currentTarget as HTMLInputElement).checked ? DEFAULT_SETTINGS.autosaveSeconds : 0 })} /></label>
+          <label class="row"><span>Intervalo (s)</span>{s.autosaveSeconds > 0 ? <NumberField label="Intervalo da cópia automática em segundos" value={s.autosaveSeconds} limits={LIMITS.autosaveSeconds} onCommit={(v) => set({ autosaveSeconds: v })} /> : <span class="muted">desligada</span>}</label>
+        </section>
+
+        <section>
           <h3>Módulos</h3>
           <label class="row"><span>Casco Galkeel (náutica)</span><input type="checkbox" checked={s.plugins.galkeelHull} onChange={(e) => { set({ plugins: { ...s.plugins, galkeelHull: (e.currentTarget as HTMLInputElement).checked } }); store.rebuild(0); }} /></label>
         </section>

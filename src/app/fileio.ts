@@ -1,4 +1,5 @@
 // Operações de ficheiro da interface: abrir, guardar, importar e exportar.
+import { clearRecovery } from "./recovery-run.ts";
 import { FILE_EXTENSION } from "../doc/io.ts";
 import type { ExportFormat } from "../kernel/protocol.ts";
 import { store } from "./store.ts";
@@ -45,6 +46,7 @@ export async function openProject() {
 export function saveProject() {
   const st = store.state;
   download(`${st.fileName || st.project.name}${FILE_EXTENSION}`, store.serialized(), "application/json");
+  clearRecovery(store);
   store.set({ dirty: false, message: "Projeto guardado" });
 }
 
