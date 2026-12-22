@@ -993,11 +993,12 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .study-type small { font-size: 10px; color: var(--muted); }
 /* Barra de passos (C1b): só indicador de progresso; navega-se na árvore */
 .step-bar { margin: 0 0 10px; }
-.step-bar ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 2px; overflow-x: auto; }
-.step-bar li { flex: 1 1 auto; }
-.step-dot { width: 100%; display: grid; justify-items: center; gap: 2px; padding: 4px 2px; border: 0; border-bottom: 2px solid var(--line); background: none; color: color-mix(in srgb, var(--muted) 60%, var(--text)); font-size: 11px; }
+.step-bar ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 0; overflow-x: auto; }
+.step-bar li { flex: 1 1 0; min-width: 0; }
+.step-dot { width: 100%; display: grid; justify-items: center; gap: 2px; padding: 4px 1px; border: 0; border-bottom: 2px solid var(--line); background: none; color: color-mix(in srgb, var(--muted) 60%, var(--text)); font-size: 10.5px; }
 .step-dot .n { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; display: grid; place-items: center; font-weight: 700; font-size: 10px; }
-.step-dot .lb { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Rótulos longos partem em duas linhas com hífen (lang="pt") em vez de reticências */
+.step-dot .lb { max-width: 100%; white-space: normal; hyphens: auto; line-height: 1.15; text-align: center; }
 .step-dot.doing { color: var(--ws-accent); }
 .step-dot.done { color: var(--ws-accent); border-bottom-color: var(--ws-accent); }
 .step-dot.done .n { background: var(--ws-accent); border-color: var(--ws-accent); color: #fff; }
