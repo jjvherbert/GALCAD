@@ -1,6 +1,7 @@
-// Setas das cargas na vista 3D (C1c): forças nas faces, pressão ao longo da normal, cargas num ponto e
-// gravidade. Comprimento proporcional à intensidade (`LoadGlyph.scale`) e cor por carga. A geometria da
-// seta é partilhada (`userData.shared`): reconstruir só cria instâncias e materiais.
+// Setas das cargas na vista 3D (C1c): forças nas faces, pressão ao longo da normal, cargas num ponto,
+// gravidade e, no CFD externo, a grelha do escoamento livre. Comprimento proporcional à intensidade
+// (`LoadGlyph.scale`) e cor por carga. A geometria da seta é partilhada (`userData.shared`): reconstruir
+// só cria instâncias e materiais.
 import * as THREE from "three";
 import type { MeshData } from "../kernel/mesh.ts";
 import type { LoadGlyph } from "./load-glyphs.ts";
@@ -30,7 +31,7 @@ function arrow() {
 const PER_FACE = 9;
 const UP = new THREE.Vector3(0, 1, 0);
 
-type Arrow = { tip: THREE.Vector3; dir: THREE.Vector3 };
+export type Arrow = { tip: THREE.Vector3; dir: THREE.Vector3 };
 
 /** Centros e normais (para fora) de uma amostra dos triângulos da face. */
 function faceSamples(mesh: MeshData, start: number, count: number): Arrow[] {
@@ -47,6 +48,24 @@ function faceSamples(mesh: MeshData, start: number, count: number): Arrow[] {
 }
 
 const vec = (v: readonly number[]) => new THREE.Vector3(v[0], v[1], v[2]);
+
+/**
+ * Escoamento livre: grelha 3×3 de setas no plano normal a `d`, com as pontas um pouco antes do ponto do
+ * corpo mais a montante, para se ler de onde vem o fluido sem tapar o corpo.
+ */
+export function streamArrows(box: THREE.Box3, d: THREE.Vector3, L: number): Arrow[] {
+  const centre = box.getCenter(new THREE.Vector3());
+  const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  // Recuo até à face a montante da caixa do corpo (projeção da meia-caixa em d) e mais uma folga.
+  const back = Math.abs(d.x) * half.x + Math.abs(d.y) * half.y + Math.abs(d.z) * half.z + 0.25 * L;
+  const u = new THREE.Vector3().crossVectors(d, Math.abs(d.y) < 0.9 ? UP : new THREE.Vector3(1, 0, 0)).normalize();
+  const w = new THREE.Vector3().crossVectors(d, u);
+  // Meia-largura da caixa em cada eixo transversal (mínimo de 0,6 L, para as setas não se sobreporem).
+  const spread = (a: THREE.Vector3) => Math.max(0.6 * L, 0.7 * (Math.abs(a.x) * half.x + Math.abs(a.y) * half.y + Math.abs(a.z) * half.z));
+  const su = spread(u), sw = spread(w), base = centre.clone().addScaledVector(d, -back), out: Arrow[] = [];
+  for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) out.push({ tip: base.clone().addScaledVector(u, i * su).addScaledVector(w, j * sw), dir: d });
+  return out;
+}
 
 /** Constrói as setas em `group` (já vazio); devolve quantas setas desenhou. */
 export function buildLoadArrows(group: THREE.Group, glyphs: LoadGlyph[], mesh: MeshData | null): number {
@@ -77,6 +96,7 @@ export function buildLoadArrows(group: THREE.Group, glyphs: LoadGlyph[], mesh: M
       if (e && d) arrows.push({ tip: vec(e.mid), dir: d });
     }
     if (g.point && d) arrows.push({ tip: vec(g.point), dir: d });
+    if (g.stream && d) arrows.push(...streamArrows(box, d, L));
     // Gravidade: uma seta a partir do centro do modelo.
     if (g.kind === "gravity" && d) arrows.push({ tip: centre.clone().addScaledVector(d, L), dir: d });
     if (!arrows.length) continue;

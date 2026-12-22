@@ -65,11 +65,20 @@ test("faces dos conjuntos entram e a chave do 3D é aplicada", () => {
   assert.deepEqual(g.faces, ["k:A", "k:X"]);
 });
 
-test("CFD interno: seta a entrar na entrada (com |U|) e a sair na saída; externo fica sem setas", () => {
+test("CFD interno: seta a entrar na entrada (com |U|) e a sair na saída", () => {
   const cfd = (regime: string) => ({ regime, inlet: { faces: [face("I")], velocity: ["V", 0, 0] }, outlet: { faces: [face("O")] } } as unknown as CfdStudy);
   const [i, o] = cfdGlyphs(cfd("internal"), scope({ V: 2 }), (n) => `k:${n}`);
   assert.deepEqual([i.faces, i.p, i.label, i.text], [["k:I"], 1, "Entrada", "U 2 m/s"]);
   assert.deepEqual([o.faces, o.p, o.label, o.text], [["k:O"], -1, "Saída", "p = 0"]);
   assert.equal(cfdGlyphs(cfd("internal"), scope({}))[0].text, "");
-  assert.deepEqual(cfdGlyphs(cfd("external"), scope({ V: 2 })), []);
+});
+
+test("CFD externo: uma seta de escoamento livre com U∞ avaliado; nula ou por avaliar fica sem seta", () => {
+  const ext = (freestream?: unknown) => ({ regime: "external", freestream } as unknown as CfdStudy);
+  const [g, ...rest] = cfdGlyphs(ext({ velocity: ["V", 0, 0] }), scope({ V: 3 }));
+  assert.equal(rest.length, 0);
+  assert.deepEqual([g.kind, g.stream, g.vec, g.mag, g.faces, g.label, g.text, g.color], ["force", true, [3, 0, 0], 3, [], "Escoamento livre", "U∞ 3 m/s", 0x16a34a]);
+  assert.deepEqual(cfdGlyphs(ext(), scope({}))[0].vec, [1, 0, 0], "sem escoamento definido: o mesmo [1, 0, 0] do solver");
+  assert.deepEqual(cfdGlyphs(ext({ velocity: [0, 0, 0] }), scope({})), []);
+  assert.deepEqual(cfdGlyphs(ext({ velocity: ["W", 0, 0] }), scope({})), []);
 });
