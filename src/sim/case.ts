@@ -123,8 +123,10 @@ export interface FemCase {
    * casca é um laminado (S6, `*SHELL SECTION, COMPOSITE`; com `regions`, laminados próprios em
    * algumas faces e o resto com `plies` ou isotrópico): camadas da base para o topo, ângulos a
    * partir de `axis` (por defeito x) projetado na superfície; `thickness` é a soma das espessuras.
+   * `offset`: posição da superfície de referência (a malhada) em frações da espessura, de −0,5 (base)
+   * a +0,5 (topo); omisso ou 0 = superfície média (`*SHELL SECTION, …, OFFSET=`).
    */
-  shell?: { thickness: number; plies?: OrthoPly[]; axis?: V3; regions?: ShellRegion[] };
+  shell?: { thickness: number; plies?: OrthoPly[]; axis?: V3; regions?: ShellRegion[]; offset?: number };
   /** Laminado sólido: camadas planas em z a partir de z0 (elemento → camada pelo z do centroide). */
   solidLaminate?: { plies: OrthoPly[]; z0: number };
   hypotheses: string[];

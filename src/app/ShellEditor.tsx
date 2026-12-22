@@ -105,9 +105,11 @@ export function ShellEditor({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>)
   return (
     <fieldset class="checklist shell-editor">
       <legend class="field-label">Casca</legend>
-      <Check label="Casca de Mindlin na superfície média da chapa" value={!!sh} onChange={(on) => up({ shell: on ? { thickness: "5" } : undefined })} />
+      <Check label="Casca de Mindlin na chapa" value={!!sh} onChange={(on) => up({ shell: on ? { thickness: "5" } : undefined })} />
       {sh && <>
         {!sh.plies?.length && <ExprInput label="Espessura" value={sh.thickness} onChange={(thickness) => up({ shell: { ...sh, thickness: thickness ?? "" } })} />}
+        <Select label="A chapa desenhada é a" value={String(sh.offset ?? 0) as "0" | "0.5" | "-0.5"} options={[["0", "Superfície média"], ["0.5", "Face de topo"], ["-0.5", "Face de base"]]} onChange={(v) => up({ shell: { ...sh, offset: Number(v) || undefined } })} />
+        {!!sh.offset && <p class="field-hint">{sh.offset > 0 ? "Face de topo: a espessura cresce para trás da normal da chapa" : "Face de base: a espessura cresce para o lado da normal da chapa"} (*SHELL SECTION, OFFSET).</p>}
         <LaminateEditor s={s} sh={sh} up={up} />
         {laminate && s.analysis !== "static" && s.analysis !== "modal" && s.analysis !== "buckling" && <p class="field-hint warn">O laminado só corre em análise estática, modal ou de encurvadura nesta versão.</p>}
         <p class="field-hint">Só CalculiX. Laminado: camadas do anexo C da ISO 12215-5 (CLT), malha de ordem 2 (S6), índice de rotura por camada (extensão máxima, C.6) nos resultados.</p>

@@ -3204,6 +3204,7 @@ function calculixDeck(c, m) {
 	if (c.shell && c.bodies?.length) throw new Error("Casca: só um corpo");
 	const regions = c.shell?.regions?.filter((r) => r.plies.length) ?? [];
 	const plies = c.shell?.plies?.length ? c.shell.plies : regions.length ? [] : void 0;
+	const off = c.shell?.offset ? `, OFFSET=${fmt$1(c.shell.offset)}` : "";
 	if (plies && !LAMINATE_ANALYSES.includes(c.analysis)) throw new Error("Laminado em casca: só estática, modal, encurvadura, dinâmica ou térmica nesta versão");
 	if (plies && shellBlocks(m).some((b) => b.type !== 9)) throw new Error("Laminado em casca: requer malha de ordem 2 (S6)");
 	if (!c.shell && !solidBlocks(m, c.bodies).length) throw new Error(`A malha não tem elementos de volume nos grupos ${groupsOfBodies.join(", ")}`);
@@ -3409,7 +3410,7 @@ function calculixDeck(c, m) {
 				}
 				L.push(`*ORIENTATION, NAME=OR_${pre}P${k + 1}, SYSTEM=RECTANGULAR`, [...a, ...b].map(fmt$1).join(", "), `3, ${fmt$1(p.theta)}`);
 			});
-			const composite = (set, pre, ps) => L.push(`*SHELL SECTION, ELSET=${set}, COMPOSITE`, ...splitPlies(ps, n).map(({ ply, of }) => `${fmt$1(ply.t)}, , MAT_${pre}P${of + 1}, OR_${pre}P${of + 1}`));
+			const composite = (set, pre, ps) => L.push(`*SHELL SECTION, ELSET=${set}, COMPOSITE${off}`, ...splitPlies(ps, n).map(({ ply, of }) => `${fmt$1(ply.t)}, , MAT_${pre}P${of + 1}, OR_${pre}P${of + 1}`));
 			if (!regions.length) {
 				ortho("", plies);
 				composite("EALL", "", plies);
@@ -3438,14 +3439,14 @@ function calculixDeck(c, m) {
 					} else {
 						material("MAT", c.material);
 						const t = c.shell.thickness;
-						if (n > 1) L.push("*SHELL SECTION, ELSET=E_BASE, COMPOSITE", ...Array.from({ length: n }, () => `${fmt$1(t / n)}, , MAT`));
-						else L.push("*SHELL SECTION, ELSET=E_BASE, MATERIAL=MAT", fmt$1(t));
+						if (n > 1) L.push(`*SHELL SECTION, ELSET=E_BASE, COMPOSITE${off}`, ...Array.from({ length: n }, () => `${fmt$1(t / n)}, , MAT`));
+						else L.push(`*SHELL SECTION, ELSET=E_BASE, MATERIAL=MAT${off}`, fmt$1(t));
 					}
 				}
 			}
 		} else {
 			material("MAT", c.material);
-			L.push("*SHELL SECTION, ELSET=EALL, MATERIAL=MAT", fmt$1(c.shell.thickness));
+			L.push(`*SHELL SECTION, ELSET=EALL, MATERIAL=MAT${off}`, fmt$1(c.shell.thickness));
 		}
 	} else if (c.solidLaminate) {
 		const { plies, z0 } = c.solidLaminate;

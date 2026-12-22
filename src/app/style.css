@@ -903,6 +903,10 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 
 .sets-box { border: 1px dashed var(--line); border-radius: 8px; padding: 4px 8px; margin-bottom: 8px; }
 .sets-box > summary { cursor: pointer; font-weight: 600; font-size: 12px; padding: 2px 0; }
+.elem-off { margin: 2px 0 6px; }
+.elem-off > summary { cursor: pointer; }
+.elem-off ul { margin: 4px 0 0; padding-left: 16px; font-size: 11px; color: var(--muted); }
+.elem-off li { margin-bottom: 2px; }
 .mesh-addmenu { align-self: flex-start; }
 .mesh-addmenu .menu small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
 .seed-row.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }

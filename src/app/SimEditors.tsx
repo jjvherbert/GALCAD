@@ -9,6 +9,7 @@ import { Check, ExprInput, Field, NumInput, RefList, Select, describeName, usePi
 import { addSeed, seedBiasName } from "./seed-actions.ts";
 import { PlaneSelect, SketchSelect } from "./forms-select.tsx";
 import { ShellEditor } from "./ShellEditor.tsx";
+import { ShellElementInfo, SolidElementPicker } from "./ElementInfo.tsx";
 import { LiveMeshToggle } from "./SeedHud.tsx";
 import { advancedSummary } from "./mesh-panel.ts";
 import { AGENT_HINT } from "./sim-client.ts";
@@ -265,7 +266,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
       })}
       <button class="small" onClick={() => up({ probes: [...(s.probes ?? []), { name: `Sonda ${(s.probes ?? []).length + 1}`, quantity: thermal ? "T" : "u", at: { kind: "faces", faces: [] } }] })}>+ sonda</button>
       </>}
-      {section === "mesh" && <MeshEditor mesh={s.mesh} thermal={thermal} onChange={(mesh) => up({ mesh })} />}
+      {section === "mesh" && <MeshEditor mesh={s.mesh} thermal={thermal} study={s} onChange={(mesh) => up({ mesh })} />}
     </>
   );
 }
@@ -528,9 +529,10 @@ function MeshAddMenu({ m, set }: { m: SimMesh; set: (p: Partial<SimMesh>) => voi
  * Malha manual ao estilo do Femap: tamanho global e local, tetraedros ou hexaedros (estruturados ou
  * por subdivisão), integração, divisões nas arestas (n.º ou tamanho, distribuição) e faces mapeadas.
  */
-function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: boolean; onChange: (m: SimMesh) => void }) {
+function MeshEditor({ mesh: m, thermal, study, onChange }: { mesh: SimMesh; thermal: boolean; study: FemStudy; onChange: (m: SimMesh) => void }) {
   const set = (p: Partial<SimMesh>) => onChange({ ...m, ...p });
-  const hex = m.element === "hex";
+  // A casca é sempre de triângulos (S3/S6): a escolha tetra/hexa não se aplica.
+  const hex = !study.shell && m.element === "hex";
   const seeds = m.seeds ?? [];
   const local = m.local ?? [];
   const st = useStoreKeys("doc", "partitionCheck", "simFocus", "agent");
@@ -559,15 +561,18 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
       <fieldset class="checklist form mesh-global">
         <legend class="field-label">Tamanho global</legend>
         <div class="row">
-          <Select label="Elementos" value={m.element ?? "tet"} options={[["tet", "Tetraedros"], ["hex", "Hexaedros"]]} onChange={(element) => set({ element })} />
-          <Select label="Ordem" value={String(m.order) as "1" | "2"} title={hex ? "Quadráticos: 20 nós (C3D20). Lineares: 8 nós (C3D8)." : "Quadráticos: 10 nós (C3D10). Lineares: 4 nós (C3D4)."} options={[["2", "Quadráticos"], ["1", "Lineares"]]} onChange={(o) => set({ order: Number(o) as 1 | 2 })} />
+          {!study.shell && <Select label="Elementos" value={m.element ?? "tet"} options={[["tet", "Tetraedros"], ["hex", "Hexaedros"]]} onChange={(element) => set({ element })} />}
+          <Select label="Ordem" value={String(m.order) as "1" | "2"} title={study.shell ? "Quadráticos: triângulos de 6 nós (S6). Lineares: 3 nós (S3)." : hex ? "Quadráticos: 20 nós (C3D20). Lineares: 8 nós (C3D8)." : "Quadráticos: 10 nós (C3D10). Lineares: 4 nós (C3D4)."} options={[["2", "Quadráticos"], ["1", "Lineares"]]} onChange={(o) => set({ order: Number(o) as 1 | 2 })} />
         </div>
+        {(study.solver ?? "calculix") === "calculix" && (study.shell
+          ? <ShellElementInfo order={m.order} />
+          : <SolidElementPicker mesh={m} analysis={study.analysis} explicit={study.analysis === "dynamic" && study.dynamic?.scheme === "explicit"} onChange={onChange} />)}
         <ExprInput label="Tamanho máx." unit="mm" value={m.size} onChange={(size) => set({ size: size ?? 5 })} />
         <Check label="Refinar nas superfícies curvas" value={curvature > 0} onChange={(on) => set({ curvature: on ? 12 : 0 })} />
         {curvature > 0 && <Field label="Elementos por volta"><input type="number" title="Elementos numa volta completa de um furo ou cilindro" min="3" max="60" value={curvature} onChange={(e) => set({ curvature: Math.max(3, Math.round(Number((e.target as HTMLInputElement).value) || 12)) })} /></Field>}
         {hex && <Select label="Método" value={m.hexMethod ?? "auto"} options={[["auto", "Automático"], ["structured", "Estruturado (mapeado)"], ["subdivision", "Subdivisão (qualquer forma)"]]} onChange={(hexMethod) => set({ hexMethod })} />}
         {hex && <p class="field-hint">Estruturado: cada volume tem de ser um bloco de 6 faces (use partições, em «Avançado»). Subdivisão: qualquer forma, pior qualidade.</p>}
-        {!hex && m.order === 1 && !thermal && <p class="field-hint">Tetraedros lineares são demasiado rígidos em flexão: use quadráticos para tensões e deslocamentos.</p>}
+        {!hex && !study.shell && m.order === 1 && !thermal && <p class="field-hint">Tetraedros lineares são demasiado rígidos em flexão: use quadráticos para tensões e deslocamentos.</p>}
       </fieldset>
       <fieldset class="checklist form mesh-local">
         <legend class="field-label">Refinos locais</legend>
