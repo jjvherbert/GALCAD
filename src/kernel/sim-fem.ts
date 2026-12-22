@@ -248,7 +248,10 @@ function shellCheck(s: FemStudy, sc: Ctx["scope"], tags: (refs: TopoRef[], what:
   if (s.mesh.element === "hex" || s.mesh.seeds?.length || s.mesh.mapped?.length || (s.mesh.layers ?? 0) > 1 || s.mesh.partitions?.some((c) => !c.suppressed)) no("a malha manual (hexaedros, seeds, faces mapeadas ou partições)");
   if (s.contact && s.contact.mode !== "none") no("o contacto");
   for (const l of s.loads) if (!SHELL_LOADS.has(l.kind)) no(`a condição «${l.kind}»`);
-  return { thickness, ...(plies ? { plies } : {}), ...(regions.length ? { regions } : {}) };
+  const offset = s.shell!.offset ?? 0;
+  if (!(Number.isFinite(offset) && Math.abs(offset) <= 0.5)) throw new Error("Desvio da casca: tem de estar entre −0,5 (base) e +0,5 (topo) da espessura");
+  if (offset && sv === "code_aster") throw new Error("Casca: o desvio da superfície de referência ainda não está no code_aster (use o CalculiX)");
+  return { thickness, ...(plies ? { plies } : {}), ...(regions.length ? { regions } : {}), ...(offset ? { offset } : {}) };
 }
 
 /** Referencial local de uma condição: avaliado e conferido (erro se degenerado). */
@@ -469,8 +472,9 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
       ...(shell ? [shell.plies
         ? `Casca laminada (Mindlin, S6, *SHELL SECTION COMPOSITE) na superfície média da chapa: ${shell.plies.length} camadas [${shell.plies.map((p) => `${p.theta}°`).join("/")}] da base para o topo, espessura total ${shell.thickness} mm; ângulos medidos a partir do eixo x projetado na superfície; camadas ortotrópicas (E3 = E2, G13 = G12); tensões da camada e da altura com maior von Mises; a pressão atua segundo a normal da superfície`
         : `Casca de Mindlin (corte transversal incluído) na superfície média da chapa, espessura uniforme ${shell.thickness} mm; tensões no topo e na base (±t/2) da casca; a pressão atua segundo a normal da superfície`] : []),
+      ...(shell?.offset ? [`Superfície de referência desviada: a chapa malhada é a ${shell.offset > 0 ? "face de topo" : "face de base"} da casca, com o material ${shell.offset > 0 ? "para trás" : "para a frente"} da normal (OFFSET = ${shell.offset} da espessura); o resto do texto sobre a superfície média refere-se à superfície de referência`] : []),
       ...(shell && thermal ? ["Térmica na casca: condução no plano e através da espessura (S6 expandido em sólido), temperatura linear em cada camada; a convecção e o fluxo atuam na face do lado da normal (topo); a condutividade de cada camada é a dada nela (k ao longo das fibras, k2 na transversal) ou, sem ela, o k do material do estudo"] : []),
-      ...(shell?.regions?.length ? [`Laminado por regiões: ${shell.regions.map((r, i) => `região ${i + 1} (faces ${r.faces.join(", ")}): [${r.plies.map((p) => `${p.theta}°`).join("/")}], ${+r.plies.reduce((a, p) => a + p.t, 0).toFixed(6)} mm`).join("; ")}; o resto da chapa fica com ${shell.plies ? "o laminado base" : `a casca isotrópica de ${shell.thickness} mm`}. Todas as secções com o mesmo número de camadas (a mais espessa é dividida em partes iguais) para o ccx dar tensões em todas; a superfície média é a mesma em todas as regiões (sem desvio)`] : []),
+      ...(shell?.regions?.length ? [`Laminado por regiões: ${shell.regions.map((r, i) => `região ${i + 1} (faces ${r.faces.join(", ")}): [${r.plies.map((p) => `${p.theta}°`).join("/")}], ${+r.plies.reduce((a, p) => a + p.t, 0).toFixed(6)} mm`).join("; ")}; o resto da chapa fica com ${shell.plies ? "o laminado base" : `a casca isotrópica de ${shell.thickness} mm`}. Todas as secções com o mesmo número de camadas (a mais espessa é dividida em partes iguais) para o ccx dar tensões em todas; ${shell.offset ? "a chapa é a mesma face (topo ou base) em todas as regiões" : "a superfície média é a mesma em todas as regiões (sem desvio)"}`] : []),
       "Forças distribuídas uniformemente pela área das faces; apoios ideais (rígidos)",
       ...(stepIdx.size ? [`${stepIdx.size} passos de carga sequenciais: cada passo parte do estado final do anterior (deslocamentos e, com plasticidade, deformações permanentes); molas e massas ativas em todos`] : []),
       ...(Object.keys(edgeGroups).length ? ["Condições em arestas: força distribuída uniformemente pelo comprimento, apoio nos nós da aresta; a tensão junto à aresta é singular (depende da malha) — ler os resultados a uma distância de alguns elementos"] : []),

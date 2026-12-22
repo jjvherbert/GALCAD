@@ -77,6 +77,8 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
   if (c.shell && c.bodies?.length) throw new Error("Casca: só um corpo");
   const regions = c.shell?.regions?.filter((r) => r.plies.length) ?? [];
   const plies = c.shell?.plies?.length ? c.shell.plies : regions.length ? [] : undefined;
+  // superfície de referência da casca fora da média: só se escreve quando ≠ 0 (decks antigos inalterados)
+  const off = c.shell?.offset ? `, OFFSET=${fmt(c.shell.offset)}` : "";
   if (plies && !LAMINATE_ANALYSES.includes(c.analysis)) throw new Error("Laminado em casca: só estática, modal, encurvadura, dinâmica ou térmica nesta versão");
   if (plies && shellBlocks(m).some((b) => b.type !== 9)) throw new Error("Laminado em casca: requer malha de ordem 2 (S6)");
   if (!c.shell && !solidBlocks(m, c.bodies).length) throw new Error(`A malha não tem elementos de volume nos grupos ${groupsOfBodies.join(", ")}`);
@@ -236,7 +238,7 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
           L.push(`*ORIENTATION, NAME=OR_${pre}P${k + 1}, SYSTEM=RECTANGULAR`, [...a, ...b].map(fmt).join(", "), `3, ${fmt(p.theta)}`);
         });
       const composite = (set: string, pre: string, ps: OrthoPly[]) =>
-        L.push(`*SHELL SECTION, ELSET=${set}, COMPOSITE`, ...splitPlies(ps, n).map(({ ply, of }) => `${fmt(ply.t)}, , MAT_${pre}P${of + 1}, OR_${pre}P${of + 1}`));
+        L.push(`*SHELL SECTION, ELSET=${set}, COMPOSITE${off}`, ...splitPlies(ps, n).map(({ ply, of }) => `${fmt(ply.t)}, , MAT_${pre}P${of + 1}, OR_${pre}P${of + 1}`));
       if (!regions.length) {
         ortho("", plies);
         composite("EALL", "", plies);
@@ -267,14 +269,14 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
             // resto isotrópico: n camadas iguais do mesmo material, sem orientação
             material("MAT", c.material);
             const t = c.shell.thickness;
-            if (n > 1) L.push("*SHELL SECTION, ELSET=E_BASE, COMPOSITE", ...Array.from({ length: n }, () => `${fmt(t / n)}, , MAT`));
-            else L.push("*SHELL SECTION, ELSET=E_BASE, MATERIAL=MAT", fmt(t));
+            if (n > 1) L.push(`*SHELL SECTION, ELSET=E_BASE, COMPOSITE${off}`, ...Array.from({ length: n }, () => `${fmt(t / n)}, , MAT`));
+            else L.push(`*SHELL SECTION, ELSET=E_BASE, MATERIAL=MAT${off}`, fmt(t));
           }
         }
       }
     } else {
       material("MAT", c.material);
-      L.push("*SHELL SECTION, ELSET=EALL, MATERIAL=MAT", fmt(c.shell.thickness));
+      L.push(`*SHELL SECTION, ELSET=EALL, MATERIAL=MAT${off}`, fmt(c.shell.thickness));
     }
   } else if (c.solidLaminate) {
     // laminado sólido: cada elemento na camada onde cai o z do seu centroide (nós de canto); um material

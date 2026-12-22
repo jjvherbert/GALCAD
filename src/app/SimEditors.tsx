@@ -9,6 +9,7 @@ import { Check, ExprInput, Field, NumInput, RefList, Select, describeName, usePi
 import { addSeed, seedBiasName } from "./seed-actions.ts";
 import { PlaneSelect, SketchSelect } from "./forms-select.tsx";
 import { ShellEditor } from "./ShellEditor.tsx";
+import { ShellElementInfo, SolidElementPicker } from "./ElementInfo.tsx";
 import { LiveMeshToggle } from "./SeedHud.tsx";
 import { advancedSummary } from "./mesh-panel.ts";
 import { AGENT_HINT } from "./sim-client.ts";
@@ -265,7 +266,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
       })}
       <button class="small" onClick={() => up({ probes: [...(s.probes ?? []), { name: `Sonda ${(s.probes ?? []).length + 1}`, quantity: thermal ? "T" : "u", at: { kind: "faces", faces: [] } }] })}>+ sonda</button>
       </>}
-      {section === "mesh" && <MeshEditor mesh={s.mesh} thermal={thermal} onChange={(mesh) => up({ mesh })} />}
+      {section === "mesh" && <MeshEditor mesh={s.mesh} thermal={thermal} study={s} onChange={(mesh) => up({ mesh })} />}
     </>
   );
 }
@@ -528,7 +529,7 @@ function MeshAddMenu({ m, set }: { m: SimMesh; set: (p: Partial<SimMesh>) => voi
  * Malha manual ao estilo do Femap: tamanho global e local, tetraedros ou hexaedros (estruturados ou
  * por subdivisão), integração, divisões nas arestas (n.º ou tamanho, distribuição) e faces mapeadas.
  */
-function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: boolean; onChange: (m: SimMesh) => void }) {
+function MeshEditor({ mesh: m, thermal, study, onChange }: { mesh: SimMesh; thermal: boolean; study: FemStudy; onChange: (m: SimMesh) => void }) {
   const set = (p: Partial<SimMesh>) => onChange({ ...m, ...p });
   const hex = m.element === "hex";
   const seeds = m.seeds ?? [];
@@ -562,6 +563,9 @@ function MeshEditor({ mesh: m, thermal, onChange }: { mesh: SimMesh; thermal: bo
           <Select label="Elementos" value={m.element ?? "tet"} options={[["tet", "Tetraedros"], ["hex", "Hexaedros"]]} onChange={(element) => set({ element })} />
           <Select label="Ordem" value={String(m.order) as "1" | "2"} title={hex ? "Quadráticos: 20 nós (C3D20). Lineares: 8 nós (C3D8)." : "Quadráticos: 10 nós (C3D10). Lineares: 4 nós (C3D4)."} options={[["2", "Quadráticos"], ["1", "Lineares"]]} onChange={(o) => set({ order: Number(o) as 1 | 2 })} />
         </div>
+        {(study.solver ?? "calculix") === "calculix" && (study.shell
+          ? <ShellElementInfo order={m.order} />
+          : <SolidElementPicker mesh={m} analysis={study.analysis} explicit={study.analysis === "dynamic" && study.dynamic?.scheme === "explicit"} onChange={onChange} />)}
         <ExprInput label="Tamanho máx." unit="mm" value={m.size} onChange={(size) => set({ size: size ?? 5 })} />
         <Check label="Refinar nas superfícies curvas" value={curvature > 0} onChange={(on) => set({ curvature: on ? 12 : 0 })} />
         {curvature > 0 && <Field label="Elementos por volta"><input type="number" title="Elementos numa volta completa de um furo ou cilindro" min="3" max="60" value={curvature} onChange={(e) => set({ curvature: Math.max(3, Math.round(Number((e.target as HTMLInputElement).value) || 12)) })} /></Field>}

@@ -327,9 +327,10 @@ export interface FemStudy {
    * casca S3/S6 (Mindlin) de espessura uniforme (mm), na superfície média. Só CalculiX. Com `plies`,
    * laminado (camadas da base para o topo, ângulo a partir de x): a espessura passa a ser a soma das
    * camadas; exige malha de ordem 2 (S6) e análise estática. Com `regions`, faces com laminado próprio
-   * (o resto fica com `plies` ou isotrópico com `thickness`).
+   * (o resto fica com `plies` ou isotrópico com `thickness`). `offset` (só CalculiX): a superfície
+   * malhada é a média (0, omisso), o topo (+0,5) ou a base (−0,5) da casca, em frações da espessura.
    */
-  shell?: { thickness: Expr; plies?: OrthoPly[]; regions?: { faces: TopoRef[]; plies: OrthoPly[] }[] };
+  shell?: { thickness: Expr; plies?: OrthoPly[]; regions?: { faces: TopoRef[]; plies: OrthoPly[] }[]; offset?: number };
   /**
    * Laminado sólido (só CalculIX, corpo único): o volume é dividido em camadas planas ao longo de z,
    * a partir de z0 (omisso = fundo da caixa do corpo), com as espessuras das camadas; θ roda a direção 1
