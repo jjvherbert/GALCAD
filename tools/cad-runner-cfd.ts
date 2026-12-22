@@ -17,7 +17,7 @@ import type { RunResult } from "./cad-runner.ts";
  * pelo centro do corpo com a pressão e |U|. Visíveis por omissão: interno — entrada, saída e o corte
  * que contém o escoamento; externo — corpo e esse corte.
  */
-function cfdView(c: CfdCase, mesh: FoamMeshFull, p: ReturnType<typeof readField>, U: ReturnType<typeof readField>): ResultView {
+export function cfdView(c: CfdCase, mesh: FoamMeshFull, p: ReturnType<typeof readField>, U: ReturnType<typeof readField>): ResultView {
   const pres: LayerField = { name: "Pressão", unit: "Pa", field: p, ncomp: 1, map: (v) => v[0] * c.fluid.rho };
   const vel: LayerField = { name: "Velocidade", unit: "m/s", field: U, ncomp: 3, map: (v) => Math.hypot(v[0], v[1], v[2]) };
   const internal = c.regime === "internal";
@@ -40,7 +40,7 @@ function cfdView(c: CfdCase, mesh: FoamMeshFull, p: ReturnType<typeof readField>
 }
 
 /** Diretivas de dicionário do OpenFOAM que executam código (recusadas nos ficheiros recebidos). */
-const UNSAFE = /#(codeStream|calc|include|includeEtc|includeFunc|eval)\b|\bcode(Include|Options|Libs)?\s*#?\{/;
+export const UNSAFE = /#(codeStream|calc|include|includeEtc|includeFunc|eval)\b|\bcode(Include|Options|Libs)?\s*#?\{/;
 
 export async function runOpenfoam(c: CfdCase, dir: string, log: Log, regenerate: boolean): Promise<Omit<RunResult, "seconds" | "hypotheses">> {
   assertCfdCase(c);
@@ -131,13 +131,24 @@ export async function runSu2(c: CfdCase, dir: string, log: Log, regenerate: bool
   if (regenerate) writeFileSync(join(dir, "case.cfg"), su2Config(c));
   await gmshMesh(c, dir, log, { kind: "su2", regenerate });
   await run(t.su2.path, ["case.cfg"], dir, "log.su2", log);
-  const hist = existsSync(join(dir, "history.csv")) ? readFileSync(join(dir, "history.csv"), "utf8").trim().split(/\r?\n/) : [];
-  const summary: [string, string][] = [["Iterações", String(Math.max(0, hist.length - 1))], ["Re", c.reynolds.toExponential(2)]];
+  const { summary: hs, metrics } = su2History(existsSync(join(dir, "history.csv")) ? readFileSync(join(dir, "history.csv"), "utf8") : "");
+  const summary: [string, string][] = [hs[0], ["Re", c.reynolds.toExponential(2)], ...hs.slice(1)];
+  const nelem = Number(/NELEM=\s*(\d+)/.exec(readFileSync(join(dir, "mesh.su2"), "utf8").slice(0, 400))?.[1] ?? 0);
+  return { ok: true, physics: "cfd", solver: "SU2", summary, warnings: [], metrics, cells: nelem, log: tail(join(dir, "log.su2")) };
+}
+
+/**
+ * Resumo do history.csv do SU2: iterações (linhas de dados) e, da última linha, os coeficientes,
+ * caudais, quedas de pressão e o resíduo de pressão; métricas CD/CL, dp, caudal mássico e rms[P].
+ */
+export function su2History(text: string): { summary: [string, string][]; metrics: Metric[] } {
+  const hist = text.trim() ? text.trim().split(/\r?\n/) : [];
+  const summary: [string, string][] = [["Iterações", String(Math.max(0, hist.length - 1))]];
   const metrics: Metric[] = [];
   if (hist.length > 1) {
     const h = hist[0].split(",").map((x) => x.replace(/"/g, "").trim()), v = hist.at(-1)!.split(",");
     h.forEach((k, i) => {
-      if (!/rms\[P\]|^C[DL]$|Press|Massflow|Drop/i.test(k)) return;
+      if (!/rms\[P\]|^C[DL]$|Press|Massflow|Drop/i.test(k) || v[i] === undefined) return;
       summary.push([k, v[i].trim()]);
       if (/^C[DL]$/i.test(k)) metrics.push({ key: k.toLowerCase(), label: k, unit: "", value: Number(v[i]) });
       // queda de pressão entre os marcadores analisados (entrada → saída), em Pa (SU2 dimensional)
@@ -145,8 +156,7 @@ export async function runSu2(c: CfdCase, dir: string, log: Log, regenerate: bool
       if (/Massflow/i.test(k) && !metrics.some((m) => m.key === "mdot")) metrics.push({ key: "mdot", label: "Caudal mássico", unit: "kg/s", value: Math.abs(Number(v[i])) });
     });
     const rms = h.findIndex((k) => /rms\[P\]/i.test(k));
-    if (rms >= 0) metrics.push({ key: "rmsP", label: "Resíduo RMS de pressão (log10)", unit: "", value: Number(v[rms]) });
+    if (rms >= 0 && v[rms] !== undefined) metrics.push({ key: "rmsP", label: "Resíduo RMS de pressão (log10)", unit: "", value: Number(v[rms]) });
   }
-  const nelem = Number(/NELEM=\s*(\d+)/.exec(readFileSync(join(dir, "mesh.su2"), "utf8").slice(0, 400))?.[1] ?? 0);
-  return { ok: true, physics: "cfd", solver: "SU2", summary, warnings: [], metrics, cells: nelem, log: tail(join(dir, "log.su2")) };
+  return { summary, metrics };
 }

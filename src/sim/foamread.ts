@@ -16,9 +16,12 @@ function listBody(text: string, from = 0): { n: number; body: string; end: numbe
 
 const stripHeader = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/FoamFile\s*\{[\s\S]*?\}/, "");
 
+/** Números de uma lista, separados por espaços; lista vazia ("0()") → [] (não [0]). */
+const numbers = (body: string): number[] => (body.trim() ? body.trim().split(/\s+/).map(Number) : []);
+
 export function readLabels(text: string): number[] {
   const l = listBody(stripHeader(text));
-  return l ? l.body.trim().split(/\s+/).map(Number) : [];
+  return l ? numbers(l.body) : [];
 }
 
 export function readPoints(text: string): [number, number, number][] {
@@ -51,7 +54,7 @@ export function readScalarField(text: string): { internal: number[] | number; pa
     const u = /^\s*uniform\s+([-+\deE.]+)/.exec(s);
     if (u) return Number(u[1]);
     const nu = /nonuniform\s+List<scalar>\s*/.exec(s);
-    if (nu) { const l = listBody(s, nu.index); return l ? l.body.trim().split(/\s+/).map(Number) : null; }
+    if (nu) { const l = listBody(s, nu.index); return l ? numbers(l.body) : null; }
     return null;
   };
   const im = /internalField\s+([\s\S]*?;)/.exec(t);
