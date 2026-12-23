@@ -71,6 +71,13 @@ export interface FemCaseMesh {
   curves?: { tag: number; n: number; progression?: number; bump?: number; box: { min: V3; max: V3 }; length: number; user?: boolean }[];
   /** Edições de nós/elementos aplicadas à malha gerada (mm), pela ordem dada. */
   edits?: MeshEdit[];
+  /**
+   * Topologia virtual (Gmsh: Compound): tags das faces e arestas (índices 1.. do BREP) a malhar como
+   * uma só entidade. Inclui as faces vizinhas das arestas juntadas em grupos de uma face (o Gmsh só
+   * aceita Compound Curve com as superfícies à volta também em Compound). `internal`: arestas que
+   * ficam dentro de faces juntas (só para validar grupos; não vai para o Gmsh).
+   */
+  compound?: { surfaces?: number[][]; curves?: number[][]; internal?: number[] };
 }
 
 export interface FemCase {

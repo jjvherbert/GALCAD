@@ -15,6 +15,8 @@ import { edgeProps, faceProps } from "./occ-props.ts";
 import { type CaseCsys, type CaseFace, type FemCase, type FemCaseLoad, type V3, amplitudeTable, csysAxes, csysToGlobal, loadGroup, thermalFieldAt } from "../sim/case.ts";
 import { type MeshGeo, bodyOf, caseFaces, shellOf, tagsOf, n3 } from "./sim-common.ts";
 import { orthoPlyError } from "../sim/laminate.ts";
+import { compoundConflicts, planCompounds } from "../sim/virtual-topology.ts";
+import { vtTopo } from "./sim-vt.ts";
 
 const FEM_HYP: Record<FemStudy["analysis"], string> = {
   static: "Estática linear: pequenos deslocamentos e deformações, material elástico linear isotrópico, sem contacto",
@@ -245,7 +247,7 @@ function shellCheck(s: FemStudy, sc: Ctx["scope"], tags: (refs: TopoRef[], what:
   if (sv === "code_aster" && s.analysis === "buckling") no("a encurvadura em casca no code_aster");
   if (s.analysis !== "static" && s.analysis !== "modal" && s.analysis !== "buckling") no(`a análise ${s.analysis}`);
   if (s.nonlinear?.geometry || s.nonlinear?.plasticity) no("a análise não linear");
-  if (s.mesh.element === "hex" || s.mesh.seeds?.length || s.mesh.mapped?.length || (s.mesh.layers ?? 0) > 1 || s.mesh.partitions?.some((c) => !c.suppressed)) no("a malha manual (hexaedros, seeds, faces mapeadas ou partições)");
+  if (s.mesh.element === "hex" || s.mesh.seeds?.length || s.mesh.mapped?.length || (s.mesh.layers ?? 0) > 1 || s.mesh.partitions?.some((c) => !c.suppressed) || s.mesh.virtualTopology?.faces?.length || s.mesh.virtualTopology?.edges?.length) no("a malha manual (hexaedros, seeds, faces mapeadas, partições ou topologia virtual)");
   if (s.contact && s.contact.mode !== "none") no("o contacto");
   for (const l of s.loads) if (!SHELL_LOADS.has(l.kind)) no(`a condição «${l.kind}»`);
   const offset = s.shell!.offset ?? 0;
@@ -405,6 +407,16 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
     mapped: s.mesh.mapped?.length ? tags(s.mesh.mapped, "Faces mapeadas") : [], layers: s.mesh.layers,
   }) : undefined;
   report.warnings.push(...(plan?.warnings ?? []));
+  const vt = s.mesh.virtualTopology;
+  const cp = !shell && (vt?.faces?.length || vt?.edges?.length) ? planCompounds(
+    (vt.faces ?? []).map((g, i) => tags(g, `Topologia virtual, faces ${i + 1}`)),
+    (vt.edges ?? []).map((g, i) => geo.edgeTags(g, `Topologia virtual, arestas ${i + 1}`)),
+    vtTopo(geo),
+  ) : undefined;
+  if (cp) {
+    const err = compoundConflicts(cp, groups, edgeGroups, { surfaces: plan?.surfaces, curves: plan?.curves?.map((c) => c.tag), hex: element === "hex" });
+    if (err) throw new Error(err);
+  }
   const v3 = (e: Expr[], what: string) => e.map((x, k) => evalParam(x, sc, `${what} ${"XYZ"[k]}`)) as [number, number, number];
   const edits: MeshEdit[] = (s.mesh.edits ?? []).map((e, i) => e.kind === "move"
     ? { kind: "move", at: v3(e.at, `Edição ${i + 1}: ponto`), to: v3(e.to, `Edição ${i + 1}: destino`) }
@@ -465,6 +477,7 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
       ...(element === "hex" ? { element, integration: s.mesh.integration ?? (s.mesh.order === 2 ? "reduced" : "incompatible") } : {}),
       ...(plan && !shell ? { hexMethod: plan.hexMethod, volumes: plan.volumes, surfaces: plan.surfaces, curves: plan.curves } : {}),
       ...(edits.length ? { edits } : {}),
+      ...(cp ? { compound: { surfaces: cp.surfaces, curves: cp.curves, internal: cp.internalEdges } } : {}),
     },
     hypotheses: [
       analysisHyp,
@@ -473,6 +486,7 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
       meshHyp,
       ...(edits.length ? [`Malha editada à mão: ${pl(edits.filter((e) => e.kind === "move").length, "nó movido", "nós movidos")}, ${pl(edits.filter((e) => e.kind === "delete").length, "apagamento", "apagamentos")} de elementos — as faces e arestas das cargas/apoios que deixam de ser fronteira saem dos grupos; confirmar na pré-visualização`] : []),
       ...(geo.note ? [geo.note] : []),
+      ...(cp ? [`Topologia virtual: ${pl(vt?.faces?.length ?? 0, "grupo de faces", "grupos de faces")} e ${pl(vt?.edges?.length ?? 0, "cadeia de arestas", "cadeias de arestas")} malhados como uma só entidade (Gmsh Compound); a geometria não muda e cargas, apoios e contactos cobrem grupos inteiros`] : []),
       ...(shell ? [shell.plies
         ? `Casca laminada (Mindlin, S6, *SHELL SECTION COMPOSITE) na superfície média da chapa: ${shell.plies.length} camadas [${shell.plies.map((p) => `${p.theta}°`).join("/")}] da base para o topo, espessura total ${shell.thickness} mm; ângulos medidos a partir do eixo x projetado na superfície; camadas ortotrópicas (E3 = E2, G13 = G12); tensões da camada e da altura com maior von Mises; a pressão atua segundo a normal da superfície`
         : `Casca de Mindlin (corte transversal incluído) na superfície média da chapa, espessura uniforme ${shell.thickness} mm; tensões no topo e na base (±t/2) da casca; a pressão atua segundo a normal da superfície`] : []),

@@ -17,6 +17,18 @@ const CFD_SOLVERS = ["openfoam", "su2"] as const satisfies readonly CfdStudy["so
 const CFD_REGIMES = ["internal", "external"] as const satisfies readonly CfdStudy["regime"][];
 const CFD_TURBULENCE = ["laminar", "kOmegaSST", "kEpsilon"] as const satisfies readonly CfdStudy["turbulence"][];
 
+/** Topologia virtual: só grupos (listas) de referências do tipo certo; ausente ou vazia = nenhuma. */
+function virtualTopology(v: unknown): Obj | undefined {
+  if (!isObj(v)) return undefined;
+  const groups = (x: unknown, kind: string) => (Array.isArray(x) ? x : [])
+    .filter(Array.isArray)
+    .map((g: unknown[]) => g.filter((r): r is Obj => isObj(r) && r.kind === kind && typeof r.name === "string"))
+    .filter((g) => g.length > 0);
+  const faces = groups(v.faces, "face"), edges = groups(v.edges, "edge");
+  if (!faces.length && !edges.length) return undefined;
+  return { ...(faces.length ? { faces } : {}), ...(edges.length ? { edges } : {}) };
+}
+
 function femStudy(s: Obj, i: number): FemStudy {
   const d = newFemStudy(typeof s.id === "string" ? s.id : `s${i + 1}`, i + 1);
   const o: Obj = { ...s, id: d.id, name: typeof s.name === "string" ? s.name : d.name, physics: "fem" };
@@ -34,6 +46,10 @@ function femStudy(s: Obj, i: number): FemStudy {
     if (!("size" in m)) m.size = d.mesh.size;
     if (m.order !== 1 && m.order !== 2) m.order = d.mesh.order;
     dropNonArray(m, ["local", "partitions", "seeds", "mapped", "edits"]);
+    if ("virtualTopology" in m) {
+      const vt = virtualTopology(m.virtualTopology);
+      if (vt) m.virtualTopology = vt; else delete m.virtualTopology;
+    }
     o.mesh = m;
   } else o.mesh = d.mesh;
   dropNonArray(o, ["steps", "probes", "convergenceRuns", "adviceIgnored"]);

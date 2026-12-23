@@ -66,8 +66,22 @@ export function femGeo(c: FemCase, o: GeoOpts = {}): string {
     `Mesh.SaveAll = 0;`,
   );
   for (const l of c.mesh.local) out.push(`MeshSize{ PointsOf{ Surface${list(c.groups[l.group])}; } } = ${l.size};`);
-  out.push(...meshControls(c, order));
+  out.push(...meshControls(c, order), ...compoundLines(c));
   return out.join("\n") + "\n";
+}
+
+/**
+ * Topologia virtual: cada grupo é malhado como uma entidade (Gmsh: Compound, reparametrização
+ * discreta). As tags e os grupos físicos das faces originais ficam; os triângulos do grupo podem
+ * passar de uma sub-face para outra, por isso as condições têm de cobrir o grupo inteiro.
+ */
+export function compoundLines(c: FemCase): string[] {
+  const cp = c.mesh.compound;
+  const ints = (gs: number[][] | undefined) => (gs ?? []).map((g) => g.filter((t) => Number.isInteger(t) && t > 0));
+  return [
+    ...ints(cp?.surfaces).filter((g) => g.length).map((g) => `Compound Surface${list(g)};`),
+    ...ints(cp?.curves).filter((g) => g.length > 1).map((g) => `Compound Curve${list(g)};`),
+  ];
 }
 
 /**

@@ -161,6 +161,12 @@ export interface SimMesh {
   /** Faces mapeadas, com 3 ou 4 arestas (malha estruturada na face; quadriláteros com hexaedros). */
   mapped?: TopoRef[];
   /**
+   * Topologia virtual (Abaqus: Virtual Topology; ANSYS: Virtual Cell): grupos de faces adjacentes e
+   * tangentes do mesmo corpo, ou de arestas ligadas, que a malha trata como uma só entidade (Gmsh:
+   * Compound). A geometria CAD não muda. Cargas e apoios têm de cobrir o grupo inteiro.
+   */
+  virtualTopology?: VirtualTopology;
+  /**
    * Camadas na espessura: mínimo de elementos nas arestas curtas (≤ 15 % da maior dimensão do volume),
    * para peças finas modeladas como sólido (2–3 camadas evitam a rigidez excessiva de 1 tetraedro).
    */
@@ -195,6 +201,9 @@ export interface SimMesh {
    */
   edits?: MeshEditSpec[];
 }
+
+/** Grupos de faces (ou arestas) juntados só para a malha; cada grupo tem pelo menos 2 referências. */
+export interface VirtualTopology { faces?: TopoRef[][]; edges?: TopoRef[][] }
 
 export type MeshEditSpec =
   | { kind: "move"; at: [Expr, Expr, Expr]; to: [Expr, Expr, Expr] }
@@ -486,7 +495,7 @@ export function bodyMaterial(s: FemStudy, path: string): SimMaterial {
 
 /** Todas as referências a faces de um estudo (para dependências e validação). */
 export function studyFaces(s: Study): TopoRef[] {
-  if (s.physics === "fem") return [...s.loads.flatMap((l) => loadFaces(s, l)), ...(s.mesh.local ?? []).flatMap((l) => l.faces), ...(s.mesh.partitions ?? []).flatMap((c) => [...((c.axis === "f" || c.axis === "cyl") && c.face ? [c.face] : []), ...(c.axis === "plane" && c.plane?.kind === "face" ? [c.plane.ref] : []), ...(c.onFace ? [c.onFace] : [])])];
+  if (s.physics === "fem") return [...s.loads.flatMap((l) => loadFaces(s, l)), ...(s.mesh.local ?? []).flatMap((l) => l.faces), ...(s.mesh.virtualTopology?.faces ?? []).flat(), ...(s.mesh.partitions ?? []).flatMap((c) => [...((c.axis === "f" || c.axis === "cyl") && c.face ? [c.face] : []), ...(c.axis === "plane" && c.plane?.kind === "face" ? [c.plane.ref] : []), ...(c.onFace ? [c.onFace] : [])])];
   return [...(s.inlet?.faces ?? []), ...(s.outlet?.faces ?? [])];
 }
 
