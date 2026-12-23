@@ -9,7 +9,7 @@
 import { type CfdStudy, type FemStudy, type Study, type StepId, type StepStamp, type StudyWorkflow, STRUCT_LOADS, THERMAL_LOADS, newFemStudy } from "../doc/study.ts";
 import type { AssemblyDoc } from "../doc/project.ts";
 import type { CadDocument } from "../doc/types.ts";
-import { type CheckItem, type CheckLevel, type CheckWhere, checkStudy } from "../sim/modelcheck.ts";
+import { type CheckItem, type CheckLevel, type CheckWhere, type TopoNames, checkStudy } from "../sim/modelcheck.ts";
 import type { SimSection } from "./store-state.ts";
 
 export type { StepId } from "../doc/study.ts";
@@ -294,8 +294,8 @@ const RANK: Record<CheckLevel, number> = { erro: 0, aviso: 1, info: 2 };
  * dinâmica (salvo com velocidade inicial). O painel e a árvore mostram esta lista, para não dizerem
  * «aviso» do que afinal impede o cálculo.
  */
-export function blockingCheck(s: Study, assembly = false): CheckItem[] {
-  const items = checkStudy(s, assembly);
+export function blockingCheck(s: Study, assembly = false, names?: TopoNames): CheckItem[] {
+  const items = checkStudy(s, assembly, names);
   if (s.physics !== "fem") return items;
   return items.map((c): CheckItem => {
     if (c.text === NO_SUPPORTS && !assembly && (s.analysis === "static" || s.analysis === "buckling")) return { ...c, level: "erro" };

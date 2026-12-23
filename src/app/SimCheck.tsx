@@ -4,6 +4,7 @@ import { store, useStoreKeys } from "./store.ts";
 import { Fragment } from "preact";
 import { CAPABILITIES, solverVerdict, usedFeatures } from "../sim/modelcheck.ts";
 import { blockingCheck } from "./workflow.ts";
+import { currentTopoNames } from "./topo-names.ts";
 
 const ICON = { erro: "✖", aviso: "⚠", info: "ℹ" } as const;
 const SUPPORT = { sim: ["✓", "sim", "Suportado"], parcial: ["◐", "parcial", "Suportado com restrições"], nao: ["✕", "nao", "Não suportado"] } as const;
@@ -12,7 +13,7 @@ const SOLVER_NAME = { calculix: "CalculiX", code_aster: "code_aster", openradios
 
 /** Verificação dos dados do modelo e matriz de compatibilidade por solver (como o Model Check do Abaqus). */
 export function CheckPanel({ s, assembly, up }: { s: Study; assembly: boolean; up: (p: Partial<Study>) => void }) {
-  const items = blockingCheck(s, assembly);
+  const items = blockingCheck(s, assembly, currentTopoNames(assembly));
   // antes de se tentar calcular, o que bloqueia é uma lista do que falta (tom neutro); a vermelho só depois
   const tried = useStoreKeys("simTried").simTried === s.id;
   const fem = s.physics === "fem" ? s : null;

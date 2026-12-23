@@ -19,6 +19,7 @@ import { pl } from "../doc/plural.ts";
 import { type StepInfo, type StepState, blockingCheck } from "./workflow.ts";
 import { activeStepStates } from "./workflow-actions.ts";
 import { openSimSection } from "./workspaces.ts";
+import { currentTopoNames } from "./topo-names.ts";
 
 const BADGE: Record<StepState, string> = { "por fazer": "todo", "em curso": "doing", "concluído": "done", "desatualizado": "stale" };
 const BADGE_MARK: Record<StepState, string> = { "por fazer": "", "em curso": "◐", "concluído": "✓", "desatualizado": "↻" };
@@ -64,7 +65,7 @@ function convNode(s: Study): Node {
 }
 
 function checkNode(s: Study, asm: boolean, tried: boolean): Node {
-  const items = blockingCheck(s, asm);
+  const items = blockingCheck(s, asm, currentTopoNames(asm));
   const blocked = items.some((i) => i.level === "erro");
   // o que falta só é aviso depois de se tentar calcular; antes é um passo por fazer
   return { section: "check", icon: "✔", label: "Verificação", detail: checkSummary(items, tried), state: blocked && !tried ? "todo" : items.some((i) => i.level !== "info") ? "warn" : "ok" };
