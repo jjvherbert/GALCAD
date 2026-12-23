@@ -85,27 +85,62 @@ export function adviseMesh(ctx: Ctx, s: FemStudy, worst?: MeshQuality["worst"]):
       return name ? { kind: "face", name, hint: hintFor("face", sp.topo.allFaces[f - 1]) } : undefined;
     };
     const done = new Set<number>(), doneFaces = new Set<number>();
-    /** "covered": a aresta já desaparece numa junção sugerida antes. */
+    /** Junta grupos que partilham elementos (faces ou arestas). */
+    const union = (a: number[][], b: number[][]) => {
+      let gs = a.map((g) => [...g]);
+      for (const g of b) {
+        const hit = gs.filter((x) => x.some((e) => g.includes(e)));
+        gs = gs.filter((x) => !hit.includes(x));
+        gs.push([...new Set([...hit.flat(), ...g])].sort((x, y) => x - y));
+      }
+      return gs;
+    };
+    type Plan = { faces: number[][]; curves: number[][]; ts: number[]; len: number; sug: Suggestion };
+    const prior: Plan[] = [];
+    /** Monta a sugestão para um conjunto de grupos; undefined se não houver refs ou se a junção falhar. */
+    const build = (fg: number[][], cg: number[][], ts: number[], len: number): Suggestion | undefined => {
+      const fs = fg.flat(), es = cg.flat();
+      const faceGroups = fg.map((g) => g.map(faceRef)), edgeGroupsR = cg.map((g) => g.map((e) => refOf.get(e)));
+      if (faceGroups.flat().some((r) => !r) || edgeGroupsR.flat().some((r) => !r)) return;
+      const cp = quiet(() => planCompounds(fg, cg, topo), null);
+      if (!cp || compoundConflicts(cp, groups, edgeGroups, manual)) return;
+      const faces = faceGroups as TopoRef[][], edges = edgeGroupsR as TopoRef[][];
+      const inside = ts.every((t) => cp.internalEdges.includes(t));
+      const shown = [...new Set([...ts, ...es, ...cp.internalEdges])];
+      const what = ts.length === 1 ? `Aresta minúscula de ${fmt(len)} mm` : `${ts.length} arestas minúsculas (a mais curta com ${fmt(len)} mm)`;
+      return {
+        id: idOf("virtual", ts), rule: "virtual",
+        region: { block: blockOf(ts[0]), faces: faces.flat(), edges: refsOf(shown), label: ts.length === 1 ? `aresta de ${fmt(len)} mm` : `${ts.length} arestas até ${fmt(len)} mm` },
+        patch: { addVirtual: { faces, ...(edges.length ? { edges } : {}) } }, preview: { tags: shown },
+        why: `${what} (< ${A.tinyEdgeRatio.value * 100} % do tamanho ${fmt(effSize(ts[0]))} mm: ${A.tinyEdgeRatio.source}). Juntar só para a malha ${pl(fs.length, "face", "faces")}${inside ? "" : ` e ${pl(es.length, "aresta", "arestas")} em cadeia`} (topologia virtual): ${ts.length === 1 ? "a aresta deixa" : "as arestas deixam"} de impor elementos pequenos e a geometria não muda. Cargas e apoios nessas faces passam a ter de cobrir o grupo todo.`,
+        metric: { name: "aresta mais curta a malhar", before: fmt(len), unit: "mm" },
+      };
+    };
+    const mark = (s: Suggestion, fg: number[][]) => { s.preview.tags.forEach((e) => done.add(e)); fg.flat().forEach((f) => doneFaces.add(f)); };
+    /** "covered": a aresta já desaparece numa junção sugerida antes (ou foi acrescentada a ela). */
     const suggest = (t: number, len: number): Suggestion | "covered" | undefined => {
       if (done.has(t)) return "covered";
+      if (taken.has(`e${t}`)) return "covered";
       const m = suggestMerge(t, topo);
       if (!m) return;
       const fs = m.faces.flat(), es = m.curves.flat();
-      if (fs.some((f) => taken.has(`f${f}`) || doneFaces.has(f)) || es.some((e) => taken.has(`e${e}`))) return;
-      const faceGroups = m.faces.map((g) => g.map(faceRef)), edgeGroupsR = m.curves.map((g) => g.map((e) => refOf.get(e)));
-      if (faceGroups.flat().some((r) => !r) || edgeGroupsR.flat().some((r) => !r)) return;
-      const cp = quiet(() => planCompounds(m.faces, m.curves, topo), null);
-      if (!cp || compoundConflicts(cp, groups, edgeGroups, manual)) return;
-      const faces = faceGroups as TopoRef[][], edges = edgeGroupsR as TopoRef[][];
-      const inside = cp.internalEdges.includes(t), shown = [t, ...new Set([...es, ...cp.internalEdges].filter((e) => e !== t))];
-      shown.forEach((e) => done.add(e)); fs.forEach((f) => doneFaces.add(f));
-      return {
-        id: idOf("virtual", [t]), rule: "virtual",
-        region: { block: blockOf(t), faces: faces.flat(), edges: refsOf(shown), label: `aresta de ${fmt(len)} mm` },
-        patch: { addVirtual: { faces, ...(edges.length ? { edges } : {}) } }, preview: { tags: shown },
-        why: `Aresta minúscula de ${fmt(len)} mm (< ${A.tinyEdgeRatio.value * 100} % do tamanho ${fmt(effSize(t))} mm: ${A.tinyEdgeRatio.source}). Juntar só para a malha ${pl(fs.length, "face", "faces")}${inside ? "" : ` e ${pl(es.length, "aresta", "arestas")} em cadeia`} (topologia virtual): a aresta deixa de impor elementos pequenos e a geometria não muda. Cargas e apoios nessas faces passam a ter de cobrir o grupo todo.`,
-        metric: { name: "aresta mais curta a malhar", before: fmt(len), unit: "mm" },
-      };
+      // já junta na topologia virtual do estudo
+      if (fs.every((f) => taken.has(`f${f}`)) && es.every((e) => taken.has(`e${e}`))) return "covered";
+      if (fs.some((f) => taken.has(`f${f}`)) || es.some((e) => taken.has(`e${e}`))) return;
+      if (fs.some((f) => doneFaces.has(f))) {
+        // a mesma junção (ou uma vizinha) já foi sugerida para outra aresta: acrescentar-lhe esta
+        const p = prior.find((x) => x.faces.flat().some((f) => fs.includes(f)));
+        if (!p) return;
+        const fg = union(p.faces, m.faces), cg = union(p.curves, m.curves), ts = [...p.ts, t], l = Math.min(p.len, len);
+        const s2 = build(fg, cg, ts, l);
+        if (!s2) return;
+        Object.assign(p, { faces: fg, curves: cg, ts, len: l }); Object.assign(p.sug, s2); mark(p.sug, fg);
+        return "covered";
+      }
+      const sug = build(m.faces, m.curves, [t], len);
+      if (!sug) return;
+      prior.push({ faces: m.faces, curves: m.curves, ts: [t], len, sug }); mark(sug, m.faces);
+      return sug;
     };
     return { suggest };
   };

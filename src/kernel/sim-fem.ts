@@ -603,11 +603,15 @@ export function studyPlan(ctx: Ctx, s: FemStudy): StudyPlan {
   }
   warnings.push(...(plan?.warnings ?? []), ...report.warnings);
   const vt = s.mesh.virtualTopology;
-  if (!s.shell && (vt?.faces?.length || vt?.edges?.length)) tryDo(() => planCompounds(
-    (vt.faces ?? []).map((g, i) => topo.faceTags(g, `Topologia virtual, faces ${i + 1}`)),
-    (vt.edges ?? []).map((g, i) => edgeTags(g, `Topologia virtual, arestas ${i + 1}`)),
-    vtTopo({ solids: input.solids, faces: allFaces, edges: allEdges }),
-  ), null);
+  if (!s.shell && (vt?.faces?.length || vt?.edges?.length)) tryDo(() => {
+    // prefixo comum: o painel da malha filtra estes avisos (também os de referências que já não existem)
+    try { planCompounds(
+        (vt.faces ?? []).map((g, i) => topo.faceTags(g, `Topologia virtual, faces ${i + 1}`)),
+        (vt.edges ?? []).map((g, i) => edgeTags(g, `Topologia virtual, arestas ${i + 1}`)),
+        vtTopo({ solids: input.solids, faces: allFaces, edges: allEdges }),
+      ); }
+    catch (e) { const m = (e as Error).message; throw new Error(m.startsWith("Topologia virtual") ? m : `Topologia virtual: ${m}`); }
+  }, null);
   const curves = new Map((plan?.curves ?? []).map((c) => [c.tag, c]));
   const near = new Map<number, number>();
   allFaces.forEach((f, i) => {

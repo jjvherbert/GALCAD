@@ -332,6 +332,9 @@ export function scaleMesh(factor: number) {
 /** Cores das condições no 3D (definidas em `sim/terms.ts`). */
 export const CONDITION_COLORS = Object.fromEntries(Object.entries(CONDITION_TERMS).map(([k, t]) => [k, t.color])) as Record<ConditionKind, number>;
 
+/** Cores alternadas dos grupos da topologia virtual no 3D (verde-azulado / laranja). */
+const VT_COLORS = [0x0d9488, 0xc2410c];
+
 /** Faces (nome no 3D) e arestas (`edge:nome`) → cor da condição, para o estudo ativo do espaço FEM/CFD. */
 export function conditionFaceColors(): Map<string, number> | null {
   const st = store.state;
@@ -347,6 +350,11 @@ export function conditionFaceColors(): Map<string, number> | null {
       for (const f of loadFaces(s, l)) out.set(key(f.name), CONDITION_COLORS[l.kind]);
       for (const e of loadEdges(s, l)) out.set(`edge:${e.name}`, CONDITION_COLORS[l.kind]);
     }
+    // na secção da malha, os grupos da topologia virtual (cores alternadas por grupo) passam à frente das condições
+    const vt = st.simSection === "mesh" && !s.shell ? s.mesh.virtualTopology : undefined;
+    let g = 0;
+    for (const grp of vt?.faces ?? []) { const c = VT_COLORS[g++ % 2]; for (const f of grp) out.set(key(f.name), c); }
+    for (const grp of vt?.edges ?? []) { const c = VT_COLORS[g++ % 2]; for (const e of grp) out.set(`edge:${e.name}`, c); }
   } else {
     for (const f of s.inlet?.faces ?? []) out.set(key(f.name), CONDITION_COLORS.inlet);
     for (const f of s.outlet?.faces ?? []) out.set(key(f.name), CONDITION_COLORS.outlet);
