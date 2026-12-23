@@ -560,6 +560,8 @@ export interface StudyPlan {
   curves: Map<number, MeshPlanCurve>;
   /** N.º de elementos numa aresta (tag 1-based) segundo o plano. */
   nOf: (tag: number) => { n: number; kind: SeedEdge["kind"] };
+  /** Etiquetas (1-based) das arestas referidas; lança um erro em português se faltar alguma. */
+  edgeTags: (refs: TopoRef[], what: string) => number[];
   warnings: string[];
 }
 type MeshPlanCurve = NonNullable<ReturnType<typeof meshPlan>["curves"]>[number];
@@ -611,7 +613,7 @@ export function studyPlan(ctx: Ctx, s: FemStudy): StudyPlan {
     if (c) return { n: c.n, kind: (c.user ? "user" : "propagated") as SeedEdge["kind"] };
     return { n: Math.max(1, Math.ceil(edgeProps(allEdges[tag - 1]).length / Math.min(size, near.get(tag) ?? Infinity) - 1e-9)), kind: "auto" as const };
   };
-  return { topo, input, plan, size, near, curves, nOf, warnings };
+  return { topo, input, plan, size, near, curves, nOf, edgeTags, warnings };
 }
 
 /**

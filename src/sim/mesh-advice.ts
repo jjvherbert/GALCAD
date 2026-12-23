@@ -1,19 +1,21 @@
 // Avaliador de malha (C9a): tipos das sugestões e aplicação de um patch à malha do estudo.
 // Puro (sem OCC): o kernel calcula as sugestões (src/kernel/mesh-advisor.ts); a UI pré-visualiza e aplica.
-import type { MeshSeed, SimMesh } from "../doc/study.ts";
+import type { MeshSeed, SimMesh, VirtualTopology } from "../doc/study.ts";
 import type { TopoRef } from "../doc/types.ts";
 import type { V3 } from "./case.ts";
 import type { SeedPreview } from "../kernel/sim-fem.ts";
 
-/** Alteração à malha que uma sugestão propõe: `set` substitui campos; seeds, partições e refinamentos locais juntam-se aos existentes. */
+/** Alteração à malha que uma sugestão propõe: `set` substitui campos; seeds, partições, refinamentos locais e junções
+ * da topologia virtual juntam-se aos existentes. */
 export interface MeshPatch {
   set?: Partial<Pick<SimMesh, "layers" | "curvature" | "hexMethod" | "element">>;
   addSeeds?: MeshSeed[];
   addPartitions?: NonNullable<SimMesh["partitions"]>;
   addLocal?: NonNullable<SimMesh["local"]>;
+  addVirtual?: VirtualTopology;
 }
 
-export type AdviceRule = "thin" | "tiny" | "arc" | "hex" | "jacobian";
+export type AdviceRule = "thin" | "tiny" | "arc" | "hex" | "jacobian" | "virtual";
 
 export interface Suggestion {
   /** Estável entre avaliações da mesma malha (regra + região): serve para ignorar e para não duplicar. */
@@ -40,7 +42,24 @@ export function applyPatch(mesh: SimMesh, p: MeshPatch): SimMesh {
   if (p.addSeeds?.length) out.seeds = [...(mesh.seeds ?? []), ...p.addSeeds];
   if (p.addPartitions?.length) out.partitions = [...(mesh.partitions ?? []), ...p.addPartitions];
   if (p.addLocal?.length) out.local = [...(mesh.local ?? []), ...p.addLocal];
+  if (p.addVirtual) out.virtualTopology = addVirtual(mesh.virtualTopology, p.addVirtual);
   return out;
+}
+
+/** Junta grupos novos aos existentes; grupos que partilham uma ref fundem-se (uma face/aresta só pode estar num grupo). */
+export function addVirtual(cur: VirtualTopology | undefined, add: VirtualTopology): VirtualTopology {
+  const fuse = (a: TopoRef[][] = [], b: TopoRef[][] = []) => {
+    const out: TopoRef[][] = a.map((g) => [...g]);
+    for (const g of b) {
+      const hit = out.filter((o) => o.some((r) => g.some((x) => x.name === r.name)));
+      const merged = [...hit.flat(), ...g].filter((r, i, all) => all.findIndex((x) => x.name === r.name) === i);
+      for (const h of hit) out.splice(out.indexOf(h), 1);
+      out.push(merged);
+    }
+    return out;
+  };
+  const faces = fuse(cur?.faces, add.faces), edges = fuse(cur?.edges, add.edges);
+  return { ...(faces.length ? { faces } : {}), ...(edges.length ? { edges } : {}) };
 }
 
 /** Vários patches num só (para «Aceitar todas» num só passo de desfazer): `set` mais restritivo ganha. */
@@ -58,6 +77,7 @@ export function mergePatches(list: MeshPatch[]): MeshPatch {
     if (p.addSeeds?.length) out.addSeeds = [...(out.addSeeds ?? []), ...p.addSeeds];
     if (p.addPartitions?.length) out.addPartitions = [...(out.addPartitions ?? []), ...p.addPartitions];
     if (p.addLocal?.length) out.addLocal = [...(out.addLocal ?? []), ...p.addLocal];
+    if (p.addVirtual) out.addVirtual = addVirtual(out.addVirtual, p.addVirtual);
   }
   return out;
 }

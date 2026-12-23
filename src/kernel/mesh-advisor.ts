@@ -1,7 +1,7 @@
 // Avaliador de malha (C9a): lê o plano da malha de um estudo FEM (o mesmo que vai para o Gmsh) e propõe
 // alterações com o limite e a fonte (src/sim/quality.ts). Não inventa limites: cada frase cita um.
 import type { Ctx } from "./context.ts";
-import type { FemStudy } from "../doc/study.ts";
+import { type FemStudy, loadFaces, loadEdges } from "../doc/study.ts";
 import type { TopoRef } from "../doc/types.ts";
 import { pl } from "../doc/plural.ts";
 import { type TopoDS_Shape, bbox, explore, edgeProps, distance, vertexAt } from "./occ.ts";
@@ -9,6 +9,8 @@ import { namedEdges, hintFor } from "./naming.ts";
 import { THIN } from "./meshplan.ts";
 import { studyPlan } from "./sim-fem.ts";
 import { suggestSweepCuts } from "./sweep-cuts.ts";
+import { vtTopo } from "./sim-vt.ts";
+import { suggestMerge, planCompounds, compoundConflicts } from "../sim/virtual-topology.ts";
 import { ADVISOR_LIMITS as A, type MeshQuality } from "../sim/quality.ts";
 import { type MeshAdvice, type MeshPatch, type Suggestion } from "../sim/mesh-advice.ts";
 import type { V3 } from "../sim/case.ts";
@@ -29,7 +31,7 @@ const firstOf = (L: number, n: number, b: number) => { const q = n > 1 ? b ** (1
 
 /**
  * Sugestões para a malha de um estudo FEM sólido: zonas finas (elementos na espessura), arestas minúsculas
- * (seed local graduada — não há topologia virtual), arcos grosseiros (15–20° por elemento), sólidos que não são
+ * (junção só para a malha — topologia virtual — ou, quando não dá, seed local graduada), arcos grosseiros (15–20° por elemento), sólidos que não são
  * blocos hexaédricos (partição) e elementos invertidos (refinamento local junto à face mais próxima).
  * `worst` são os piores elementos da última malha (opcional).
  */
@@ -60,6 +62,54 @@ export function adviseMesh(ctx: Ctx, s: FemStudy, worst?: MeshQuality["worst"]):
   const effSize = (t: number) => Math.min(size, sp.near.get(t) ?? Infinity);
   const out: Suggestion[] = [];
 
+  /** Junções para a malha já pedidas, grupos do caso e a sugestão para uma aresta minúscula. */
+  const virtualCtx = () => {
+    const topo = vtTopo({ solids, faces: sp.topo.allFaces, edges: allEdges });
+    const quiet = <T,>(f: () => T, fb: T): T => { try { return f(); } catch { return fb; } };
+    const groups: Record<string, number[]> = {}, edgeGroups: Record<string, number[]> = {};
+    s.loads.forEach((l, i) => {
+      if (l.kind === "pointForce" || l.kind === "gravity" || l.kind === "thermalField") return;
+      const edges = loadEdges(s, l), faces = loadFaces(s, l);
+      if (edges.length) edgeGroups[`L${i + 1}_`] = quiet(() => sp.edgeTags(edges, ""), []);
+      else if (faces.length) groups[`L${i + 1}_`] = quiet(() => sp.topo.faceTags(faces, ""), []);
+    });
+    (s.probes ?? []).forEach((pr, i) => { if (pr.at.kind === "faces") { const fs = pr.at.faces; groups[`P${i + 1}`] = quiet(() => sp.topo.faceTags(fs, ""), []); } });
+    const vt = s.mesh.virtualTopology;
+    const taken = new Set([
+      ...(vt?.faces ?? []).flatMap((g) => quiet(() => sp.topo.faceTags(g, ""), [])).map((f) => `f${f}`),
+      ...(vt?.edges ?? []).flatMap((g) => quiet(() => sp.edgeTags(g, ""), [])).map((e) => `e${e}`),
+    ]);
+    const manual = { surfaces: sp.plan?.surfaces, curves: sp.plan?.curves?.map((c) => c.tag) };
+    const faceRef = (f: number): TopoRef | undefined => {
+      const name = sp.topo.faces.find((x) => x.tag === f)?.name;
+      return name ? { kind: "face", name, hint: hintFor("face", sp.topo.allFaces[f - 1]) } : undefined;
+    };
+    const done = new Set<number>(), doneFaces = new Set<number>();
+    /** "covered": a aresta já desaparece numa junção sugerida antes. */
+    const suggest = (t: number, len: number): Suggestion | "covered" | undefined => {
+      if (done.has(t)) return "covered";
+      const m = suggestMerge(t, topo);
+      if (!m) return;
+      const fs = m.faces.flat(), es = m.curves.flat();
+      if (fs.some((f) => taken.has(`f${f}`) || doneFaces.has(f)) || es.some((e) => taken.has(`e${e}`))) return;
+      const faceGroups = m.faces.map((g) => g.map(faceRef)), edgeGroupsR = m.curves.map((g) => g.map((e) => refOf.get(e)));
+      if (faceGroups.flat().some((r) => !r) || edgeGroupsR.flat().some((r) => !r)) return;
+      const cp = quiet(() => planCompounds(m.faces, m.curves, topo), null);
+      if (!cp || compoundConflicts(cp, groups, edgeGroups, manual)) return;
+      const faces = faceGroups as TopoRef[][], edges = edgeGroupsR as TopoRef[][];
+      const inside = cp.internalEdges.includes(t), shown = [t, ...new Set([...es, ...cp.internalEdges].filter((e) => e !== t))];
+      shown.forEach((e) => done.add(e)); fs.forEach((f) => doneFaces.add(f));
+      return {
+        id: idOf("virtual", [t]), rule: "virtual",
+        region: { block: blockOf(t), faces: faces.flat(), edges: refsOf(shown), label: `aresta de ${fmt(len)} mm` },
+        patch: { addVirtual: { faces, ...(edges.length ? { edges } : {}) } }, preview: { tags: shown },
+        why: `Aresta minúscula de ${fmt(len)} mm (< ${A.tinyEdgeRatio.value * 100} % do tamanho ${fmt(effSize(t))} mm: ${A.tinyEdgeRatio.source}). Juntar só para a malha ${pl(fs.length, "face", "faces")}${inside ? "" : ` e ${pl(es.length, "aresta", "arestas")} em cadeia`} (topologia virtual): a aresta deixa de impor elementos pequenos e a geometria não muda. Cargas e apoios nessas faces passam a ter de cobrir o grupo todo.`,
+        metric: { name: "aresta mais curta a malhar", before: fmt(len), unit: "mm" },
+      };
+    };
+    return { suggest };
+  };
+
   // arestas curtas: espessuras (grupos de ≥ 4 arestas iguais) e minúsculas (isoladas, < 10 % do tamanho)
   const short = [...solidOf.keys()].filter((t) => verts(t).length === 2 && P(t).length <= THIN * Ls[solidOf.get(t)!]);
   const sameLen = (a: number, b: number) => Math.abs(P(a).length - P(b).length) <= 0.05 * Math.max(P(a).length, P(b).length);
@@ -82,9 +132,14 @@ export function adviseMesh(ctx: Ctx, s: FemStudy, worst?: MeshQuality["worst"]):
     });
   }
 
-  // aresta minúscula: seed graduada nas vizinhas (sem topologia virtual para a absorver)
+  // aresta minúscula: junção para a malha (topologia virtual) quando as faces à volta continuam sem vinco e
+  // nenhuma condição cobre só parte do grupo; senão seed graduada nas vizinhas
+  const vt = tiny.size && element !== "hex" ? virtualCtx() : undefined;
   for (const t of tiny) {
     const vs = verts(t), len = P(t).length;
+    const v = vt?.suggest(t, len);
+    if (v === "covered") continue;
+    if (v) { out.push(v); continue; }
     const nbs = [...solidOf.keys()].filter((u) => u !== t && !tiny.has(u) && refOf.has(u) && verts(u).some((v) => vs.some((w) => v.IsSame(w))));
     if (!nbs.length || nbs.every((u) => sp.nOf(u).kind === "user")) continue;
     const h0 = A.tinyGrade.value * len, mid = P(t).mid as V3;
@@ -97,7 +152,7 @@ export function adviseMesh(ctx: Ctx, s: FemStudy, worst?: MeshQuality["worst"]):
       id: idOf("tiny", [t]), rule: "tiny",
       region: { block: blockOf(t), edges: refsOf([t, ...nbs]), label: `aresta de ${fmt(len)} mm` },
       patch: { addSeeds: seeds.map((x) => x.seed) }, preview: { tags: [t, ...nbs] },
-      why: `Aresta minúscula de ${fmt(len)} mm (< ${A.tinyEdgeRatio.value * 100} % do tamanho ${fmt(effSize(t))} mm: ${A.tinyEdgeRatio.source}). O GALCAD não tem topologia virtual para a absorver: divisões locais ${nbs.length === 1 ? "na aresta vizinha" : `nas ${nbs.length} arestas vizinhas`}, com o 1.º elemento ≈ ${A.tinyGrade.value}× o seu comprimento (${A.tinyGrade.source}).`,
+      why: `Aresta minúscula de ${fmt(len)} mm (< ${A.tinyEdgeRatio.value * 100} % do tamanho ${fmt(effSize(t))} mm: ${A.tinyEdgeRatio.source}). Não dá para a juntar às vizinhas só na malha (vinco entre faces ou uma condição a cobrir parte do grupo): divisões locais ${nbs.length === 1 ? "na aresta vizinha" : `nas ${nbs.length} arestas vizinhas`}, com o 1.º elemento ≈ ${A.tinyGrade.value}× o seu comprimento (${A.tinyGrade.source}).`,
       metric: { name: "1.º elemento junto à aresta", before: fmt(before), after: fmt(after), unit: "mm" },
       elements: { before: nbs.reduce((a, u) => a + sp.nOf(u).n, 0), after: seeds.reduce((a, x) => a + x.n, 0) },
     });
@@ -199,9 +254,18 @@ export function adviseMesh(ctx: Ctx, s: FemStudy, worst?: MeshQuality["worst"]):
 function resolveConflicts(list: Suggestion[], notes: string[]): Suggestion[] {
   const owner = new Map<string, { s: Suggestion; n: number }>();
   const drop = new Map<Suggestion, Set<string>>();
+  // uma aresta junta para a malha não leva divisões (o Gmsh recusa as duas coisas): cai a seed da outra sugestão
+  const joined = new Map<string, Suggestion>();
+  for (const s of list) if (s.patch.addVirtual) for (const r of s.region.edges ?? []) joined.set(r.name, s);
+  for (const s of list) for (const sd of s.patch.addSeeds ?? []) {
+    const name = sd.edges[0]?.name, j = name ? joined.get(name) : undefined;
+    if (!name || !j) continue;
+    drop.set(s, (drop.get(s) ?? new Set()).add(name));
+    notes.push(`Aresta ${name}: «${j.region.label}» junta-a para a malha; «${s.region.label}» fica sem divisões nela.`);
+  }
   for (const s of list) for (const sd of s.patch.addSeeds ?? []) {
     const name = sd.edges[0]?.name, n = Number(sd.value);
-    if (!name) continue;
+    if (!name || joined.has(name)) continue;
     const o = owner.get(name);
     if (!o) { owner.set(name, { s, n }); continue; }
     const [win, lose] = n > o.n ? [{ s, n }, o] : [o, { s, n }];
@@ -212,9 +276,9 @@ function resolveConflicts(list: Suggestion[], notes: string[]): Suggestion[] {
   return list.flatMap((s) => {
     const d = drop.get(s);
     if (!d) return [s];
-    const seeds = (s.patch.addSeeds ?? []).filter((sd) => !d.has(sd.edges[0]?.name ?? "") || owner.get(sd.edges[0].name)?.s === s);
+    const seeds = (s.patch.addSeeds ?? []).filter((sd) => !d.has(sd.edges[0]?.name ?? "") || (!joined.has(sd.edges[0].name) && owner.get(sd.edges[0].name)?.s === s));
     const patch: MeshPatch = { ...s.patch, addSeeds: seeds };
-    if (!seeds.length && !patch.set && !patch.addPartitions?.length && !patch.addLocal?.length) return [];
+    if (!seeds.length && !patch.set && !patch.addPartitions?.length && !patch.addLocal?.length && !patch.addVirtual) return [];
     return [{ ...s, patch }];
   });
 }

@@ -126,3 +126,49 @@ export function compoundConflicts(
   if (manual.curves?.some((e) => curv.has(e))) return "Topologia virtual: uma aresta junta também tem divisões — escolha uma das duas";
   return undefined;
 }
+
+/** Junção que faz desaparecer uma aresta minúscula da malha: as faces de cada lado com as vizinhas tangentes
+ * (um só nível, para não engolir cadeias de boleados) e, se a aresta fica na fronteira do grupo, a cadeia de
+ * arestas tangentes que passa por ela. Medido no Gmsh: juntar só as faces, sem absorver a aresta, piora a
+ * malha — por isso devolve null quando a aresta não fica por dentro nem numa cadeia. */
+export function suggestMerge(tiny: number, t: VtTopo): { faces: number[][]; curves: number[][] } | null {
+  const faces: number[][] = [];
+  for (const f of t.edgeFaces(tiny)) {
+    const g = [f];
+    for (const e of t.faceEdges(f)) {
+      const fs = t.edgeFaces(e);
+      if (fs.length !== 2) continue;
+      const o = fs[0] === f ? fs[1] : fs[0];
+      if (o !== f && !g.includes(o) && t.solidOf(o) === t.solidOf(f) && t.tangentFaces(e, f, o)) g.push(o);
+    }
+    if (g.length < 2) continue;
+    const hit = faces.filter((h) => h.some((x) => g.includes(x)));
+    for (const h of hit) faces.splice(faces.indexOf(h), 1);
+    faces.push(uniq([...hit.flat(), ...g]));
+  }
+  const gid = (f: number) => { const i = faces.findIndex((g) => g.includes(f)); return i >= 0 ? i : -f - 1; };
+  const internal = (e: number) => { const fs = t.edgeFaces(e); return fs.length === 2 && fs[0] !== fs[1] && gid(fs[0]) >= 0 && gid(fs[0]) === gid(fs[1]); };
+  const key = (e: number) => t.edgeFaces(e).map(gid).sort((a, b) => a - b).join();
+  const chain = [tiny];
+  if (!internal(tiny)) {
+    const k0 = key(tiny);
+    for (const dir of [0, 1]) {
+      let e = tiny, v: number | undefined = t.edgeVerts(tiny)[dir];
+      while (v !== undefined) {
+        const at: number = v;
+        const others = t.vertEdges(at).filter((x) => x !== e && !internal(x));
+        if (others.length !== 1) break;
+        const n = others[0];
+        if (chain.includes(n) || key(n) !== k0 || !t.tangentEdges(e, n, at)) break;
+        if (dir === 0) chain.unshift(n); else chain.push(n);
+        const vs = t.edgeVerts(n);
+        v = vs.length === 2 ? (vs[0] === at ? vs[1] : vs[0]) : undefined;
+        e = n;
+      }
+    }
+    if (chain.length < 2) return null;
+  } else if (!faces.length) return null;
+  const curves = chain.length > 1 ? [chain] : [];
+  try { planCompounds(faces, curves, t); } catch { return null; }
+  return { faces, curves };
+}
