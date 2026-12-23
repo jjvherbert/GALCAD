@@ -123,6 +123,17 @@ test("Gmsh: Compound Surface por grupo (incl. de uma face), Compound Curve só c
   assert.deepEqual(compoundLines(caseWith({})), []);
 });
 
+test("Gmsh: ordem 2 com junções → nós intermédios lineares e sem otimização de ordem alta", () => {
+  const vt = caseWith({ surfaces: [[6, 7, 8]] });
+  const geo2 = femGeo({ ...vt, mesh: { ...vt.mesh, order: 2 } });
+  assert.ok(geo2.includes("Mesh.SecondOrderLinear = 1;"));
+  assert.ok(geo2.includes("Mesh.HighOrderOptimize = 0;"));
+  assert.ok(!femGeo(vt).includes("SecondOrderLinear"), "ordem 1 não muda");
+  const plain = caseWith({});
+  const geoPlain = femGeo({ ...plain, mesh: { ...plain.mesh, order: 2 } });
+  assert.ok(!geoPlain.includes("SecondOrderLinear") && geoPlain.includes("Mesh.HighOrderOptimize = 1;"), "sem junções fica como antes");
+});
+
 // ---------------------------------------------------------------- avaliador (geometria real)
 
 before(initKernel);

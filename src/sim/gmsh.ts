@@ -35,6 +35,7 @@ const healLines = [`Geometry.Tolerance = 1e-6;`, `Geometry.OCCFixDegenerated = 1
 export function femGeo(c: FemCase, o: GeoOpts = {}): string {
   const hex = c.mesh.element === "hex";
   const order = o.preview ? 1 : c.mesh.order;
+  const vtHO = order === 2 && !c.shell && compoundLines(c).length > 0;
   const out = [
     `// Gerado pelo CAD protótipo — ${safeText(c.title)}`,
     `// Unidades: mm. Elementos ${c.shell ? `de casca (triângulos, espessura ${c.shell.thickness} mm)` : hex ? (c.mesh.hexMethod === "subdivision" ? "hexaédricos (subdivisão)" : "hexaédricos estruturados") : "tetraédricos"} de ordem ${order}${o.preview ? " (pré-visualização)" : ""}.`,
@@ -58,7 +59,10 @@ export function femGeo(c: FemCase, o: GeoOpts = {}): string {
     `Mesh.ElementOrder = ${order};`,
     // elementos quadráticos com os nós intermédios na geometria; otimização leve da qualidade (só nos
     // tetraedros: nos hexaedros de 20 nós a otimização do Gmsh pode não terminar)
-    `Mesh.HighOrderOptimize = ${order === 2 && !hex && o.optimizeHO !== false ? 1 : 0};`,
+    `Mesh.HighOrderOptimize = ${order === 2 && !hex && !vtHO && o.optimizeHO !== false ? 1 : 0};`,
+    // topologia virtual em ordem 2: o Gmsh 4.15 projeta mal os nós intermédios nas superfícies
+    // compostas (saem da face, «Inverse surface mapping could not converge»); ficam a meio da aresta reta
+    ...(vtHO ? [`Mesh.SecondOrderLinear = 1;`] : []),
     `Mesh.Optimize = 1;`,
     `Mesh.Algorithm3D = ${o.algorithm3D ?? 1};`,
     `Mesh.MshFileVersion = 4.1;`,
