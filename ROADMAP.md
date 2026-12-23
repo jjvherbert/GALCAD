@@ -333,7 +333,7 @@ F  C10a → C10e → C10b → C10c → C10d (Opus) → C10f (Sonnet)  ∥  C10b�
   - **P1 entra a seguir ao F, intercalado (1 pacote F ∥ 1 pacote P1):**
     - P1a unidades escritas nas cotas («25 mm», «1 in»), com conversão para mm (`feat/sketch-units` · Opus) — **feito (#323)**. Fica para depois: escolher por documento o sistema de unidades mostrado (mm ou in);
     - P1b «Totalmente definir sketch» e barra de ações de contexto junto à seleção (`feat/sketch-fully-define` · Opus no solver, Sonnet na barra);
-    - P1c topologia virtual: juntar faces pequenas só para a malha (`feat/mesh-virtual-topology` · Opus);
+    - P1c topologia virtual: juntar faces pequenas só para a malha (`feat/mesh-virtual-topology` · Opus) — **feito (#335)**;
     - P1d contactos completos: faces curvas, folga inicial, deteção automática com pré-visualização (`feat/fem-contact-*` · Opus);
     - P1e pós-processamento: relatório PDF/HTML primeiro, depois secções, isosuperfícies e gráficos ao longo de um caminho (`feat/post-*` · Opus nos dados, Sonnet na UI);
     - ✅ P1f recuperação depois de uma falha: cópias em IndexedDB (últimas 3 por documento, intervalo configurável), faixa «Há uma versão recuperada…» no arranque (`feat/autosave-recovery`).
