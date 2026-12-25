@@ -15,6 +15,7 @@ import { MeshAdvicePanel } from "./MeshAdvice.tsx";
 import { type StepInfo, type StepState, type StudyTypeId, STUDY_TYPES, sectionStep, sectionView, stepIssues, stepShort, typeOf } from "./workflow.ts";
 import { activeStepStates, chooseStudyType, completeAndNext } from "./workflow-actions.ts";
 import { BEHAVIOUR, ConvergencePlot, dec, JobProgress, num, pct, QualityReport, ResultExports, ResultProbe, SimLegend, SweepPlot, TimePlot } from "./SimResults.tsx";
+import { PostPanels } from "./SimPost.tsx";
 
 const SECTION_TITLE: Record<SimSection, string> = {
   study: "Estudo", material: "Material", conditions: "Cargas e apoios", contact: "Contacto entre corpos", mesh: "Malha",
@@ -64,7 +65,7 @@ export function SimPanel() {
       {!s && <div class="sim-empty">
         <p class="field-hint">{physics === "cfd"
           ? "Sem estudo CFD. Crie um em «Novo estudo», no separador «Estudo» da barra."
-          : asm ? "Sem estudo da montagem. Cada instância leva o seu material; as faces planas coincidentes entre corpos ficam coladas."
+          : asm ? "Sem estudo da montagem. Cada instância leva o seu material; as faces em contacto entre corpos (planas ou curvas) ficam coladas."
           : "Sem estudo FEM. Escolha o tipo para começar."}</p>
         {physics === "fem" && <button type="button" class="primary" onClick={() => store.set({ showNewStudy: true })}>Novo estudo…</button>}
       </div>}
@@ -253,6 +254,7 @@ function RunBox({ s, doc, part }: { s: Study; doc: string; part: "run" | "result
               )}
               <SimLegend />
               <ResultProbe />
+              <PostPanels />
             </>
           )}
           {r.fem?.timeHistory && <TimePlot h={r.fem.timeHistory} />}

@@ -250,15 +250,52 @@ async function main() {
       check("resultado no 3D e secção Resultados", (await p.$eval(".viewport", (e) => e.dataset.sim)) === "1" && /Resultados/.test(await p.textContent(`${P} .pm-title`)));
       // relatório (P1e): abre uma janela com o HTML autónomo (modelo, resultados, vista 3D, solver)
       {
-        // à escuta do popup antes do clique: a janela pode abrir antes de o clique resolver
+        // a janela abre logo no clique: espera-se o evento antes de clicar, senão perde-se
         const popup = p.waitForEvent("popup", { timeout: 15000 }).catch(() => null);
         await p.click(`${P} button:has-text('Relatório…')`).catch(async () => { await node("Resultados"); await p.click(`${P} button:has-text('Relatório…')`); });
         const rp = await popup;
         if (rp) await rp.waitForLoadState();
         const html = rp ? await rp.content() : "";
-        check("relatório: abre com modelo, resultados e solver", /<h2>Modelo<\/h2>/.test(html) && /<h2>Resultados<\/h2>/.test(html) && /<h2>Solver<\/h2>/.test(html) && /Unidades: mm, N, MPa/.test(html) && /Deslocamento/.test(html), rp ? html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 160) : `sem janela · ${(await p.textContent(".statusbar").catch(() => "")) ?? ""}`.slice(0, 160));
-        check("relatório: inclui a vista 3D", /<img class="shot" src="data:image\/png;base64,/.test(html));
+        check("relatório: abre com modelo, resultados e solver", /<h2>Modelo<\/h2>/.test(html) && /<h2>Resultados<\/h2>/.test(html) && /<h2>Solver<\/h2>/.test(html) && /Unidades: mm, N, MPa/.test(html) && /Deslocamento/.test(html), rp ? `${html.length} caracteres` : "sem janela");
+        check("relatório: inclui a vista 3D", /<img class="shot"[^>]*\ssrc="data:image\/png;base64,/.test(html));
         if (rp) await rp.close();
+      }
+      // pós-processamento (P1e): secção, isosuperfície e gráfico ao longo de um caminho, no volume do CalculiX
+      {
+        const box = (t) => `${P} details.history:has(> summary:has-text('${t}'))`;
+        const SEC = box("Secção"), ISO = box("Isosuperfície"), PTH = box("Gráfico ao longo");
+        const span = async (axis) => {
+          await p.selectOption(`${SEC} label.field:has-text('Normal do plano') select`, axis);
+          const m = (await p.textContent(`${SEC} label.field:has-text('Posição do plano')`)).match(/de (\S+) a (\S+)\)/);
+          return m ? [m[1], m[2]].map((s) => Number(s.replace(",", "."))) : [NaN, NaN];
+        };
+        await p.click(`${SEC} > summary`);
+        await p.check(`${SEC} label.check:has-text('Cortar por um plano') input`);
+        const [y0, y1] = await span("y"), [z0, z1] = await span("z"), [x0, x1] = await span("x");
+        await p.check(`${SEC} label.check:has-text('Esconder o lado +') input`);
+        await p.waitForTimeout(300);
+        check("secção: plano nos limites da peça e corte ativo", [x0, x1, y0, y1, z0, z1].every(Number.isFinite) && x1 > x0 && /\(ativa\)/.test(await p.textContent(`${SEC} > summary`)), `${x0}..${x1} · ${y0}..${y1} · ${z0}..${z1}`);
+        await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-pos-seccao.png") });
+        await p.uncheck(`${SEC} label.check:has-text('Cortar por um plano') input`);
+        await p.click(`${ISO} > summary`);
+        await p.check(`${ISO} label.check:has-text('Mostrar a superfície') input`);
+        await p.waitForTimeout(300);
+        const ih = await p.textContent(`${ISO} .field-hint`);
+        check("isosuperfície: ativa, com o intervalo do campo no volume", /No volume: de \S+ a \S+/.test(ih) && /\(ativa\)/.test(await p.textContent(`${ISO} > summary`)), ih);
+        await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-pos-iso.png") });
+        await p.uncheck(`${ISO} label.check:has-text('Mostrar a superfície') input`);
+        await p.click(`${PTH} > summary`);
+        const yc = ((y0 + y1) / 2).toFixed(3), zc = ((z0 + z1) / 2).toFixed(3);
+        await p.fill(`${PTH} label.field:has-text('A (mm)') input`, `${x0 - 0.2 * (x1 - x0)}; ${yc}; ${zc}`); await p.press(`${PTH} label.field:has-text('A (mm)') input`, "Tab");
+        await p.fill(`${PTH} label.field:has-text('B (mm)') input`, `${x1}; ${yc}; ${zc}`); await p.press(`${PTH} label.field:has-text('B (mm)') input`, "Tab");
+        await p.waitForSelector(`${PTH} svg.conv-plot polyline`, { timeout: 10000 }).catch(() => {});
+        const pi = (await p.textContent(`${PTH} p.muted:has-text('comprimento')`).catch(() => "")) ?? "";
+        check("caminho: gráfico, com os pontos fora da malha em branco", (await p.$$(`${PTH} svg.conv-plot polyline`)).length >= 1 && /pontos fora da malha/.test(pi), pi);
+        await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-pos-caminho.png") });
+        const [cd] = await Promise.all([p.waitForEvent("download"), p.click(`${PTH} button:has-text('Exportar CSV')`)]);
+        const csv = fs.readFileSync(await cd.path(), "utf8").trim().split("\n");
+        check("caminho: CSV com distância e valores", csv.length > 10 && /mm/.test(csv[0]), csv.slice(0, 2).join(" | "));
+        await p.click(`${PTH} button:has-text('Limpar')`);
       }
       await p.selectOption(`${P} select:near(:text('Campo'))`, { index: 1 }).catch(() => {});
       await p.waitForTimeout(300);
@@ -413,13 +450,24 @@ async function main() {
       await ws("Simulação FEM");
       await node("Contacto");
       const ap = await p.textContent(P);
-      check("montagem: árvore com contacto e corpos", /Lâminas coladas/.test(await p.textContent(".sim-study.on")) && /Colado nas faces planas/.test(ap) && /Lâmina A<1>/.test(ap), ap.slice(0, 200));
+      check("montagem: árvore com contacto e corpos", /Lâminas coladas/.test(await p.textContent(".sim-study.on")) && /Colado nas faces em contacto/.test(ap) && /Lâmina A<1>/.test(ap), ap.slice(0, 200));
       await p.waitForFunction(() => !!document.querySelector(".viewport")?.dataset.contacts, null, { timeout: 30000 }).catch(() => {});
       const cs = await p.$eval(".viewport", (e) => e.dataset.contacts ?? "");
       const cl = await p.$$eval("[aria-label='Legenda dos contactos'] li", (ls) => ls.map((l) => `${l.dataset.contact}:${l.dataset.role}:${l.querySelector("i")?.style.background}`));
       const [cm, cv] = ["master", "slave"].map((r) => cl.find((x) => x.startsWith(`T1:${r}:`))?.split(":")[2]);
       check("montagem: par de contacto com cores mestre/escravo diferentes", /^T1:.+>.+/.test(cs) && !!cm && !!cv && cm !== cv, `${cs} | ${cl.join(",")}`);
+      // «Detetar contactos»: lista dos pares com as cores do 3D; desmarcar exclui o par (guardado no estudo)
+      await p.click(`${P} button:has-text('Detetar contactos')`);
+      const row = p.locator(`${P} tr[data-contact-key]`);
+      await row.first().waitFor({ timeout: 30000 });
+      const rt = (await row.first().textContent()).replace(/\s+/g, " ");
+      check("montagem: «Detetar contactos» lista o par plano com as cores", (await row.count()) === 1 && /T1/.test(rt) && /plano/.test(rt) && (await row.first().locator("i.swatch").count()) === 2, rt);
       await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao-contactos.png") });
+      await row.first().locator("input[type=checkbox]").click();
+      await p.waitForFunction(() => /excluído/.test(document.querySelector(".sim-panel tr[data-contact-key]")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
+      check("montagem: par desmarcado fica excluído", /excluído/.test(await row.first().textContent()));
+      await row.first().locator("input[type=checkbox]").click();
+      await p.waitForFunction(() => /T1/.test(document.querySelector(".sim-panel tr[data-contact-key]")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
       await calc();
       await p.waitForFunction(() => /CalculiX/.test(document.querySelector(".sim-panel .kw-item.ok")?.textContent ?? ""), null, { timeout: 240000 });
       const at = (await p.textContent(`${P} .kw-item.ok`)).replace(/\s+/g, " ");

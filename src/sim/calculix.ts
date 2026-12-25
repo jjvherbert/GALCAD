@@ -321,7 +321,8 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
     const or = material("MAT", c.material);
     L.push(`*SOLID SECTION, ELSET=EALL, MATERIAL=MAT${or}`);
   }
-  // contacto colado: nós da face escrava presos (por MPC) às faces dos elementos da face mestra.
+  // contacto colado: nós da face escrava presos (por MPC) às faces dos elementos da face mestra; os
+  // que estão dentro da tolerância de posição são movidos para a face mestra (fecha a folga sem tensão).
   // Contacto com atrito: penalidade face a face (pressão linear com a interpenetração, rigidez
   // K = 20·E por mm, como recomenda o manual do CalculiX) e Coulomb com declive de aderência K/100.
   // numa montagem cada corpo tem o seu material (o do estudo só conta sem corpos)
@@ -337,6 +338,9 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
       L.push(`*SURFACE INTERACTION, NAME=SI_${t.name}`, "*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR", `${fmt(K)}`);
       if ((t.mu ?? 0) > 0) L.push("*FRICTION", `${fmt(t.mu!)}, ${fmt(K / 100)}`);
       L.push(`*CONTACT PAIR, INTERACTION=SI_${t.name}, TYPE=SURFACE TO SURFACE`, `S_${t.slave}, S_${t.master}`);
+      // folga inicial medida na geometria (com contact.searchDistance): substitui a das coordenadas
+      // dos nós, que nas faces curvas apanha o erro das facetas
+      if (t.gap !== undefined) L.push(`*CLEARANCE, MASTER=S_${t.master}, SLAVE=S_${t.slave}, VALUE=${fmt(t.gap)}`);
       continue;
     }
     L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=NODE`, `N_${t.slave}`);

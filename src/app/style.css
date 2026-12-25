@@ -1063,4 +1063,5 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .result-legend { width: 220px; max-width: 100%; box-sizing: border-box; }
 .result-legend .legend { margin: 4px 0 2px; }
 .load-legend i.legend-missing { box-sizing: border-box; border: 1.5px dashed #7f1d1d; }
+.info-table i.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 2px; vertical-align: -1px; }
 @media (max-width: 600px) { .vp-legends { max-width: 200px; } .load-legend { padding: 4px 6px; font-size: 11px; } }

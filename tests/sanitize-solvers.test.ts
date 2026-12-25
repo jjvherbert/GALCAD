@@ -146,6 +146,26 @@ test("estudos: enumerados desconhecidos caem no valor por omissão; o que não �
   assert.equal(normalizeStudy([1, 2]), null);
 });
 
+test("CalculiX: folga inicial medida → *CLEARANCE no contacto; sem folga nada; colado → tolerância do *TIE", () => {
+  const deck = (t: Partial<NonNullable<FemCase["ties"]>[number]>) =>
+    calculixDeck({ ...fem, title: "t", hypotheses: [], ties: [{ name: "T1", slave: "L1_FIXED", master: "L2_FORCE", tolerance: 0.3, ...t }] }, parseMsh(MSH)).inp;
+  assert.match(deck({ kind: "contact", mu: 0.2, gap: 0.05 }), /\*CONTACT PAIR, INTERACTION=SI_T1, TYPE=SURFACE TO SURFACE\nS_L1_FIXED, S_L2_FORCE\n\*CLEARANCE, MASTER=S_L2_FORCE, SLAVE=S_L1_FIXED, VALUE=0\.05\n/);
+  assert.doesNotMatch(deck({ kind: "contact", mu: 0.2 }), /CLEARANCE/);
+  const tie = deck({ gap: 0.05 });
+  assert.match(tie, /\*TIE, NAME=T1, POSITION TOLERANCE=0\.3\n/);
+  assert.doesNotMatch(tie, /CLEARANCE/);
+});
+
+test("contacto da montagem: modo, folga procurada e exclusões saneados ao abrir", () => {
+  const n = (contact: unknown) => (normalizeStudy({ physics: "fem", id: "s1", contact }) as FemStudy).contact;
+  assert.deepEqual(n({ mode: "friction", mu: 0.2, searchDistance: 0.1, excluded: ["c1/a | c2/b", "c1/a | c2/b", "", 3] }),
+    { mode: "friction", mu: 0.2, searchDistance: 0.1, excluded: ["c1/a | c2/b"] });
+  assert.deepEqual(n({ mode: "x", tolerance: -1, searchDistance: Infinity, excluded: "c1" }), { mode: "bonded" });
+  assert.deepEqual(n({ mode: "none", searchDistance: "0.1", excluded: [] }), { mode: "none" });
+  assert.equal(n(7), undefined);
+  assert.equal(n(undefined), undefined);
+});
+
 test("estudos válidos dos fixtures passam iguais", () => {
   for (const f of ["simulacao", "galkeel", "script"]) {
     const text = readFileSync(new URL(`./e2e/fixtures/${f}.cadp.json`, import.meta.url), "utf8");

@@ -596,7 +596,7 @@ const HEX20_ASTER = [
 	19,
 	17
 ];
-const HEX_FACES = [
+const HEX_FACES$1 = [
 	[
 		0,
 		1,
@@ -711,7 +711,7 @@ const SOLIDS = {
 		toCcx: id(8),
 		toAster: id(8),
 		aster: "HEXA8",
-		faces: HEX_FACES
+		faces: HEX_FACES$1
 	},
 	17: {
 		kind: "hex",
@@ -722,7 +722,7 @@ const SOLIDS = {
 		toCcx: HEX20_CCX,
 		toAster: HEX20_ASTER,
 		aster: "HEXA20",
-		faces: HEX_FACES
+		faces: HEX_FACES$1
 	}
 };
 const FACES = {
@@ -1388,7 +1388,7 @@ const cross = (u, v) => [
 ];
 const len = (a) => Math.hypot(a[0], a[1], a[2]);
 /** Vizinhos de cada canto (3 arestas em sentido direto): hexaedro e tetraedro (numeração Gmsh = Abaqus). */
-const HEX_CORNERS = [
+const HEX_CORNERS$1 = [
 	[
 		1,
 		3,
@@ -1592,7 +1592,7 @@ const HEX_TETS = [
 ];
 /** Medidas do sólido em X (hexaedro: 8 cantos; tetraedro: 4) para Q (empeno só no hexaedro, forma só no tetraedro). */
 function measureSolid(hex) {
-	const C = hex ? HEX_CORNERS : TET_CORNERS;
+	const C = hex ? HEX_CORNERS$1 : TET_CORNERS;
 	let sj = Infinity;
 	for (let i = 0; i < C.length; i++) {
 		const [j, k, l] = C[i];
@@ -2433,6 +2433,206 @@ function materialModelCards(name, mat, ctx) {
 }
 /** O material (ou algum dos corpos) é hiperelástico? */
 const isHyperelastic = (mat) => !!mat?.models?.hyperelastic;
+// src/sim/post-volume.ts
+const B64C = Uint8Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", (c) => c.charCodeAt(0));
+const B64I = /* @__PURE__ */ new Uint8Array(128);
+for (let i = 0; i < 64; i++) B64I[B64C[i]] = i;
+function bytesToB64(u) {
+	const n = u.length, out = new Uint8Array(4 * Math.ceil(n / 3));
+	let o = 0, i = 0;
+	for (; i + 2 < n; i += 3) {
+		const x = u[i] << 16 | u[i + 1] << 8 | u[i + 2];
+		out[o++] = B64C[x >> 18];
+		out[o++] = B64C[x >> 12 & 63];
+		out[o++] = B64C[x >> 6 & 63];
+		out[o++] = B64C[x & 63];
+	}
+	if (i < n) {
+		const x = u[i] << 16 | (i + 1 < n ? u[i + 1] : 0) << 8;
+		out[o++] = B64C[x >> 18];
+		out[o++] = B64C[x >> 12 & 63];
+		out[o++] = i + 1 < n ? B64C[x >> 6 & 63] : 61;
+		out[o++] = 61;
+	}
+	return new TextDecoder().decode(out);
+}
+const f32ToB64 = (a) => bytesToB64(new Uint8Array(Float32Array.from(a).buffer));
+const i32ToB64 = (a) => bytesToB64(new Uint8Array(Int32Array.from(a).buffer));
+/** Nós por elemento nos tipos suportados (numeração do Gmsh). */
+const VOLUME_NPE = {
+	4: 4,
+	11: 10,
+	5: 8,
+	17: 20
+};
+/** Monta o pacote a partir de arrays já na ordem dos nós do volume. */
+function volumePayload(coords, elems, fields, disp) {
+	const byType = /* @__PURE__ */ new Map();
+	for (const e of elems) {
+		let c = byType.get(e.type);
+		if (!c) byType.set(e.type, c = []);
+		for (let i = 0; i < e.nodes.length; i++) c.push(e.nodes[i]);
+	}
+	return {
+		nodes: coords.length / 3,
+		coords: f32ToB64(coords),
+		types: [...byType].map(([type, c]) => ({
+			type,
+			conn: i32ToB64(c)
+		})),
+		fields: fields.map((f) => f ? f32ToB64(f) : null),
+		disp: disp.map((d) => d ? f32ToB64(d) : null)
+	};
+}
+const HEX6 = [
+	0,
+	1,
+	2,
+	6,
+	0,
+	2,
+	3,
+	6,
+	0,
+	3,
+	7,
+	6,
+	0,
+	7,
+	4,
+	6,
+	0,
+	4,
+	5,
+	6,
+	0,
+	5,
+	1,
+	6
+];
+const HEX_CORNERS = [
+	[
+		0,
+		0,
+		0
+	],
+	[
+		1,
+		0,
+		0
+	],
+	[
+		1,
+		1,
+		0
+	],
+	[
+		0,
+		1,
+		0
+	],
+	[
+		0,
+		0,
+		1
+	],
+	[
+		1,
+		0,
+		1
+	],
+	[
+		1,
+		1,
+		1
+	],
+	[
+		0,
+		1,
+		1
+	]
+];
+const HEX20_EDGES = [
+	[0, 1],
+	[0, 3],
+	[0, 4],
+	[1, 2],
+	[1, 5],
+	[2, 3],
+	[2, 6],
+	[3, 7],
+	[4, 5],
+	[4, 7],
+	[5, 6],
+	[6, 7]
+];
+const HEX_FACES = [
+	[
+		0,
+		1,
+		2,
+		3
+	],
+	[
+		4,
+		5,
+		6,
+		7
+	],
+	[
+		0,
+		1,
+		5,
+		4
+	],
+	[
+		3,
+		2,
+		6,
+		7
+	],
+	[
+		0,
+		3,
+		7,
+		4
+	],
+	[
+		1,
+		2,
+		6,
+		5
+	]
+];
+const edgeOf = (a, b) => HEX20_EDGES.findIndex(([p, q]) => p === a && q === b || p === b && q === a);
+(() => {
+	const lat = /* @__PURE__ */ new Map();
+	const at = (p) => p.join(",");
+	HEX_CORNERS.forEach((c, i) => lat.set(at(c.map((x) => 2 * x)), i));
+	HEX20_EDGES.forEach(([a, b], i) => lat.set(at(HEX_CORNERS[a].map((x, k) => x + HEX_CORNERS[b][k])), 8 + i));
+	HEX_FACES.forEach((f, i) => lat.set(at([
+		0,
+		1,
+		2
+	].map((k) => f.reduce((s, c) => s + HEX_CORNERS[c][k], 0) / 2)), 20 + i));
+	lat.set("1,1,1", 26);
+	const tpl = [];
+	for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let c = 0; c < 2; c++) {
+		const sub = HEX_CORNERS.map(([x, y, z]) => lat.get(at([
+			a + x,
+			b + y,
+			c + z
+		])));
+		for (const q of HEX6) tpl.push(sub[q]);
+	}
+	return tpl;
+})();
+HEX_FACES.map((f) => {
+	const w = f.map((c) => [c, -.25]);
+	for (let i = 0; i < 4; i++) w.push([8 + edgeOf(f[i], f[(i + 1) % 4]), .5]);
+	return w;
+});
+[...Array.from({ length: 8 }, (_, i) => [i, -.25]), ...Array.from({ length: 12 }, (_, i) => [8 + i, .25])];
 // src/sim/calculix-result.ts
 /** Lê um `.frd` ASCII: coordenadas dos nós e blocos de resultados nodais. */
 function parseFrd(text) {
@@ -2567,6 +2767,29 @@ function parseDat(text) {
 		setTotals,
 		nodeForces: Object.fromEntries(Object.entries(nodeForces).map(([k, v]) => [k, v.f]))
 	};
+}
+/** Deslocamentos da dinâmica guardados no volume: até este número de valores (nós × 3 × instantes). */
+const VOLUME_DISP_BUDGET = 6e6;
+/**
+* Nós da malha de volume: os da superfície (pela ordem de `order`) e depois os restantes nós dos sólidos.
+* Sem volume (casca, ou elementos que não são tetraedros/hexaedros) devolve undefined.
+*/
+function volumeNodes(m, bodies, index, order) {
+	try {
+		const blocks = solidBlocks(m, bodies);
+		if (!blocks.length || blocks.some((b) => !VOLUME_NPE[b.type])) return void 0;
+		const vorder = order.slice(), vindex = new Map(index);
+		for (const b of blocks) for (const t of b.conn) if (!vindex.has(t)) {
+			vindex.set(t, vorder.length);
+			vorder.push(t);
+		}
+		return {
+			vorder,
+			vindex
+		};
+	} catch {
+		return;
+	}
 }
 /**
 * Superfície exterior da malha de volume: faces dos elementos (pelos cantos) que só pertencem a um
@@ -2966,10 +3189,25 @@ function femResultFrom(c, m, blocks, d) {
 	const r = { blocks };
 	const { positions, triangles, index } = exteriorSurface(m, c.bodies, !!c.shell);
 	const order = [...index.keys()];
-	const field = (b, f) => order.map((t) => {
+	const vol = !c.shell && (c.analysis === "static" || c.analysis === "thermal" || c.analysis === "dynamic") ? volumeNodes(m, c.bodies, index, order) : void 0;
+	const vorder = vol?.vorder ?? order;
+	const full = /* @__PURE__ */ new WeakMap();
+	const surf = (all) => {
+		if (all.length === order.length) return all;
+		const s = all.slice(0, order.length);
+		full.set(s, all);
+		return s;
+	};
+	const surfVec = (all) => {
+		if (all.length === 3 * order.length) return all;
+		const s = all.slice(0, 3 * order.length);
+		full.set(s, all);
+		return s;
+	};
+	const field = (b, f) => surf(vorder.map((t) => {
 		const v = b?.data.get(t);
 		return v ? f(v) : 0;
-	});
+	}));
 	const fields = [];
 	const displacements = [];
 	const allDisp = r.blocks.filter((b) => b.name === "DISP");
@@ -2999,10 +3237,11 @@ function femResultFrom(c, m, blocks, d) {
 			for (const e of elementsOf(p.blocks)) for (const n of e.nodes) yieldAt.set(n, Math.min(yieldAt.get(n) ?? Infinity, p.material.yield));
 		}
 		if (!yieldAt.size) return;
-		const values = order.map((t, i) => {
+		const all = full.get(vm) ?? vm, ids = all.length === vorder.length ? vorder : order;
+		const values = surf(ids.map((t, i) => {
 			const y = yieldAt.get(t);
-			return y === void 0 || vm[i] <= 0 ? 10 : Math.min(10, y / vm[i]);
-		});
+			return y === void 0 || all[i] <= 0 ? 10 : Math.min(10, y / all[i]);
+		}));
 		fields.push({
 			name: "Fator de segurança (cedência)",
 			unit: "",
@@ -3078,17 +3317,17 @@ function femResultFrom(c, m, blocks, d) {
 		const times = frames.map((b) => b.value);
 		const umaxT = frames.map((b) => [...b.data.values()].reduce((mx, v) => Math.max(mx, Math.hypot(v[0], v[1], v[2])), 0));
 		const peak = umaxT.reduce((k, v, i) => v > umaxT[k] ? i : k, 0);
-		const env = order.map(() => 0), vmEnv = order.map(() => 0);
+		const env = vorder.map(() => 0), vmEnv = vorder.map(() => 0);
 		let hasS = false;
 		for (const b of frames) {
-			order.forEach((t, i) => {
+			vorder.forEach((t, i) => {
 				const v = b.data.get(t);
 				if (v) env[i] = Math.max(env[i], Math.hypot(v[0], v[1], v[2]));
 			});
 			const sB = atTime("STRESS", b.value) ?? atTime("VMIS", b.value);
 			if (sB) {
 				hasS = true;
-				order.forEach((t, i) => {
+				vorder.forEach((t, i) => {
 					const v = sB.data.get(t);
 					if (v) vmEnv[i] = Math.max(vmEnv[i], sB.name === "VMIS" ? v[0] : vmOf(v));
 				});
@@ -3097,24 +3336,26 @@ function femResultFrom(c, m, blocks, d) {
 		fields.push({
 			name: "Deslocamento máx. no tempo",
 			unit: "mm",
-			values: env
+			values: surf(env)
 		});
 		if (hasS) {
+			const vmS = surf(vmEnv);
 			fields.push({
 				name: "Tensão de von Mises máx. no tempo",
 				unit: "MPa",
-				values: vmEnv
+				values: vmS
 			});
-			if (!plastic) safetyField(vmEnv);
+			if (!plastic) safetyField(vmS);
 		}
 		const pick = [.../* @__PURE__ */ new Set([...Array.from({ length: Math.min(24, frames.length) }, (_, i) => Math.round(i * (frames.length - 1) / Math.max(1, Math.min(24, frames.length) - 1))), peak])].sort((a, b) => a - b);
+		const dIds = vorder.length * 3 * pick.length <= VOLUME_DISP_BUDGET ? vorder : order;
 		for (const i of pick) displacements.push({
 			label: `t = ${(times[i] * 1e3).toPrecision(4)} ms${i === peak ? " (pico)" : ""}`,
-			values: order.flatMap((t) => frames[i].data.get(t)?.slice(0, 3) ?? [
+			values: surfVec(dIds.flatMap((t) => frames[i].data.get(t)?.slice(0, 3) ?? [
 				0,
 				0,
 				0
-			])
+			]))
 		});
 		timeHistory = {
 			times,
@@ -3162,11 +3403,11 @@ function femResultFrom(c, m, blocks, d) {
 		});
 	} else {
 		disp.forEach((b, k) => {
-			const vals = order.flatMap((t) => b.data.get(t)?.slice(0, 3) ?? [
+			const vals = surfVec(vorder.flatMap((t) => b.data.get(t)?.slice(0, 3) ?? [
 				0,
 				0,
 				0
-			]);
+			]));
 			const label = c.analysis === "modal" ? `Modo ${k + 1}${d.frequencies[k] !== void 0 ? ` — ${d.frequencies[k].toFixed(2)} Hz` : ""}` : c.analysis === "buckling" ? `Modo ${k + 1}${d.buckling[k] !== void 0 ? ` — fator ${d.buckling[k].toFixed(3)}` : ""}` : "Deformada";
 			displacements.push({
 				label,
@@ -3446,6 +3687,22 @@ function femResultFrom(c, m, blocks, d) {
 	if (groupReactions.length > 1) {
 		for (const g of groupReactions) if (!isLocal(g.group)) summary.push([`Reação ${g.group} (N)`, g.f.map((x) => x === null ? "—" : x.toFixed(2)).join(" · ")]);
 	}
+	let volume;
+	if (vol) {
+		const coords = new Float64Array(3 * vorder.length);
+		vorder.forEach((t, i) => {
+			const x = m.nodes.get(t);
+			if (x) {
+				coords[3 * i] = x[0];
+				coords[3 * i + 1] = x[1];
+				coords[3 * i + 2] = x[2];
+			}
+		});
+		volume = volumePayload(coords, [...elementsOf(solidBlocks(m, c.bodies))].map((e) => ({
+			type: e.type,
+			nodes: e.nodes.map((t) => vol.vindex.get(t))
+		})), fields.map((f) => full.get(f.values) ?? (vorder === order ? f.values : null)), displacements.map((u) => full.get(u.values) ?? (vorder === order ? u.values : null)));
+	}
 	return {
 		analysis: c.analysis,
 		positions,
@@ -3461,7 +3718,8 @@ function femResultFrom(c, m, blocks, d) {
 		history,
 		timeHistory,
 		...steps ? { steps } : {},
-		hypotheses: c.hypotheses
+		hypotheses: c.hypotheses,
+		...volume ? { volume } : {}
 	};
 }
 // src/sim/calculix.ts
@@ -3821,6 +4079,7 @@ function calculixDeck(c, m) {
 			L.push(`*SURFACE INTERACTION, NAME=SI_${t.name}`, "*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR", `${fmt$1(K)}`);
 			if ((t.mu ?? 0) > 0) L.push("*FRICTION", `${fmt$1(t.mu)}, ${fmt$1(K / 100)}`);
 			L.push(`*CONTACT PAIR, INTERACTION=SI_${t.name}, TYPE=SURFACE TO SURFACE`, `S_${t.slave}, S_${t.master}`);
+			if (t.gap !== void 0) L.push(`*CLEARANCE, MASTER=S_${t.master}, SLAVE=S_${t.slave}, VALUE=${fmt$1(t.gap)}`);
 			continue;
 		}
 		L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=NODE`, `N_${t.slave}`);

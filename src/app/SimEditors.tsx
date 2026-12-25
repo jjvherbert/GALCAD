@@ -19,6 +19,8 @@ import { goToBlocker } from "./workspaces.ts";
 import { seedPicks, seedRefCount } from "./seed-tool.ts";
 import { conditionName, conditionOption } from "../sim/terms.ts";
 import { pl } from "../doc/plural.ts";
+import type { ContactPair } from "../kernel/sim.ts";
+import { contactColors } from "./contact-colors.ts";
 
 const STRUCT = STRUCT_LOADS;
 /** Condições que aceitam arestas (apoios, força total e molas). */
@@ -58,7 +60,60 @@ function CsysInput({ value, rectOnly, onChange }: { value?: LoadCsys; rectOnly?:
   );
 }
 
-/** Montagem: material de cada corpo (instância) e modo de contacto entre corpos. */
+const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
+const fmtMm = (v: number) => (Math.round(v * 1000) / 1000).toLocaleString("pt-PT");
+
+/** Pares de contacto detetados (os do caso), com a cor do 3D e uma caixa para os excluir do cálculo. */
+function DetectedContacts({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>) => void }) {
+  const st = useStoreKeys("project", "asmResult");
+  const [open, setOpen] = useState(false);
+  const [pairs, setPairs] = useState<ContactPair[] | null>(null);
+  const [error, setError] = useState("");
+  const asm = store.activeAssembly();
+  useEffect(() => {
+    if (!open || !asm) return;
+    let live = true;
+    store.kernel.assemblyContacts(st.project, asm.id, s.id)
+      .then((r) => { if (live) { setPairs(r.pairs); setError(""); } })
+      .catch((e: unknown) => { if (live) { setPairs(null); setError(e instanceof Error ? e.message : String(e)); } });
+    return () => { live = false; };
+  }, [open, st.project, asm?.id, s.id]);
+  const names = new Map((st.asmResult?.instances ?? []).map((i) => [i.path, i.name]));
+  const face = (ref: string) => { const k = ref.lastIndexOf("/"); return `${names.get(ref.slice(0, k)) ?? ref.slice(0, k)} · ${ref.slice(k + 1)}`; };
+  const excluded = s.contact?.excluded ?? [];
+  const setIncluded = (key: string, on: boolean) => {
+    const next = on ? excluded.filter((k) => k !== key) : [...excluded, key];
+    up({ contact: { ...(s.contact ?? { mode: "bonded" }), excluded: next.length ? next : undefined } });
+  };
+  if (!open) return <button class="small" onClick={() => setOpen(true)}>Detetar contactos</button>;
+  const colors = new Map(contactColors(pairs ?? []).legend.map((r) => [r.name, r]));
+  return (
+    <fieldset class="checklist">
+      <legend class="field-label">Pares detetados</legend>
+      {error && <p class="field-hint">Sem deteção: {error}</p>}
+      {!pairs && !error && <p class="muted">A detetar…</p>}
+      {pairs && !pairs.length && <p class="muted">Nenhum par de faces em contacto{s.contact?.searchDistance ? "" : "; aumente a folga procurada se houver folgas"}.</p>}
+      {pairs && !!pairs.length && (
+        <table class="info-table contact-pairs"><colgroup><col style={{ width: "24px" }} /><col style={{ width: "52px" }} /><col /><col style={{ width: "92px" }} /></colgroup><tbody>
+          {pairs.map((p) => {
+            const c = colors.get(p.name);
+            return (
+              <tr key={p.key} data-contact-key={p.key} class={p.excluded ? "muted" : undefined}>
+                <td><input type="checkbox" checked={!p.excluded} aria-label={`Incluir o par ${face(p.master)} com ${face(p.slave)}`} onChange={(e) => setIncluded(p.key, (e.target as HTMLInputElement).checked)} /></td>
+                <td>{c ? <><i class="swatch" style={{ background: hex(c.masterColor) }} aria-hidden="true" /><i class="swatch" style={{ background: hex(c.slaveColor) }} aria-hidden="true" /> {p.name}</> : "excluído"}</td>
+                <td title={`${p.master} ↔ ${p.slave}`}>{face(p.master)} ↔ {face(p.slave)}</td>
+                <td>{p.curved ? "curvo" : "plano"}{p.gap > 1e-6 ? `, folga ${fmtMm(p.gap)} mm` : ""}</td>
+              </tr>
+            );
+          })}
+        </tbody></table>
+      )}
+      <p class="field-hint">Desmarque um par para o deixar fora do cálculo; fica guardado no estudo.</p>
+    </fieldset>
+  );
+}
+
+/** Montagem: material de cada corpo (instância), modo de contacto entre corpos, folga procurada e pares detetados. */
 export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>) => void }) {
   const st = useStoreKeys("asmResult");
   const inst = st.asmResult?.instances ?? [];
@@ -66,10 +121,15 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
   return (
     <>
       <h3>Corpos e contacto</h3>
-      <Select label="Contacto entre corpos" value={s.contact?.mode ?? "bonded"} options={[["bonded", "Colado nas faces planas coincidentes"], ["friction", "Com atrito e separação (Coulomb)"], ["none", "Sem ligação (corpos independentes)"]]} onChange={(mode) => up({ contact: { ...s.contact, mode } })} />
+      <Select label="Contacto entre corpos" value={s.contact?.mode ?? "bonded"} options={[["bonded", "Colado nas faces em contacto"], ["friction", "Com atrito e separação (Coulomb)"], ["none", "Sem ligação (corpos independentes)"]]} onChange={(mode) => up({ contact: { ...s.contact, mode } })} />
       {s.contact?.mode === "friction" && (
         <Field label="Coeficiente de atrito μ" hint="Penalidade face a face no CalculiX, carga em incrementos; aço/aço seco ≈ 0,15–0,3">
           <NumInput value={s.contact.mu ?? 0.3} onValue={(v) => up({ contact: { ...s.contact!, mu: v } })} />
+        </Field>
+      )}
+      {s.contact?.mode !== "none" && (
+        <Field label="Folga inicial procurada (mm)" hint={s.contact?.mode === "friction" ? "Pares até esta distância entram; a folga medida fica no contacto (*CLEARANCE) e fecha com a carga." : "Pares até esta distância entram e ficam colados como se tocassem. 0 = só faces que já se tocam."}>
+          <NumInput value={s.contact?.searchDistance ?? 0} onValue={(v) => up({ contact: { ...(s.contact ?? { mode: "bonded" }), searchDistance: v > 0 ? v : undefined } })} />
         </Field>
       )}
       <table class="info-table"><tbody>
@@ -82,7 +142,8 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
         ))}
       </tbody></table>
       {!inst.length && <p class="muted">Sem instâncias resolvidas.</p>}
-      <p class="field-hint">Só faces planas coincidentes; faces curvas (pinos, veios) ainda não entram.</p>
+      {s.contact?.mode !== "none" && <DetectedContacts s={s} up={up} />}
+      <p class="field-hint">Faces planas e curvas (pinos em furos, veios, esferas) que se tocam ou estão dentro da folga procurada.</p>
     </>
   );
 }

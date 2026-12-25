@@ -1,5 +1,5 @@
 // Estudos FEM de montagens: um volume por corpo, material por corpo e contacto colado (*TIE) nas
-// faces planas coincidentes, verificados com o CalculiX contra soluções analíticas.
+// faces em contacto (planas e curvas), verificados com o CalculiX contra soluções analíticas.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,6 +14,7 @@ import { type FemStudy, SIM_MATERIALS, newFemStudy } from "../src/doc/study.ts";
 import { runCase, tools } from "../tools/cad-runner.ts";
 import { parseMsh } from "../src/sim/msh.ts";
 import { radiossDeck } from "../src/sim/radioss.ts";
+import { calculixDeck } from "../src/sim/calculix.ts";
 import type { FemCase } from "../src/sim/case.ts";
 
 before(initKernel);
@@ -152,6 +153,185 @@ test("CalculiX: contacto com atrito — bloco premido e arrastado transmite μ·
   const free = (await (await solve(pr, pull("friction"))).run()).fem!.groupReactions!.find((x) => x.group === "L2_DISPLACEMENT")!;
   const glued = (await (await solve(pr, pull("bonded"))).run()).fem!.groupReactions!.find((x) => x.group === "L2_DISPLACEMENT")!;
   assert.ok(Math.abs(free.f[2]!) < 1e-3 * Math.abs(glued.f[2]!) && Math.abs(glued.f[2]!) > 1e4, `separação ${free.f[2]} vs colado ${glued.f[2]}`);
+});
+
+test("contacto plano: folga procurada (searchDistance) apanha faces afastadas, sem ela o resultado é o de antes (sem solver)", async () => {
+  const k = new KernelService();
+  const contacts = async (pr: CadProject, contact?: FemStudy["contact"]) => {
+    pr.assemblies[0].studies = [fem(contact ? { contact } : {})];
+    return (await k.assemblyContacts(pr, pr.assemblies[0].id, "s1")).pairs;
+  };
+  // encostadas: um par plano, área 100 × 10, folga 0, com ou sem folga procurada
+  const touch = project([0, 0, 5], [[100, 10, 5], [100, 10, 5]]);
+  for (const c of [undefined, { mode: "bonded" as const, searchDistance: 0.5 }]) {
+    const pairs = await contacts(touch, c);
+    assert.deepEqual(pairs.map((x) => [x.name, x.curved, Math.round(x.area), Math.abs(x.gap) < 1e-9]), [["T1", false, 1000, true]]);
+  }
+  // afastadas 0,2 mm: nada por defeito; com folga procurada 0,5 o par aparece com folga 0,2
+  const apart = project([0, 0, 5.2], [[100, 10, 5], [100, 10, 5]]);
+  assert.equal((await contacts(apart)).length, 0);
+  assert.equal((await contacts(apart, { mode: "bonded", searchDistance: 0.1 })).length, 0);
+  const [g] = await contacts(apart, { mode: "bonded", searchDistance: 0.5 });
+  assert.ok(g && !g.curved && Math.abs(g.gap - 0.2) < 1e-6, JSON.stringify(g));
+});
+
+// Pino de raio R num furo de raio 5 (bloco 40 × 20 × 10 com o furo em (20, 10)); R = 5 encaixa sem folga.
+// Faces do bloco como em F (o retângulo vem primeiro no esboço); furo f2:side:c17, pino f2:side|start|end:c2.
+function pinProject(R: number, withPin = true) {
+  const pr: CadProject = { ...newProject("Pino"), parts: [] };
+  const circle = (s: SketchBuilder, x: number, y: number, r: number) => {
+    const id = s.circle(x, y, r), e = s.entities[id] as { c: string };
+    (s.entities[e.c] as { fixed?: boolean }).fixed = true;
+    s.constrain("radius", [id], r);
+  };
+  const part = (name: string, s: SketchBuilder) => {
+    let p = newPart(pr, name);
+    p = { ...p, ...addFeature(p, s.build()).doc };
+    p = { ...p, ...addFeature(p, { type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 10 } }).doc };
+    pr.parts.push(p);
+    return p;
+  };
+  const bs = new SketchBuilder();
+  bs.rect(0, 0, 40, 20, 40, 20);
+  circle(bs, 20, 10, 5);
+  const blk = part("Bloco", bs);
+  const ps = new SketchBuilder();
+  circle(ps, 0, 0, R);
+  const pin = part("Pino", ps);
+  const asm = newAssembly(pr);
+  asm.components = [{ id: "c1", name: "Bloco<1>", ref: { kind: "part", id: blk.id }, placement: { t: [0, 0, 0], r: [0, 0, 0] }, fixed: true }];
+  if (withPin) asm.components.push({ id: "c2", name: "Pino<1>", ref: { kind: "part", id: pin.id }, placement: { t: [20, 10, 0], r: [0, 0, 0] }, fixed: true });
+  pr.assemblies.push(asm);
+  return pr;
+}
+const PIN = { side: "f2:side:c2", z0: "f2:start:c2", z1: "f2:end:c2" };
+
+test("contacto curvo: pino no furo detetado, folga procurada respeitada e pares excluídos fora do deck (sem solver)", async () => {
+  const k = new KernelService();
+  const contacts = async (pr: CadProject, contact: FemStudy["contact"]) => {
+    pr.assemblies[0].studies = [fem({ contact })];
+    return (await k.assemblyContacts(pr, pr.assemblies[0].id, "s1")).pairs;
+  };
+  // encaixe exato: um par curvo (furo ↔ pino) com a área lateral 2π·5·10
+  const exact = pinProject(5);
+  const [p] = await contacts(exact, { mode: "bonded" });
+  assert.ok(p && p.curved && Math.abs(p.gap) < 1e-6, JSON.stringify(p));
+  assert.deepEqual([p.slave, p.master].sort(), [`c1/f2:side:c17`, `c2/${PIN.side}`]);
+  near(p.area, 2 * Math.PI * 5 * 10, 1e-3);
+  assert.equal(p.key, [`c1/f2:side:c17`, `c2/${PIN.side}`].sort().join(" | "));
+  const { r } = await solve(exact, fem({ contact: { mode: "bonded" }, loads: [{ kind: "fixed", faces: [{ kind: "face", name: `c1/${F.x0}` }] }] }));
+  const c = r.case as FemCase;
+  assert.equal(c.ties!.length, 1);
+  assert.equal(c.ties![0].gap, undefined);
+  assert.ok(c.hypotheses.some((h) => /contacto colado \(TIE\) em 1 par de faces em contacto \(1 curvo\)/.test(h)), c.hypotheses.join("|"));
+  // folga radial 0,05: sem procura não há par; com procura de 0,1 aparece com gap 0,05, que segue para o *TIE/*CLEARANCE
+  const loose = pinProject(4.95);
+  assert.deepEqual(await contacts(loose, { mode: "bonded" }), []);
+  const [g] = await contacts(loose, { mode: "bonded", searchDistance: 0.1 });
+  assert.ok(g && g.curved, JSON.stringify(g));
+  near(g.gap, 0.05, 0.02);
+  const { r: fr, dir } = await solve(loose, fem({ contact: { mode: "friction", mu: 0.2, searchDistance: 0.1 }, loads: [{ kind: "fixed", faces: [{ kind: "face", name: `c1/${F.x0}` }] }] }));
+  const t = (fr.case as FemCase).ties![0];
+  assert.equal(t.kind, "contact");
+  near(t.gap!, 0.05, 0.02);
+  if (T.gmsh) {
+    spawnSync(T.gmsh.path, ["mesh.geo", "-3", "-o", "mesh.msh", "-nt", "1"], { cwd: dir, shell: /\.(cmd|bat)$/i.test(T.gmsh.path) });
+    const inp = calculixDeck(fr.case as FemCase, parseMsh(readFileSync(join(dir, "mesh.msh"), "utf8"))).inp;
+    assert.match(inp, /\*CONTACT PAIR, INTERACTION=SI_T1, TYPE=SURFACE TO SURFACE\n(.*\n)*?\*CLEARANCE, MASTER=S_T1_M, SLAVE=S_T1_S, VALUE=0\.05/);
+  }
+  assert.ok((fr.case as FemCase).hypotheses.some((h) => /Folga inicial procurada até 0.1 mm/.test(h)));
+  // par excluído: marcado na deteção, sem nome T e sem *TIE no caso
+  const ex = await contacts(exact, { mode: "bonded", excluded: [p.key] });
+  assert.deepEqual(ex.map((x) => [x.name, x.excluded]), [["", true]]);
+  const none = (await solve(exact, fem({ contact: { mode: "bonded", excluded: [p.key] }, loads: [{ kind: "fixed", faces: [{ kind: "face", name: `c1/${F.x0}` }] }] }))).r;
+  assert.equal((none.case as FemCase).ties!.length, 0);
+  assert.ok((none.case as FemCase).hypotheses.some((h) => /1 par de faces excluído/.test(h)));
+});
+
+test("contacto curvo: esfera sobre plano é um contacto pontual (área 0) e respeita a folga procurada (sem solver)", async () => {
+  const sphereOnPlate = (gap: number) => {
+    const pr: CadProject = { ...newProject("Esfera"), parts: [] };
+    const base = bar(pr, "Base", 20, 20, 5);
+    // semicírculo de raio 5 no plano XZ, revolvido 360° em torno do eixo vertical: esfera centrada na origem
+    const s = new SketchBuilder({ kind: "std", name: "XZ" });
+    const arc = s.arc(0, 0, 5, -Math.PI / 2, Math.PI / 2);
+    for (const p of [arc.c, arc.s, arc.e]) (s.entities[p] as { fixed?: boolean }).fixed = true;
+    s.line(arc.e, arc.s);
+    const axis = s.line(s.point(0, -10, { fixed: true }), s.point(0, 10, { fixed: true }), true);
+    let sp = newPart(pr, "Esfera");
+    sp = { ...sp, ...addFeature(sp, s.build()).doc };
+    sp = { ...sp, ...addFeature(sp, { type: "revolve", sketch: "f1", axis: { kind: "sketchLine", sketch: "f1", entity: axis }, op: "add", angle: 360 }).doc };
+    pr.parts.push(sp);
+    const asm = newAssembly(pr);
+    asm.components = [
+      { id: "c1", name: "Base<1>", ref: { kind: "part", id: base.id }, placement: { t: [0, 0, 0], r: [0, 0, 0] }, fixed: true },
+      { id: "c2", name: "Esfera<1>", ref: { kind: "part", id: sp.id }, placement: { t: [10, 10, 10 + gap], r: [0, 0, 0] }, fixed: true },
+    ];
+    pr.assemblies.push(asm);
+    return pr;
+  };
+  const k = new KernelService();
+  const contacts = async (pr: CadProject, contact: FemStudy["contact"]) => {
+    pr.assemblies[0].studies = [fem({ contact })];
+    return (await k.assemblyContacts(pr, pr.assemblies[0].id, "s1")).pairs;
+  };
+  const [p] = await contacts(sphereOnPlate(0), { mode: "bonded" });
+  assert.ok(p && p.curved && p.area === 0 && Math.abs(p.gap) < 1e-6, JSON.stringify(p));
+  assert.equal(p.master, `c1/${F.z1}`);
+  const { r } = await solve(sphereOnPlate(0), fem({ contact: { mode: "bonded" }, loads: [{ kind: "fixed", faces: [{ kind: "face", name: `c1/${F.z0}` }] }] }));
+  assert.ok(r.warnings.some((w) => /1 contacto só em ponto ou linha/.test(w)), r.warnings.join("|"));
+  // afastada 0,2 mm: só aparece com folga procurada ≥ 0,2
+  assert.deepEqual(await contacts(sphereOnPlate(0.2), { mode: "bonded" }), []);
+  const [g] = await contacts(sphereOnPlate(0.2), { mode: "bonded", searchDistance: 0.5 });
+  assert.ok(g && g.curved && Math.abs(g.gap - 0.2) < 1e-6, JSON.stringify(g));
+});
+
+test("CalculiX: pino colado no furo (faces curvas) — o bloco traciona como um bloco maciço (Δ = F·L/(E·A))", { skip: !hasFem && "Gmsh/CalculiX não instalados", timeout: 600000 }, async () => {
+  const E = SIM_MATERIALS[0].E, Fx = 10000, A = 20 * 10, L = 40;
+  const face = (c: string, n: string) => ({ kind: "face" as const, name: `${c}/${n}` });
+  // simetria (x = 0 do bloco, y = 0 do bloco, z = 0 do bloco e do pino): tração uniaxial uniforme
+  const study = (withPin: boolean, contact: FemStudy["contact"]) => fem({ contact, loads: [
+    { kind: "displacement", faces: [face("c1", F.x0)], ux: 0 },
+    { kind: "displacement", faces: [face("c1", F.y0)], uy: 0 },
+    { kind: "displacement", faces: withPin ? [face("c1", F.z0), face("c2", PIN.z0)] : [face("c1", F.z0)], uz: 0 },
+    { kind: "force", faces: [face("c1", F.x1)], f: [Fx, 0, 0] },
+  ] });
+  const stretch = async (R: number, withPin: boolean, contact: FemStudy["contact"]) => {
+    const { r, run } = await solve(pinProject(R, withPin), study(withPin, contact));
+    const res = await run();
+    assert.ok(res.ok, JSON.stringify(res.warnings));
+    const f = res.fem!;
+    const end = f.positions.reduce<number[]>((a, _, i) => (i % 3 === 0 && Math.abs(f.positions[i] - L) < 1e-6 ? [...a, f.displacements[0].values[i]] : a), []);
+    return { d: end.reduce((a, b) => a + b, 0) / end.length, ties: (r.case as FemCase).ties!.length };
+  };
+  const want = (Fx * L) / (E * A);
+  const glued = await stretch(5, true, { mode: "bonded" });
+  const gap = await stretch(4.95, true, { mode: "bonded", searchDistance: 0.1 });
+  const hole = await stretch(5, false, { mode: "bonded" });
+  console.log(`pino colado: Δ = ${glued.d.toExponential(4)} · com folga 0,05 fechada: ${gap.d.toExponential(4)} · só o bloco furado: ${hole.d.toExponential(4)} · F·L/(E·A) = ${want.toExponential(4)}`);
+  assert.deepEqual([glued.ties, gap.ties, hole.ties], [1, 1, 0]);
+  near(glued.d, want, 0.02);
+  near(gap.d, want, 0.03);
+  // sem o pino o bloco furado é bem mais flexível: o *TIE curvo é que transmite a carga
+  assert.ok(hole.d > 1.15 * want, `bloco furado ${hole.d} vs ${want}`);
+});
+
+test("CalculiX: pino com folga 0,05 e contacto com atrito (*CLEARANCE) — só transmite força depois de fechar a folga", { skip: !hasFem && "Gmsh/CalculiX não instalados", timeout: 600000 }, async () => {
+  const face = (c: string, n: string) => ({ kind: "face" as const, name: `${c}/${n}` });
+  const push = async (dx: number) => {
+    const { r, dir, run } = await solve(pinProject(4.95), fem({ mesh: { size: 2.5, order: 1, curvature: 0 }, contact: { mode: "friction", mu: 0.2, searchDistance: 0.1 }, loads: [
+      { kind: "fixed", faces: [face("c1", F.x0)] },
+      { kind: "displacement", faces: [face("c2", PIN.z0), face("c2", PIN.z1)], ux: dx, uy: 0, uz: 0 },
+    ] }));
+    assert.ok((r.case as FemCase).ties![0].gap! > 0.04);
+    const res = await run();
+    assert.ok(res.ok, JSON.stringify(res.warnings));
+    assert.match(readFileSync(join(dir, "job.inp"), "utf8"), /\*CLEARANCE, MASTER=S_T1_M, SLAVE=S_T1_S, VALUE=0\.05/);
+    return res.fem!.groupReactions!.find((x) => x.group === "L2_DISPLACEMENT")!.f[0]!;
+  };
+  const open = await push(0.03), closed = await push(0.08);
+  console.log(`pino empurrado 0,03 mm (folga aberta): Fx = ${open.toFixed(2)} N · 0,08 mm (folga fechada): Fx = ${closed.toFixed(2)} N`);
+  assert.ok(Math.abs(open) < 1e-3 * Math.abs(closed) && Math.abs(closed) > 100, `aberta ${open} vs fechada ${closed}`);
 });
 
 for (const solver of ["calculix", "code_aster"] as const) {
