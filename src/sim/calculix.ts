@@ -334,11 +334,14 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
   const Emax = c.bodies?.length ? Math.max(...c.bodies.map((b) => b.material.E)) : c.material.E;
   const interactions = new Set<string>();
   for (const t of c.ties ?? []) {
-    const master = tris[t.master].filter((x) => x.face);
-    if (!tris[t.slave]?.length || !master.length) { warnings.push(`Contacto ${t.name}: faces sem malha`); continue; }
+    const master = (tris[t.master] ?? []).filter((x) => x.face);
+    // escravo de nós (`slaveNodes`): os nós do grupo (de faces ou de arestas) num *SURFACE, TYPE=NODE
+    const slaveOk = t.slaveNodes ? !!nodesOf[t.slave]?.length : !!tris[t.slave]?.length;
+    if (!slaveOk || !master.length) { warnings.push(`Contacto ${t.name}: ${t.slaveNodes && master.length ? "nós" : "faces"} sem malha`); continue; }
     if (t.kind === "contact") {
-      const slave = tris[t.slave].filter((x) => x.face);
-      L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=ELEMENT`, ...slave.map((x) => `${x.face![0]}, S${x.face![1]}`));
+      // com escravo de nós só o nó a face funciona (face a face pára o ccx com rc 201)
+      if (t.slaveNodes) L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=NODE`, `N_${t.slave}`);
+      else L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=ELEMENT`, ...tris[t.slave].filter((x) => x.face).map((x) => `${x.face![0]}, S${x.face![1]}`));
       L.push(`*SURFACE, NAME=S_${t.master}, TYPE=ELEMENT`, ...master.map((x) => `${x.face![0]}, S${x.face![1]}`));
       const si = t.interaction ?? `SI_${t.name}`;
       if (!interactions.has(si)) {
@@ -351,8 +354,9 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
         else L.push("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR", `${fmt(K)}`);
         if ((t.mu ?? 0) > 0) L.push("*FRICTION", `${fmt(t.mu!)}, ${fmt(t.stick ?? K / 100)}`);
       }
-      const opts = `${t.smallSliding && t.formulation === "n2s" ? ", SMALL SLIDING" : ""}${t.adjust ? `, ADJUST=${fmt(t.adjust)}` : ""}`;
-      L.push(`*CONTACT PAIR, INTERACTION=${si}, TYPE=${t.formulation === "n2s" ? "NODE TO SURFACE" : "SURFACE TO SURFACE"}${opts}`, `S_${t.slave}, S_${t.master}`);
+      const n2s = t.formulation === "n2s" || !!t.slaveNodes;
+      const opts = `${t.smallSliding && n2s ? ", SMALL SLIDING" : ""}${t.adjust ? `, ADJUST=${fmt(t.adjust)}` : ""}`;
+      L.push(`*CONTACT PAIR, INTERACTION=${si}, TYPE=${n2s ? "NODE TO SURFACE" : "SURFACE TO SURFACE"}${opts}`, `S_${t.slave}, S_${t.master}`);
       // folga inicial medida na geometria (com contact.searchDistance) ou imposta no par: substitui a
       // das coordenadas dos nós, que nas faces curvas apanha o erro das facetas
       if (t.gap !== undefined) L.push(`*CLEARANCE, MASTER=S_${t.master}, SLAVE=S_${t.slave}, VALUE=${fmt(t.gap)}`);

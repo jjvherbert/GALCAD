@@ -3,6 +3,8 @@
 // o modo global antigo (`mode` + `mu`) continua válido e equivale às propriedades de origem
 // "bonded" (*TIE) e "friction" (penalidade linear com atrito μ, face a face).
 
+import type { TopoRef } from "./types-base.ts";
+
 /**
  * Comportamento normal (pressão–interpenetração). `linear`: p = K·d (K em MPa/mm; sem K, 20·E máx.);
  * `hard`: o mesmo com K alto (sem K, 100·E máx.) — o CalculiX não tem contacto rígido verdadeiro (o
@@ -42,6 +44,20 @@ export interface ContactPairSettings {
   clearance?: number;
 }
 
+/**
+ * Um lado de um par manual: faces escolhidas, um corpo inteiro (todas as faces da instância — caminho
+ * da instância), um conjunto do estudo (as suas faces) ou nós — os das faces/arestas escolhidas ou
+ * do conjunto, escritos como *SURFACE, TYPE=NODE (só lado escravo, e só nó a face ou *TIE).
+ */
+export type ContactSide =
+  | { kind: "faces"; faces: TopoRef[] }
+  | { kind: "body"; body: string }
+  | { kind: "set"; set: string }
+  | { kind: "nodes"; faces?: TopoRef[]; edges?: TopoRef[]; set?: string };
+
+/** Par de contacto definido à mão (como *CONTACT PAIR / *TIE no Abaqus): escravo, mestre e afinação. */
+export type ManualContactPair = { id: string; name?: string; slave: ContactSide; master: ContactSide } & ContactPairSettings;
+
 /** O campo `contact` de um estudo FEM (ver FemStudy). */
 export interface StudyContact {
   mode: "bonded" | "friction" | "none";
@@ -52,6 +68,8 @@ export interface StudyContact {
   properties?: ContactProperty[];
   default?: string;
   pairs?: Record<string, ContactPairSettings>;
+  /** Pares definidos à mão: somam-se aos detetados e não se perdem ao voltar a detetar. */
+  manual?: ManualContactPair[];
 }
 
 /** Ids reservados das propriedades de origem (o modo antigo). */
@@ -81,18 +99,51 @@ export function resolveContactPair(c: StudyContact | undefined, key: string): Re
   return { property, builtin: (BUILTIN_CONTACT as readonly string[]).includes(property.id), settings };
 }
 
-/** Há contacto em algum par? (para a deteção: com "none" e sem pares afinados, nenhum). */
+/** Há contacto detetado em algum par? (com "none" e sem pares afinados, a deteção não gera nenhum). */
 export const contactActive = (c: StudyContact | undefined) =>
   contactDefault(c) !== "none" || Object.values(c?.pairs ?? {}).some((p) => !!p.property);
 
-/** Tipos de contacto em uso (a propriedade por omissão e as dos pares afinados): colado e/ou com separação. */
-export function contactKinds(c: StudyContact | undefined): Set<ContactProperty["kind"]> {
-  const ids = [contactDefault(c), ...Object.values(c?.pairs ?? {}).map((p) => p.property ?? "")].filter((id) => id && id !== "none");
-  return new Set(ids.map((id) => (contactProperty(c, id) ?? contactProperty(c, "bonded")!).kind));
+/** Propriedade efetiva de um par manual: a dele ou a por omissão (com "none", colado). */
+export function manualPairProperty(c: StudyContact | undefined, m: ManualContactPair): ContactProperty {
+  const id = m.property ?? contactDefault(c);
+  return contactProperty(c, id === "none" ? "bonded" : id) ?? contactProperty(c, "bonded")!;
 }
 
-/** O estudo usa só o modo antigo (sem propriedades próprias nem pares afinados)? Mantém os textos de sempre. */
-export const contactLegacy = (c: StudyContact | undefined) => !c?.default && !Object.keys(c?.pairs ?? {}).length;
+/** Há contacto no estudo (detetado ou manual)? */
+export const contactUsed = (c: StudyContact | undefined) => contactActive(c) || !!c?.manual?.length;
+
+/** Tipos de contacto em uso (por omissão, pares afinados e manuais): colado e/ou com separação. */
+export function contactKinds(c: StudyContact | undefined): Set<ContactProperty["kind"]> {
+  const ids = [contactDefault(c), ...Object.values(c?.pairs ?? {}).map((p) => p.property ?? "")].filter((id) => id && id !== "none");
+  const kinds = new Set(ids.map((id) => (contactProperty(c, id) ?? contactProperty(c, "bonded")!).kind));
+  for (const m of c?.manual ?? []) kinds.add(manualPairProperty(c, m).kind);
+  return kinds;
+}
+
+/** O estudo usa só o modo antigo (sem propriedades próprias, pares afinados nem manuais)? Mantém os textos de sempre. */
+export const contactLegacy = (c: StudyContact | undefined) => !c?.default && !Object.keys(c?.pairs ?? {}).length && !c?.manual?.length;
+
+/**
+ * Porque é que um par manual não pode ser escrito tal como está (null se pode). Regras do
+ * CalculiX 2.23: um lado de nós (*SURFACE, TYPE=NODE) só pode ser o escravo, e só com nó a face ou
+ * colado (*TIE) — face a face com escravo de nós ou mestre de nós faz o ccx parar (rc 201).
+ */
+// Escravo de nós sem formulação escolhida usa nó a face (é a única que o CalculiX aceita); só a face a face explícita é recusada.
+export function manualPairProblem(c: StudyContact | undefined, m: ManualContactPair): string | null {
+  if (m.master.kind === "nodes") return "O mestre tem de ser uma superfície (faces, corpo ou conjunto): o CalculiX não aceita mestre de nós.";
+  if (!sideFilled(m.slave) || !sideFilled(m.master)) return "Escolha o escravo e o mestre.";
+  if (m.slave.kind === "nodes" && manualPairProperty(c, m).kind === "contact" && m.formulation === "s2s")
+    return "Escravo de nós só funciona com a formulação nó a face (ou com a propriedade colada).";
+  return null;
+}
+
+/** O lado tem alguma coisa escolhida? */
+export function sideFilled(s: ContactSide): boolean {
+  if (s.kind === "faces") return s.faces.length > 0;
+  if (s.kind === "body") return !!s.body;
+  if (s.kind === "set") return !!s.set;
+  return !!(s.faces?.length || s.edges?.length || s.set);
+}
 
 /** Descrição curta de uma propriedade (lista, resumo, hipóteses). */
 export function describeContactProperty(p: ContactProperty): string {
@@ -115,5 +166,6 @@ export function contactSummary(c: StudyContact | undefined): string {
     : def === "friction" ? `atrito μ = ${String(c?.mu ?? 0.3).replace(".", ",")}`
     : contactProperty(c, def)?.name ?? "colado";
   const n = Object.keys(c?.pairs ?? {}).length;
-  return n ? `${base}, ${n} ${n === 1 ? "par afinado" : "pares afinados"}` : base;
+  const m = c?.manual?.length ?? 0;
+  return base + (n ? `, ${n} ${n === 1 ? "par afinado" : "pares afinados"}` : "") + (m ? `, ${m} ${m === 1 ? "par manual" : "pares manuais"}` : "");
 }
