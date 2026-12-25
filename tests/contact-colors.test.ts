@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { asmFaceKey, CONTACT_PALETTE, contactColors } from "../src/app/contact-colors.ts";
 
-const pair = (k: number, master: string, slave: string) => ({ name: `T${k}`, master, slave, area: 1 });
+const pair = (k: number, master: string, slave: string, excluded = false) => ({ name: excluded ? "" : `T${k}`, master, slave, area: 1, gap: 0, curved: false, key: [master, slave].sort().join(" | "), ...(excluded ? { excluded } : {}) });
 
 test("a chave do 3D troca só a última barra", () => {
   assert.equal(asmFaceKey("a/b/Face3"), "a/b|Face3");
@@ -31,4 +31,12 @@ test("sem pares não há cores", () => {
   const c = contactColors([]);
   assert.equal(c.faces.size, 0);
   assert.equal(c.legend.length, 0);
+});
+
+test("par excluído não tem cor nem linha na legenda; os outros mantêm a ordem da paleta", () => {
+  const c = contactColors([pair(1, "A/F1", "B/F2"), pair(0, "B/F5", "C/F1", true), pair(2, "C/F3", "D/F1")]);
+  assert.equal(c.faces.has("B|F5"), false);
+  assert.equal(c.faces.has("C|F1"), false);
+  assert.equal(c.faces.get("C|F3"), CONTACT_PALETTE[1][0]);
+  assert.deepEqual(c.legend.map((r) => r.name), ["T1", "T2"]);
 });

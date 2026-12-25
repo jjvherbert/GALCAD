@@ -124,9 +124,11 @@ export interface FemCase {
   probes?: { key: string; name: string; quantity: "u" | "ux" | "uy" | "uz" | "vm" | "T" | "sxx" | "syy" | "szz" | "sxy" | "syz" | "sxz"; group?: string; point?: V3; stat?: "mean" | "max" }[];
   /**
    * Contacto entre faces de corpos diferentes (grupos escravo/mestre): colado (`tie`, por omissão) ou
-   * com atrito de Coulomb μ e separação (`contact`, penalidade face a face).
+   * com atrito de Coulomb μ e separação (`contact`, penalidade face a face). `gap`: folga inicial
+   * medida (mm, só com `contact.searchDistance`); no `contact` é a folga do par (*CLEARANCE), no `tie`
+   * é só informativa (a tolerância de posição já a cobre e o TIE fecha-a sem tensão).
    */
-  ties?: { name: string; slave: string; master: string; tolerance: number; slaveBody?: string; masterBody?: string; kind?: "tie" | "contact"; mu?: number }[];
+  ties?: { name: string; slave: string; master: string; tolerance: number; slaveBody?: string; masterBody?: string; kind?: "tie" | "contact"; mu?: number; gap?: number }[];
   /**
    * Casca: o modelo é uma superfície (superfície média) malhada a 2D, com elementos S3/S6 de espessura
    * uniforme (mm); os grupos de faces são regiões da casca e os de arestas são bordos. Com `plies`, a

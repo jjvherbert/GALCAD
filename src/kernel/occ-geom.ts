@@ -5,6 +5,11 @@ import { distance, isSmoothEdge, vertexAt } from "./occ-props.ts";
 
 /** Normal da face (com a orientação da face) no ponto da superfície mais próximo de `p`. */
 export function normalOnFace(face: TopoDS_Shape, p: Vec3): Vec3 {
+  return projectOnFace(face, p).n;
+}
+
+/** Ponto da superfície da face mais próximo de `p` e a normal aí (com a orientação da face). */
+export function projectOnFace(face: TopoDS_Shape, p: Vec3): { p: Vec3; n: Vec3 } {
   const o = oc();
   const f = T(o.TopoDS.Face(face));
   const proj = T(new o.GeomAPI_ProjectPointOnSurf(gpPnt(p), T(o.BRep_Tool.Surface(f))));
@@ -15,7 +20,7 @@ export function normalOnFace(face: TopoDS_Shape, p: Vec3): Vec3 {
   ad.D1(U, V, P, su, sv);
   let n = v3.norm([su.Y() * sv.Z() - su.Z() * sv.Y(), su.Z() * sv.X() - su.X() * sv.Z(), su.X() * sv.Y() - su.Y() * sv.X()]);
   if (f.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED) n = v3.mul(n, -1);
-  return n;
+  return { p: [P.X(), P.Y(), P.Z()], n };
 }
 
 /** Pontos (e tangentes) ao longo de uma aresta, `n` amostras incluindo as extremidades. */

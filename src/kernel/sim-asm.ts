@@ -1,9 +1,9 @@
 // Estudos: caso FEM de uma montagem (um volume por corpo e contacto colado ou com atrito).
 import { compoundConflicts } from "../sim/virtual-topology.ts";
 import { type FemStudy, bodyMaterial } from "../doc/study.ts";
-import { type TopoRef } from "../doc/types.ts";
+import { type TopoRef, type Vec3 } from "../doc/types.ts";
 import { type Ctx, type StepReport, edges as resolveEdges, faces as resolveFaces } from "./context.ts";
-import { T, type TopoDS_Shape, bbox, explore, faceProps, makeCompound, normalOnFace, oc, v3 } from "./occ.ts";
+import { T, type TopoDS_Shape, bbox, closestPoints, explore, faceProps, gpVec, makeCompound, normalOnFace, oc, projectOnFace, v3, vertexAt } from "./occ.ts";
 import { type CaseFace, type V3 } from "../sim/case.ts";
 import { femGeo } from "../sim/gmsh.ts";
 import { type SimFiles, type MeshGeo, bodyOf, readme } from "./sim-common.ts";
@@ -16,13 +16,23 @@ export interface AsmBody { path: string; name: string; ctx: Ctx; solid: TopoDS_S
 /** Sólido único de uma peça (para os estudos). */
 export const singleSolid = bodyOf;
 
+/** Par de faces em contacto (índices em ordem global): área de contacto, folga média (mm) e se envolve faces curvas. */
+interface FacePair { a: number; b: number; area: number; gap: number; curved: boolean; uniform: boolean }
+interface AsmFace { body: number; face: TopoDS_Shape; idx: number; n: Vec3D | null; c: V3; area: number; box: { min: number[]; max: number[] } }
+
 /**
- * Pares de faces planas coincidentes (normais opostas, mesmo plano, área comum > 0) entre corpos
- * diferentes: as zonas de contacto a colar. Devolve índices de faces em `faces` (ordem global).
+ * Pares de faces em contacto entre corpos diferentes, a distância `d` em [−tol, máx(tol, search)]
+ * (d > 0 é folga). Pré-filtro por caixas envolventes alargadas por essa distância.
+ * - Duas faces planas (via rápida): normais opostas, planos à distância d e área comum > 0
+ *   (a face é aproximada pela folga antes da interseção). Com search = 0 a regra é a de sempre: |d| ≤ tol.
+ * - Faces curvas: amostras (triângulos) da face menor; uma amostra conta se a outra face está à
+ *   frente dela, à distância d, com normais opostas. Área = fração das amostras × área da face.
+ *   Sem amostras mas com um ponto de normais opostas a essa distância: contacto pontual (área 0, esfera em plano).
  */
-function contactPairs(bodies: AsmBody[], tol: number): { a: number; b: number; area: number }[] {
+function contactPairs(bodies: AsmBody[], tol: number, search: number): FacePair[] {
   const o = oc();
-  const all: { body: number; face: TopoDS_Shape; idx: number; n: Vec3D | null; c: V3; area: number; box: { min: number[]; max: number[] } }[] = [];
+  const dmax = Math.max(tol, search);
+  const all: AsmFace[] = [];
   let idx = 0;
   bodies.forEach((bd, k) => {
     for (const f of explore(bd.placed, "face")) {
@@ -30,21 +40,96 @@ function contactPairs(bodies: AsmBody[], tol: number): { a: number; b: number; a
       all.push({ body: k, face: f, idx: idx++, n: p.type === "plane" ? normalOnFace(f, p.center) as Vec3D : null, c: p.center as V3, area: p.area, box: bbox(f) });
     }
   });
-  const out: { a: number; b: number; area: number }[] = [];
-  const near = (A: { min: number[]; max: number[] }, B: { min: number[]; max: number[] }) => [0, 1, 2].every((q) => A.min[q] <= B.max[q] + tol && B.min[q] <= A.max[q] + tol);
+  const out: FacePair[] = [];
+  const near = (A: AsmFace["box"], B: AsmFace["box"]) => [0, 1, 2].every((q) => A.min[q] <= B.max[q] + dmax && B.min[q] <= A.max[q] + dmax);
   for (const fa of all) for (const fb of all) {
-    if (fb.body <= fa.body || !fa.n || !fb.n || !near(fa.box, fb.box)) continue;
+    if (fb.body <= fa.body || !near(fa.box, fb.box)) continue;
+    if (!fa.n || !fb.n) { const pr = curvedPair(fa, fb, tol, dmax); if (pr) out.push(pr); continue; }
     if (v3.dot(fa.n, fb.n) > -0.9999) continue;
-    if (Math.abs(v3.dot(v3.sub(fb.c, fa.c), fa.n)) > tol) continue;
-    const cm = T(new o.BRepAlgoAPI_Common(fa.face, fb.face));
+    const g = v3.dot(v3.sub(fb.c, fa.c), fa.n);
+    if (search > 0 ? g < -tol || g > dmax : Math.abs(g) > tol) continue;
+    let other = fb.face;
+    if (search > 0 && Math.abs(g) > 1e-7) {
+      const t = T(new o.gp_Trsf());
+      t.SetTranslation(gpVec(v3.mul(fa.n, -g)));
+      other = T(T(new o.BRepBuilderAPI_Transform(fb.face, t, true, false)).Shape());
+    }
+    const cm = T(new o.BRepAlgoAPI_Common(fa.face, other));
     cm.Build();
     if (!cm.IsDone()) continue;
     const area = explore(T(cm.Shape()), "face").reduce((s, f) => s + faceProps(f).area, 0);
-    if (area > 1e-6 * Math.min(fa.area, fb.area)) out.push({ a: fa.idx, b: fb.idx, area });
+    if (area > 1e-6 * Math.min(fa.area, fb.area)) out.push({ a: fa.idx, b: fb.idx, area, gap: search > 0 ? g : 0, curved: false, uniform: true });
   }
   return out;
 }
 type Vec3D = [number, number, number];
+
+/** Contacto entre faces em que pelo menos uma é curva (ver `contactPairs`). */
+function curvedPair(fa: AsmFace, fb: AsmFace, tol: number, dmax: number): FacePair | null {
+  const cp = closestPoints(fa.face, fb.face);
+  if (!cp || cp.d > dmax) return null;
+  let na: Vec3, nb: Vec3;
+  try { na = normalOnFace(fa.face, cp.p1); nb = normalOnFace(fb.face, cp.p2); } catch { return null; }
+  // ponto mais próximo com normais longe de opostas: as faces só se tocam numa aresta (p. ex. pino rente à face de topo)
+  if (v3.dot(na, nb) > -0.5) return null;
+  const [s, t] = fa.area <= fb.area ? [fa, fb] : [fb, fa];
+  let wAll = 0, wIn = 0, sum = 0, lo = Infinity, hi = -Infinity;
+  for (const sm of faceSamples(s.face, s.area)) {
+    wAll += sm.w;
+    const g = sampleGap(s.face, t.face, sm.c, tol, dmax);
+    if (g === null) continue;
+    wIn += sm.w; sum += g * sm.w; lo = Math.min(lo, g); hi = Math.max(hi, g);
+  }
+  if (wIn > 0 && wAll > 0) {
+    const gap = sum / wIn;
+    return { a: fa.idx, b: fb.idx, area: s.area * wIn / wAll, gap, curved: true, uniform: hi - lo <= Math.max(0.1 * Math.abs(gap), 1e-4) };
+  }
+  if (v3.dot(na, nb) > -0.9) return null;
+  const gap = v3.dot(v3.sub(cp.p2, cp.p1), na);
+  return gap < -tol ? null : { a: fa.idx, b: fb.idx, area: 0, gap, curved: true, uniform: false };
+}
+
+/** Folga da face `t` à frente do ponto da face `s` mais próximo de `c` (ao longo da normal de `s`), ou null se não está em contacto. */
+function sampleGap(s: TopoDS_Shape, t: TopoDS_Shape, c: Vec3, tol: number, dmax: number): number | null {
+  try {
+    const own = projectOnFace(s, c);
+    const q = closestPoints(vertexAt(own.p), t);
+    if (!q) return null;
+    const g = v3.dot(v3.sub(q.p2, own.p), own.n);
+    if (g < -tol || g > dmax) return null;
+    if (Math.sqrt(Math.max(0, q.d * q.d - g * g)) > Math.max(tol, 0.05 * Math.abs(g))) return null;
+    return v3.dot(own.n, normalOnFace(t, q.p2)) <= -0.9 ? g : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Amostras da face: centros dos triângulos da triangulação, com a área como peso (no máximo ~150). */
+function faceSamples(face: TopoDS_Shape, area: number): { c: Vec3; w: number }[] {
+  const o = oc();
+  const f = T(o.TopoDS.Face(face));
+  T(new o.BRepMesh_IncrementalMesh(f, Math.max(1e-3, Math.sqrt(area) / 40), false, 0.3, false));
+  const loc = T(new o.TopLoc_Location());
+  const tri = o.BRep_Tool.Triangulation(f, loc, 0);
+  const out: { c: Vec3; w: number }[] = [];
+  if (tri && !(tri as unknown as { IsNull?: () => boolean }).IsNull?.()) {
+    const trsf = loc.Transformation();
+    const P = (k: number): Vec3 => { const p = tri.Node(k).Transformed(trsf); const r: Vec3 = [p.X(), p.Y(), p.Z()]; p.delete(); return r; };
+    const all: { c: Vec3; w: number }[] = [];
+    for (let k = 1; k <= tri.NbTriangles(); k++) {
+      const tr = tri.Triangle(k);
+      const A = P(tr.Value(1)), B = P(tr.Value(2)), C = P(tr.Value(3));
+      all.push({ c: v3.mul(v3.add(v3.add(A, B), C), 1 / 3), w: 0.5 * Math.hypot(...v3.cross(v3.sub(B, A), v3.sub(C, A))) });
+    }
+    const stride = Math.ceil(all.length / 150);
+    for (let i = 0; i < all.length; i += stride) {
+      const grp = all.slice(i, i + stride);
+      out.push({ c: grp[grp.length >> 1].c, w: grp.reduce((s, x) => s + x.w, 0) });
+    }
+  }
+  try { o.BRepTools.Clean(f, true); } catch { /* a triangulação só serviu para amostrar */ }
+  return out;
+}
 
 /** Faces da montagem na ordem global (a de `explore` em cada corpo posicionado), "caminho/face", e o início de cada corpo. */
 function asmFaces(bodies: AsmBody[]): { faces: CaseFace[]; offset: number[] } {
@@ -62,32 +147,49 @@ function asmFaces(bodies: AsmBody[]): { faces: CaseFace[]; offset: number[] } {
   return { faces, offset };
 }
 
-/** Pares de contacto com o escravo = a face menor (os nós dele têm de cair na face mestre); índices em `faces`. */
-function slaveMaster(bodies: AsmBody[], faces: CaseFace[], tol: number): { sl: number; ms: number; area: number }[] {
-  return contactPairs(bodies, tol).map((pr) => {
+/** Chave estável de um par de faces ("caminho/face" das duas, por ordem): a de `contact.excluded`. */
+export const contactKey = (a: string, b: string) => [a, b].sort().join(" | ");
+
+/** Par detetado, com o escravo = a face menor (os nós dele têm de cair na face mestre); índices em `faces`. */
+interface Detected { sl: number; ms: number; area: number; gap: number; curved: boolean; uniform: boolean; key: string; excluded: boolean }
+
+/**
+ * Pares de contacto do estudo (a mesma deteção para a vista e para o caso): tolerância min(tol, 0,01),
+ * folga até `contact.searchDistance`; os excluídos vêm marcados e não entram na numeração T1….
+ */
+function detectPairs(bodies: AsmBody[], faces: CaseFace[], s: FemStudy): Detected[] {
+  const out = new Set(s.contact?.excluded ?? []);
+  return contactPairs(bodies, Math.min(s.contact?.tolerance ?? 0.01, 0.01), s.contact?.searchDistance ?? 0).map((pr) => {
     const [sl, ms] = faces[pr.a].area <= faces[pr.b].area ? [pr.a, pr.b] : [pr.b, pr.a];
-    return { sl, ms, area: pr.area };
+    const key = contactKey(faces[sl].name, faces[ms].name);
+    return { sl, ms, area: pr.area, gap: pr.gap, curved: pr.curved, uniform: pr.uniform, key, excluded: out.has(key) };
   });
 }
 
-/** Par de contacto para a vista 3D: nome do *TIE (T1…), faces "caminho/face" do escravo e do mestre e área comum. */
-export interface ContactPair { name: string; slave: string; master: string; area: number }
+/**
+ * Par de contacto para a vista 3D e a lista de deteção: nome do *TIE (T1…; vazio se excluído),
+ * faces "caminho/face" do escravo e do mestre, área de contacto, folga média (mm), chave estável.
+ */
+export interface ContactPair { name: string; slave: string; master: string; area: number; gap: number; curved: boolean; key: string; excluded?: boolean }
 
 /**
- * Pares de contacto que o caso do estudo vai usar (mesma deteção e ordem de `assemblyStudyCase`),
- * sem malha nem condições: para colorir mestre/escravo no 3D. Sem contacto ("none"): nenhum.
+ * Pares de contacto detetados (mesma deteção e ordem de `assemblyStudyCase`), sem malha nem
+ * condições: para colorir mestre/escravo no 3D e escolher os que entram. Sem contacto ("none"): nenhum.
  */
 export function assemblyContacts(bodies: AsmBody[], s: FemStudy): ContactPair[] {
   const mode = s.contact?.mode ?? "bonded";
   if (mode !== "bonded" && mode !== "friction") return [];
-  // a tolerância da deteção é min(tolerância, 0,01) no caso; sem tolerância dada, o caso usa ≥ 0,01
   const { faces } = asmFaces(bodies);
-  return slaveMaster(bodies, faces, Math.min(s.contact?.tolerance ?? 0.01, 0.01)).map((p, k) => ({ name: `T${k + 1}`, slave: faces[p.sl].name, master: faces[p.ms].name, area: p.area }));
+  let k = 0;
+  return detectPairs(bodies, faces, s).map((p) => ({
+    name: p.excluded ? "" : `T${++k}`, slave: faces[p.sl].name, master: faces[p.ms].name, area: p.area, gap: p.gap, curved: p.curved, key: p.key, ...(p.excluded ? { excluded: true } : {}),
+  }));
 }
 
 /**
  * Caso FEM de uma montagem: um volume por corpo (material próprio), faces "caminho/face" nas
- * condições e contacto colado (*TIE) nas faces planas coincidentes entre corpos.
+ * condições e contacto (*TIE colado ou par com atrito) nas faces em contacto entre corpos — planas
+ * ou curvas, até à folga `contact.searchDistance` —, menos os pares em `contact.excluded`.
  */
 export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["scope"], title: string): SimFiles {
   const report: StepReport = { warnings: [] };
@@ -134,13 +236,24 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
   c.ties = [];
   const mode = s.contact?.mode ?? "bonded";
   const mu = Math.max(0, s.contact?.mu ?? 0.3);
+  const search = s.contact?.searchDistance ?? 0;
+  let excluded = 0, curved = 0, points = 0;
   if (mode === "bonded" || mode === "friction") {
-    const tol = s.contact?.tolerance ?? Math.max(0.01, 0.05 * c.mesh.size);
-    slaveMaster(bodies, faces, Math.min(tol, 0.01)).forEach(({ sl, ms }, k) => {
-      c.groups[`T${k + 1}_S`] = [faces[sl].tag];
-      c.groups[`T${k + 1}_M`] = [faces[ms].tag];
-      c.ties!.push({ name: `T${k + 1}`, slave: `T${k + 1}_S`, master: `T${k + 1}_M`, tolerance: tol, slaveBody: `B${bodyOfTag(faces[sl].tag) + 1}`, masterBody: `B${bodyOfTag(faces[ms].tag) + 1}`, ...(mode === "friction" ? { kind: "contact" as const, mu } : {}) });
-    });
+    const k = { n: 0 };
+    for (const p of detectPairs(bodies, faces, s)) {
+      if (p.excluded) { excluded++; continue; }
+      const nm = `T${++k.n}`;
+      if (p.curved) curved++;
+      if (p.curved && p.area === 0) points++;
+      // tolerância de posição: a dada, ou ≥ 5 % do elemento (planas) / 25 % (curvas: as facetas da malha afastam-se da superfície);
+      // mais a folga quando ela é procurada (search > 0) ou a face é curva — sem folga procurada as planas ficam como sempre
+      const base = s.contact?.tolerance ?? Math.max(0.01, (p.curved ? 0.25 : 0.05) * c.mesh.size);
+      const tolerance = base + (search > 0 || p.curved ? Math.max(0, p.gap) : 0);
+      const gap = search > 0 && p.uniform && Math.abs(p.gap) > 1e-6 ? { gap: p.gap } : {};
+      c.groups[`${nm}_S`] = [faces[p.sl].tag];
+      c.groups[`${nm}_M`] = [faces[p.ms].tag];
+      c.ties.push({ name: nm, slave: `${nm}_S`, master: `${nm}_M`, tolerance, slaveBody: `B${bodyOfTag(faces[p.sl].tag) + 1}`, masterBody: `B${bodyOfTag(faces[p.ms].tag) + 1}`, ...(mode === "friction" ? { kind: "contact" as const, mu } : {}), ...gap });
+    }
   }
   const cmp = c.mesh.compound;
   if (cmp) {
@@ -155,11 +268,17 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
   bodies.forEach((b, k) => { if (!supported.has(k) && s.analysis !== "modal") report.warnings.push(`${b.name}: sem apoio nem contacto colado (movimento de corpo rígido)`); });
   const mats = [...new Set(c.bodies.map((b) => b.material.name))];
   c.hypotheses.splice(1, 1, `Materiais: ${c.bodies.map((b) => `${b.name} — ${b.material.name} (E = ${b.material.E} MPa, ν = ${b.material.nu})`).join("; ")}`);
+  const where = `de faces em contacto${curved ? ` (${curved} ${curved === 1 ? "curvo" : "curvos"}${points ? `, ${points} só em ponto ou linha` : ""})` : ""}`;
   c.hypotheses.push(
     mode === "friction"
-      ? `Montagem: ${bodies.length} corpos; contacto com atrito de Coulomb (μ = ${mu}) e separação em ${pl(c.ties.length, "par", "pares")} de faces planas coincidentes: penalidade face a face (CalculiX), carga em incrementos; sem pré-esforço; faces curvas em contacto não são tratadas`
-      : `Montagem: ${bodies.length} corpos; ${c.ties.length ? `contacto colado (TIE) em ${pl(c.ties.length, "par", "pares")} de faces planas coincidentes` : "sem ligação entre corpos"}; sem atrito, separação nem pré-esforço; faces curvas em contacto não são coladas`,
+      ? `Montagem: ${bodies.length} corpos; contacto com atrito de Coulomb (μ = ${mu}) e separação em ${pl(c.ties.length, "par", "pares")} ${where}: penalidade face a face (CalculiX), carga em incrementos; sem pré-esforço`
+      : `Montagem: ${bodies.length} corpos; ${c.ties.length ? `contacto colado (TIE) em ${pl(c.ties.length, "par", "pares")} ${where}` : "sem ligação entre corpos"}; sem atrito, separação nem pré-esforço`,
   );
+  if (search > 0) c.hypotheses.push(mode === "friction"
+    ? `Folga inicial procurada até ${search} mm: entra como folga do contacto (*CLEARANCE) e só transmite força depois de fechada`
+    : `Folga inicial procurada até ${search} mm: o colado fecha a folga sem tensão (os nós escravos são movidos para a face mestra)`);
+  if (excluded) c.hypotheses.push(`${pl(excluded, "par de faces excluído", "pares de faces excluídos")} do contacto pelo utilizador`);
+  if (points) report.warnings.push(`${pl(points, "contacto só em ponto ou linha", "contactos só em ponto ou linha")}: a área real depende da deformação (Hertz) e a malha não a resolve — veja as tensões junto ao contacto com cautela`);
   if (mode === "friction") {
     c.hypotheses = c.hypotheses.map((h) => h.replace(/, sem contacto$/, ", com contacto unilateral e atrito (o único efeito não linear)"));
     if (s.solver === "code_aster") report.warnings.push("Contacto com atrito: o adaptador code_aster só faz contacto colado — corra com o CalculiX");

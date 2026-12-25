@@ -22,9 +22,10 @@ export interface ContactColors {
 /** Referência da face na montagem ("caminho/face") → nome da face na vista 3D ("caminho|face"). */
 export const asmFaceKey = (n: string) => n.replace(/\/(?=[^/]*$)/, "|");
 
+/** Cores dos pares incluídos (os excluídos pelo utilizador não entram no 3D nem na legenda). */
 export function contactColors(pairs: readonly ContactPair[], key: (n: string) => string = asmFaceKey): ContactColors {
   const out: ContactColors = { faces: new Map(), legend: [] };
-  pairs.forEach((p, i) => {
+  pairs.filter((p) => !p.excluded).forEach((p, i) => {
     const [masterColor, slaveColor] = CONTACT_PALETTE[i % CONTACT_PALETTE.length];
     const m = key(p.master), s = key(p.slave);
     if (!out.faces.has(m)) out.faces.set(m, masterColor);

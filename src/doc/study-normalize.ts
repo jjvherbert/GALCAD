@@ -29,6 +29,18 @@ function virtualTopology(v: unknown): Obj | undefined {
   return { ...(faces.length ? { faces } : {}), ...(edges.length ? { edges } : {}) };
 }
 
+/** Contacto da montagem: modo conhecido; folga e tolerância só finitas ≥ 0; exclusões só chaves (texto). */
+function contact(v: unknown): Obj | undefined {
+  if (!isObj(v)) return undefined;
+  const c: Obj = { ...v, mode: pick(v.mode, ["bonded", "friction", "none"] as const, "bonded") };
+  for (const k of ["tolerance", "mu", "searchDistance"]) if (k in c && !(typeof c[k] === "number" && Number.isFinite(c[k]) && (c[k] as number) >= 0)) delete c[k];
+  if ("excluded" in c) {
+    const ex = Array.isArray(c.excluded) ? [...new Set(c.excluded.filter((x): x is string => typeof x === "string" && x.length > 0))] : [];
+    if (ex.length) c.excluded = ex; else delete c.excluded;
+  }
+  return c;
+}
+
 function femStudy(s: Obj, i: number): FemStudy {
   const d = newFemStudy(typeof s.id === "string" ? s.id : `s${i + 1}`, i + 1);
   const o: Obj = { ...s, id: d.id, name: typeof s.name === "string" ? s.name : d.name, physics: "fem" };
@@ -59,6 +71,10 @@ function femStudy(s: Obj, i: number): FemStudy {
       : [];
   }
   if ("bodyMaterials" in o && !isObj(o.bodyMaterials)) delete o.bodyMaterials;
+  if ("contact" in o) {
+    const c = contact(o.contact);
+    if (c) o.contact = c; else delete o.contact;
+  }
   return o as unknown as FemStudy;
 }
 
