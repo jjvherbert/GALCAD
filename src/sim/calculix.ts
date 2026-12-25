@@ -10,6 +10,8 @@ import { stableIncrement, stableIncrementShell } from "./quality.ts";
 import { type OrthoPly, plyConstants3D, splitPlies } from "./laminate.ts";
 import { pl } from "../doc/plural.ts";
 import { safeText } from "./safe.ts";
+import { isHyperelastic, materialModelCards } from "./material-deck.ts";
+import { hasModels } from "../doc/material-model.ts";
 
 /**
  * Elemento do CalculiX: tetraedros C3D4/C3D10; hexaedros lineares com modos incompatíveis (C3D8I,
@@ -183,12 +185,20 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
   // de fora (os graus deles não são os globais) e a reação deles sai por apoio, em componentes locais
   const dofSets = [0, 1, 2].map((k) => c.loads.flatMap((ld) => (ld.kind === "fixed" || (ld.kind === "displacement" && !ld.csys && ld.u[k] !== null) ? [`N_${ld.group}`] : [])));
   if (!thermal) dofSets.forEach((sets, k) => { if (sets.length) L.push(`*NSET, NSET=N_R${"XYZ"[k]}`, ...sets.map((x) => `${x},`)); });
-  const material = (name: string, mat: FemCase["material"]) => {
-    L.push(`*MATERIAL, NAME=${name}`, `** ${safeText(mat.name)}${mat.source ? ` (${safeText(mat.source)})` : ""}`);
+  // devolve o sufixo do *SOLID SECTION (a orientação do material, se tiver leis avançadas)
+  const material = (name: string, mat: FemCase["material"], shell = false): string => {
+    const head = [`*MATERIAL, NAME=${name}`, `** ${safeText(mat.name)}${mat.source ? ` (${safeText(mat.source)})` : ""}`];
+    if (hasModels(mat.models)) {
+      const dyn = c.dynamic ? { alpha: c.dynamic.alpha, beta: c.dynamic.beta } : undefined;
+      const out = materialModelCards(name, mat, { thermal, plasticity: !!c.nonlinear?.plasticity, dynamic: dyn, tRef: tField?.tRef, shell, fmt, warnings });
+      L.push(...out.pre, ...head, ...out.lines);
+      return out.section;
+    }
+    L.push(...head);
     if (thermal) {
       if (!(mat.k! > 0)) throw new Error(`Térmico: o material ${mat.name} não tem condutividade térmica k`);
       L.push("*CONDUCTIVITY", fmt(mat.k!));
-      return;
+      return "";
     }
     L.push("*ELASTIC", `${fmt(mat.E)}, ${fmt(mat.nu)}`, "*DENSITY", fmt(mat.density * 1e-9));
     // amortecimento de Rayleigh C = α·M + β·K (integração direta)
@@ -199,19 +209,21 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
       // multilinear: os pontos (σ, εp) tal como estão; depois do último, plástico perfeito
       if (mat.plasticCurve?.length) {
         L.push("*PLASTIC", ...mat.plasticCurve.map(([s, ep]) => `${fmt(s)}, ${fmt(ep)}`));
-        return;
+        return "";
       }
       // bilinear: σ = σy + Hp·εp, com o módulo plástico Hp = E·Et/(E − Et) (Et = módulo tangente)
       const Et = mat.tangent ?? 0, Hp = (mat.E * Et) / (mat.E - Et);
       L.push("*PLASTIC", `${fmt(mat.yield!)}, 0.`, `${fmt(mat.yield! + Hp)}, 1.`);
     }
+    return "";
   };
+  if ((plies?.length || regions.length || c.solidLaminate) && hasModels(c.material.models)) warnings.push(`Material ${c.material.name}: as leis avançadas não se aplicam às camadas do laminado (usam as propriedades de cada camada)`);
   if (c.bodies?.length) {
     // um conjunto de elementos e um material por corpo da montagem
     c.bodies.forEach((b, k) => {
       L.push(`*ELSET, ELSET=${b.group}, GENERATE`, `${bodyRange[k][0]}, ${bodyRange[k][1]}, 1`);
-      material(`MAT_${b.group}`, b.material);
-      L.push(`*SOLID SECTION, ELSET=${b.group}, MATERIAL=MAT_${b.group}`);
+      const or = material(`MAT_${b.group}`, b.material);
+      L.push(`*SOLID SECTION, ELSET=${b.group}, MATERIAL=MAT_${b.group}${or}`);
     });
   } else if (c.shell) {
     if (plies) {
@@ -267,7 +279,7 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
             composite("E_BASE", "", plies);
           } else {
             // resto isotrópico: n camadas iguais do mesmo material, sem orientação
-            material("MAT", c.material);
+            material("MAT", c.material, true);
             const t = c.shell.thickness;
             if (n > 1) L.push(`*SHELL SECTION, ELSET=E_BASE, COMPOSITE${off}`, ...Array.from({ length: n }, () => `${fmt(t / n)}, , MAT`));
             else L.push(`*SHELL SECTION, ELSET=E_BASE, MATERIAL=MAT${off}`, fmt(t));
@@ -275,7 +287,7 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
         }
       }
     } else {
-      material("MAT", c.material);
+      material("MAT", c.material, true);
       L.push(`*SHELL SECTION, ELSET=EALL, MATERIAL=MAT${off}`, fmt(c.shell.thickness));
     }
   } else if (c.solidLaminate) {
@@ -306,8 +318,8 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
       L.push(`*SOLID SECTION, ELSET=PLY_${k + 1}, MATERIAL=MAT_SL${k + 1}, ORIENTATION=OR_SL${k + 1}`);
     });
   } else {
-    material("MAT", c.material);
-    L.push("*SOLID SECTION, ELSET=EALL, MATERIAL=MAT");
+    const or = material("MAT", c.material);
+    L.push(`*SOLID SECTION, ELSET=EALL, MATERIAL=MAT${or}`);
   }
   // contacto colado: nós da face escrava presos (por MPC) às faces dos elementos da face mestra.
   // Contacto com atrito: penalidade face a face (pressão linear com a interpenetração, rigidez
@@ -527,6 +539,10 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
 
   const nl = c.analysis === "static" ? c.nonlinear : undefined;
   const contact = (c.ties ?? []).some((t) => t.kind === "contact");
+  // hiperelástico: só faz sentido em grandes deformações (NLGEOM); o ccx falha no *BUCKLE com ele
+  const hyper = !thermal && (c.bodies?.length ? c.bodies.map((b) => b.material) : [c.material]).some(isHyperelastic);
+  if (hyper && c.analysis === "buckling") throw new Error("Encurvadura: o material hiperelástico não é suportado pelo CalculiX no *BUCKLE — use uma análise estática não linear");
+  if (hyper && (c.analysis === "static" || c.dynamic) && !nl?.geometry) warnings.push("Material hiperelástico: o passo corre com NLGEOM (grandes deformações)");
   // dinâmica: amplitude das cargas (dados do modelo), passo e frequência de saída
   let dyn: Deck["dynamic"];
   if (c.dynamic) {
@@ -575,11 +591,11 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
   const glob = nodeCs.size ? ", GLOBAL=YES" : "";
   cards.forEach((cd, k) => {
     if (dyn) {
-      L.push(`*STEP, INC=${dyn.increments + 100}`, c.dynamic!.scheme === "explicit" ? "*DYNAMIC, EXPLICIT, DIRECT" : "*DYNAMIC, DIRECT", `${fmt(dyn.dt)}, ${fmt(c.dynamic!.duration)}`);
-    } else if (nl || contact) {
+      L.push(`*STEP${hyper ? ", NLGEOM" : ""}, INC=${dyn.increments + 100}`, c.dynamic!.scheme === "explicit" ? "*DYNAMIC, EXPLICIT, DIRECT" : "*DYNAMIC, DIRECT", `${fmt(dyn.dt)}, ${fmt(c.dynamic!.duration)}`);
+    } else if (nl || contact || hyper) {
       const n = nl?.increments ?? 10, inc = 1 / n;
       // plasticidade estática corre sempre com NLGEOM: a curva é de tensão e deformação verdadeiras (Cauchy/log)
-      L.push(`*STEP${nl?.geometry || nl?.plasticity ? ", NLGEOM" : ""}, INC=${Math.max(200, 20 * n)}`, "*STATIC", `${fmt(inc)}, 1., ${fmt(nl?.incMin ?? inc * 1e-4)}, ${fmt(nl?.incMax ?? inc)}`);
+      L.push(`*STEP${nl?.geometry || nl?.plasticity || hyper ? ", NLGEOM" : ""}, INC=${Math.max(200, 20 * n)}`, "*STATIC", `${fmt(inc)}, 1., ${fmt(nl?.incMin ?? inc * 1e-4)}, ${fmt(nl?.incMax ?? inc)}`);
     } else if (c.analysis === "static") L.push("*STEP", "*STATIC", ...(nSteps > 1 ? ["1., 1., 1e-05, 1."] : []));
     else if (c.analysis === "modal") L.push("*STEP", "*FREQUENCY", String(c.modes));
     else if (c.analysis === "buckling") L.push("*STEP", "*BUCKLE", String(c.modes));

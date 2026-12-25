@@ -2124,6 +2124,286 @@ const safeText = (s, max = 200) => String(s ?? "").replace(/[\u0000-\u001f\u007f
 const safeAscii = (s, max = 80) => String(s ?? "").replace(/[^\x20-\x7e]/g, "_").slice(0, max);
 /** Nome entre aspas (grupos físicos do Gmsh): uma linha, sem aspas nem barras invertidas. */
 const safeName = (s, max = 200) => safeText(s, max).replace(/["'\\]/g, "_");
+// src/doc/material-model.ts
+const col = (key, label, unit, help, scale = 1) => ({
+	key,
+	label,
+	unit,
+	help,
+	scale
+});
+const MPA = (k, help) => col(k, k, "MPa", help);
+const T_COL = col("T", "T", "°C", "temperatura do ponto (crescente)");
+const ORTHO_KEYS = [
+	"D1111",
+	"D1122",
+	"D2222",
+	"D1133",
+	"D2233",
+	"D3333",
+	"D1212",
+	"D1313",
+	"D2323"
+];
+/** ordem do CalculiX (triângulo superior da matriz 6×6, por colunas 11, 22, 33, 12, 13, 23) */
+const ANISO_KEYS = [
+	"D1111",
+	"D1122",
+	"D2222",
+	"D1133",
+	"D2233",
+	"D3333",
+	"D1112",
+	"D2212",
+	"D3312",
+	"D1212",
+	"D1113",
+	"D2213",
+	"D3313",
+	"D1213",
+	"D1313",
+	"D1123",
+	"D2223",
+	"D3323",
+	"D1223",
+	"D1323",
+	"D2323"
+];
+const HYPER_LABELS = {
+	"neo-hooke": "Neo-Hooke",
+	"mooney-rivlin": "Mooney-Rivlin",
+	yeoh: "Yeoh",
+	ogden: "Ogden",
+	"arruda-boyce": "Arruda-Boyce",
+	polynomial: "Polinomial",
+	"reduced-polynomial": "Polinomial reduzido"
+};
+/** palavra-chave do *HYPERELASTIC */
+const HYPER_CCX = {
+	"neo-hooke": "NEO HOOKE",
+	"mooney-rivlin": "MOONEY-RIVLIN",
+	yeoh: "YEOH",
+	ogden: "OGDEN",
+	"arruda-boyce": "ARRUDA-BOYCE",
+	polynomial: "POLYNOMIAL",
+	"reduced-polynomial": "REDUCED POLYNOMIAL"
+};
+const hyperHasN = (m) => m === "ogden" || m === "polynomial" || m === "reduced-polynomial";
+const D_HELP = "compressibilidade (1/MPa); 0 = incompressível, K₀ = 2/D1";
+function hyperColumns(m, n) {
+	const C = (i, j) => MPA(`C${i}${j}`, "coeficiente da energia (MPa)");
+	const Ds = (k) => Array.from({ length: k }, (_, i) => col(`D${i + 1}`, `D${i + 1}`, "1/MPa", D_HELP));
+	switch (m) {
+		case "neo-hooke": return [MPA("C10", "μ₀/2 — borrachas 0,1–2 MPa"), ...Ds(1)];
+		case "mooney-rivlin": return [
+			MPA("C10", "μ₀ = 2(C10 + C01)"),
+			MPA("C01", "μ₀ = 2(C10 + C01)"),
+			...Ds(1)
+		];
+		case "yeoh": return [
+			MPA("C10", "μ₀/2"),
+			C(2, 0),
+			C(3, 0),
+			...Ds(3)
+		];
+		case "arruda-boyce": return [
+			MPA("μ", "módulo de corte (MPa)"),
+			col("λm", "λm", "", "estiramento de bloqueio da cadeia (> 1, típico 2–7)"),
+			col("D", "D", "1/MPa", D_HELP)
+		];
+		case "ogden": return [...Array.from({ length: n }, (_, i) => [MPA(`μ${i + 1}`, "μ₀ = Σμi (MPa)"), col(`α${i + 1}`, `α${i + 1}`, "", "expoente (μi·αi > 0)")]).flat(), ...Ds(n)];
+		case "reduced-polynomial": return [...Array.from({ length: n }, (_, i) => C(i + 1, 0)), ...Ds(n)];
+		case "polynomial": {
+			const cs = [];
+			for (let s = 1; s <= n; s++) for (let j = 0; j <= s; j++) cs.push(C(s - j, j));
+			return [...cs, ...Ds(n)];
+		}
+	}
+}
+/** Colunas de uma tabela (sem a da temperatura). */
+function modelColumns(kind, type, n = 1) {
+	switch (kind) {
+		case "elastic":
+			if (type === "engineering") return [
+				...[
+					"E1",
+					"E2",
+					"E3"
+				].map((k) => MPA(k, "módulo na direção (aço ≈ 210 000, PRFV 10 000–40 000)")),
+				...[
+					"ν12",
+					"ν13",
+					"ν23"
+				].map((k) => col(k, k, "", "coeficiente de Poisson (|ν12| < √(E1/E2))")),
+				...[
+					"G12",
+					"G13",
+					"G23"
+				].map((k) => MPA(k, "módulo de corte no plano"))
+			];
+			if (type === "ortho") return ORTHO_KEYS.map((k) => MPA(k, "rigidez ortotrópica (matriz positiva definida)"));
+			if (type === "aniso") return ANISO_KEYS.map((k) => MPA(k, "rigidez anisotrópica (matriz positiva definida)"));
+			return [MPA("E", "módulo de Young (aço ≈ 210 000, alumínio ≈ 70 000)"), col("ν", "ν", "", "coeficiente de Poisson (metais 0,27–0,33)")];
+		case "plastic": return [MPA("σ", "tensão verdadeira de escoamento"), col("εp", "εp", "", "deformação plástica (a 1.ª linha de cada T tem εp = 0)")];
+		case "cyclic": return [MPA("σ0", "tamanho da superfície de cedência"), col("εp", "εp", "", "deformação plástica equivalente (começa em 0)")];
+		case "deformation": return [
+			MPA("E", "módulo de Young"),
+			col("ν", "ν", "", "coeficiente de Poisson"),
+			MPA("σ0", "tensão de referência (cedência)"),
+			col("n", "n", "", "expoente de encruamento (> 1, metais 5–20)"),
+			col("α", "α", "", "coeficiente de Ramberg-Osgood (típico 0,4–3/7)")
+		];
+		case "hyperelastic": return hyperColumns(type ?? "neo-hooke", n);
+		case "creep": return [
+			col("A", "A", "MPa⁻ⁿ/s", "ε̇ = A·σⁿ·tᵐ (A > 0)"),
+			col("n", "n", "", "expoente da tensão (> 0, metais 3–8)"),
+			col("m", "m", "", "expoente do tempo (−1 < m ≤ 0; 0 = estacionária)")
+		];
+		case "expansion": return type === "ortho" ? [
+			"α11",
+			"α22",
+			"α33"
+		].map((k) => col(k, k, "10⁻⁶/K", "dilatação secante a partir de ZERO", 1e-6)) : [col("α", "α", "10⁻⁶/K", "dilatação secante (aço ≈ 12, alumínio ≈ 23)", 1e-6)];
+		case "conductivity": return type === "ortho" ? [
+			"k11",
+			"k22",
+			"k33"
+		].map((k) => col(k, k, "W/(m·K)", "condutividade na direção")) : [col("k", "k", "W/(m·K)", "condutividade (aço ≈ 50, alumínio ≈ 160)")];
+		case "specificHeat": return [col("cp", "cp", "J/(kg·K)", "calor específico (aço ≈ 460)", 1e6)];
+		case "density": return [col("ρ", "ρ", "g/cm³", "massa volúmica (aço 7,85, alumínio 2,70)", 1e-9)];
+	}
+}
+/** Colunas com a da temperatura no fim, se ativa. */
+const tableColumns = (kind, b, type, n) => [...modelColumns(kind, type, n), ...b.temperature ? [T_COL] : []];
+Object.keys(HYPER_LABELS);
+/** Há algum bloco definido? (um objeto vazio não conta) */
+const hasModels = (m) => !!m && Object.values(m).some((v) => v !== void 0);
+// src/sim/material-deck.ts
+/** Linhas de dados: cada coluna × a sua escala, no máximo 8 valores por linha (limite do ccx). */
+function dataLines(b, cols, fmt) {
+	const out = [];
+	for (const r of b.rows) {
+		const v = r.map((x, i) => fmt(x * (cols[i]?.scale ?? 1)));
+		for (let k = 0; k < v.length; k += 8) out.push(v.slice(k, k + 8).join(", "));
+	}
+	return out;
+}
+const table = (kind, b, ctx, type, n) => dataLines(b, tableColumns(kind, b, type, n), ctx.fmt);
+/** Elástico isotrópico (E, ν [, T]) reescrito como constantes de engenharia (E E E ν ν ν G G G [, T]). */
+function isoAsEngineering(rows, temperature) {
+	return rows.map((r) => {
+		const [E, nu] = r, G = E / (2 * (1 + nu));
+		return [
+			E,
+			E,
+			E,
+			nu,
+			nu,
+			nu,
+			G,
+			G,
+			G,
+			...temperature ? [r[2]] : []
+		];
+	});
+}
+function materialModelCards(name, mat, ctx) {
+	const m = mat.models;
+	const { fmt, warnings } = ctx;
+	const L = [];
+	const who = `Material ${mat.name}`;
+	let pre = [], section = "";
+	if (m.orientation) {
+		if (ctx.shell) warnings.push(`${who}: a orientação do material não se aplica às cascas (usa a das camadas) — ignorada`);
+		else {
+			const { type, a, b } = m.orientation;
+			pre = [`*ORIENTATION, NAME=OR_${name}, SYSTEM=${type === "cyl" ? "CYLINDRICAL" : "RECTANGULAR"}`, [...a, ...b].map(fmt).join(", ")];
+			section = `, ORIENTATION=OR_${name}`;
+		}
+	}
+	const density = () => {
+		if (m.density) L.push("*DENSITY", ...table("density", m.density, ctx));
+		else L.push("*DENSITY", fmt(mat.density * 1e-9));
+	};
+	if (m.creep) warnings.push(`${who}: a fluência (Norton) fica guardada, mas o GALCAD não tem passo viscoso (*VISCO) — não entra no cálculo`);
+	if (ctx.thermal) {
+		if (m.conductivity) L.push(m.conductivity.type === "ortho" ? "*CONDUCTIVITY, TYPE=ORTHO" : "*CONDUCTIVITY", ...table("conductivity", m.conductivity, ctx, m.conductivity.type));
+		else {
+			if (!(mat.k > 0)) throw new Error(`Térmico: o material ${mat.name} não tem condutividade térmica k`);
+			L.push("*CONDUCTIVITY", fmt(mat.k));
+		}
+		if (m.specificHeat) {
+			L.push("*SPECIFIC HEAT", ...table("specificHeat", m.specificHeat, ctx));
+			density();
+		}
+		return {
+			pre,
+			lines: L,
+			section
+		};
+	}
+	const deformation = !!m.deformation && ctx.plasticity && !m.hyperelastic;
+	if (m.deformation && !ctx.plasticity) warnings.push(`${who}: a plasticidade por deformação (Ramberg-Osgood) só entra com «Plasticidade» ligada — calculado elástico`);
+	if (m.hyperelastic) {
+		const h = m.hyperelastic, n = h.n ?? 1;
+		L.push(`*HYPERELASTIC, ${HYPER_CCX[h.model]}${hyperHasN(h.model) ? `, N=${n}` : ""}`, ...table("hyperelastic", h, ctx, h.model, n));
+	} else if (deformation) L.push("*DEFORMATION PLASTICITY", ...table("deformation", m.deformation, ctx));
+	else {
+		const e = m.elastic;
+		const isoRows = e && e.type !== "iso" ? void 0 : e ? e.rows : [[mat.E, mat.nu]];
+		if (m.expansion?.type === "ortho" && isoRows) {
+			L.push("** α ortotrópico: elástico isotrópico escrito como constantes de engenharia", "*ELASTIC, TYPE=ENGINEERING CONSTANTS");
+			const t = !!e?.temperature;
+			L.push(...dataLines({
+				rows: isoAsEngineering(isoRows, t),
+				temperature: t
+			}, tableColumns("elastic", {
+				rows: [],
+				temperature: t
+			}, "engineering"), fmt));
+		} else if (!e) L.push("*ELASTIC", `${fmt(mat.E)}, ${fmt(mat.nu)}`);
+		else {
+			const kw = {
+				iso: "",
+				engineering: ", TYPE=ENGINEERING CONSTANTS",
+				ortho: ", TYPE=ORTHO",
+				aniso: ", TYPE=ANISO"
+			}[e.type];
+			L.push(`*ELASTIC${kw}`, ...table("elastic", e, ctx, e.type));
+		}
+	}
+	density();
+	if (ctx.dynamic) {
+		const d = m.damping ?? ctx.dynamic;
+		if (d.alpha || d.beta) L.push(`*DAMPING, ALPHA=${fmt(d.alpha)}, BETA=${fmt(d.beta)}`);
+	} else if (m.damping && (m.damping.alpha || m.damping.beta)) warnings.push(`${who}: o amortecimento só entra nas análises dinâmicas`);
+	if (m.expansion) {
+		const x = m.expansion, zero = x.zero ?? ctx.tRef;
+		L.push(`*EXPANSION${x.type === "ortho" ? ", TYPE=ORTHO" : ""}${zero !== void 0 ? `, ZERO=${fmt(zero)}` : ""}`, ...table("expansion", x, ctx, x.type));
+	} else if (mat.alpha) L.push(ctx.tRef !== void 0 ? `*EXPANSION, ZERO=${fmt(ctx.tRef)}` : "*EXPANSION", fmt(mat.alpha));
+	if (m.specificHeat) L.push("*SPECIFIC HEAT", ...table("specificHeat", m.specificHeat, ctx));
+	if (ctx.plasticity && !m.hyperelastic && !deformation) {
+		const p = m.plastic;
+		if (p) {
+			L.push(`*PLASTIC${p.hardening === "kinematic" ? ", HARDENING=KINEMATIC" : p.hardening === "combined" ? ", HARDENING=COMBINED" : ""}`, ...table("plastic", p, ctx));
+			if (p.hardening === "combined" && p.cyclic) L.push("*CYCLIC HARDENING", ...table("cyclic", p.cyclic, ctx));
+		} else {
+			if (!(mat.yield > 0)) throw new Error(`Plasticidade: o material ${mat.name} não tem tensão de cedência`);
+			if (mat.plasticCurve?.length) L.push("*PLASTIC", ...mat.plasticCurve.map(([s, ep]) => `${fmt(s)}, ${fmt(ep)}`));
+			else {
+				const Et = mat.tangent ?? 0, Hp = mat.E * Et / (mat.E - Et);
+				L.push("*PLASTIC", `${fmt(mat.yield)}, 0.`, `${fmt(mat.yield + Hp)}, 1.`);
+			}
+		}
+	}
+	return {
+		pre,
+		lines: L,
+		section
+	};
+}
+/** O material (ou algum dos corpos) é hiperelástico? */
+const isHyperelastic = (mat) => !!mat?.models?.hyperelastic;
 // src/sim/calculix-result.ts
 /** Lê um `.frd` ASCII: coordenadas dos nós e blocos de resultados nodais. */
 function parseFrd(text) {
@@ -3348,12 +3628,30 @@ function calculixDeck(c, m) {
 	if (!thermal) dofSets.forEach((sets, k) => {
 		if (sets.length) L.push(`*NSET, NSET=N_R${"XYZ"[k]}`, ...sets.map((x) => `${x},`));
 	});
-	const material = (name, mat) => {
-		L.push(`*MATERIAL, NAME=${name}`, `** ${safeText(mat.name)}${mat.source ? ` (${safeText(mat.source)})` : ""}`);
+	const material = (name, mat, shell = false) => {
+		const head = [`*MATERIAL, NAME=${name}`, `** ${safeText(mat.name)}${mat.source ? ` (${safeText(mat.source)})` : ""}`];
+		if (hasModels(mat.models)) {
+			const dyn = c.dynamic ? {
+				alpha: c.dynamic.alpha,
+				beta: c.dynamic.beta
+			} : void 0;
+			const out = materialModelCards(name, mat, {
+				thermal,
+				plasticity: !!c.nonlinear?.plasticity,
+				dynamic: dyn,
+				tRef: tField?.tRef,
+				shell,
+				fmt: fmt$1,
+				warnings
+			});
+			L.push(...out.pre, ...head, ...out.lines);
+			return out.section;
+		}
+		L.push(...head);
 		if (thermal) {
 			if (!(mat.k > 0)) throw new Error(`Térmico: o material ${mat.name} não tem condutividade térmica k`);
 			L.push("*CONDUCTIVITY", fmt$1(mat.k));
-			return;
+			return "";
 		}
 		L.push("*ELASTIC", `${fmt$1(mat.E)}, ${fmt$1(mat.nu)}`, "*DENSITY", fmt$1(mat.density * 1e-9));
 		if (c.dynamic && (c.dynamic.alpha || c.dynamic.beta)) L.push(`*DAMPING, ALPHA=${fmt$1(c.dynamic.alpha)}, BETA=${fmt$1(c.dynamic.beta)}`);
@@ -3362,16 +3660,18 @@ function calculixDeck(c, m) {
 			if (!(mat.yield > 0)) throw new Error(`Plasticidade: o material ${mat.name} não tem tensão de cedência`);
 			if (mat.plasticCurve?.length) {
 				L.push("*PLASTIC", ...mat.plasticCurve.map(([s, ep]) => `${fmt$1(s)}, ${fmt$1(ep)}`));
-				return;
+				return "";
 			}
 			const Et = mat.tangent ?? 0, Hp = mat.E * Et / (mat.E - Et);
 			L.push("*PLASTIC", `${fmt$1(mat.yield)}, 0.`, `${fmt$1(mat.yield + Hp)}, 1.`);
 		}
+		return "";
 	};
+	if ((plies?.length || regions.length || c.solidLaminate) && hasModels(c.material.models)) warnings.push(`Material ${c.material.name}: as leis avançadas não se aplicam às camadas do laminado (usam as propriedades de cada camada)`);
 	if (c.bodies?.length) c.bodies.forEach((b, k) => {
 		L.push(`*ELSET, ELSET=${b.group}, GENERATE`, `${bodyRange[k][0]}, ${bodyRange[k][1]}, 1`);
-		material(`MAT_${b.group}`, b.material);
-		L.push(`*SOLID SECTION, ELSET=${b.group}, MATERIAL=MAT_${b.group}`);
+		const or = material(`MAT_${b.group}`, b.material);
+		L.push(`*SOLID SECTION, ELSET=${b.group}, MATERIAL=MAT_${b.group}${or}`);
 	});
 	else if (c.shell) {
 		if (plies) {
@@ -3437,7 +3737,7 @@ function calculixDeck(c, m) {
 						ortho("", plies);
 						composite("E_BASE", "", plies);
 					} else {
-						material("MAT", c.material);
+						material("MAT", c.material, true);
 						const t = c.shell.thickness;
 						if (n > 1) L.push(`*SHELL SECTION, ELSET=E_BASE, COMPOSITE${off}`, ...Array.from({ length: n }, () => `${fmt$1(t / n)}, , MAT`));
 						else L.push(`*SHELL SECTION, ELSET=E_BASE, MATERIAL=MAT${off}`, fmt$1(t));
@@ -3445,7 +3745,7 @@ function calculixDeck(c, m) {
 				}
 			}
 		} else {
-			material("MAT", c.material);
+			material("MAT", c.material, true);
 			L.push(`*SHELL SECTION, ELSET=EALL, MATERIAL=MAT${off}`, fmt$1(c.shell.thickness));
 		}
 	} else if (c.solidLaminate) {
@@ -3474,8 +3774,8 @@ function calculixDeck(c, m) {
 			L.push(`*SOLID SECTION, ELSET=PLY_${k + 1}, MATERIAL=MAT_SL${k + 1}, ORIENTATION=OR_SL${k + 1}`);
 		});
 	} else {
-		material("MAT", c.material);
-		L.push("*SOLID SECTION, ELSET=EALL, MATERIAL=MAT");
+		const or = material("MAT", c.material);
+		L.push(`*SOLID SECTION, ELSET=EALL, MATERIAL=MAT${or}`);
 	}
 	const Emax = c.bodies?.length ? Math.max(...c.bodies.map((b) => b.material.E)) : c.material.E;
 	for (const t of c.ties ?? []) {
@@ -3771,6 +4071,9 @@ function calculixDeck(c, m) {
 	const cards = nSteps > 1 ? c.steps.map((_, k) => stepCards(k)) : [stepCards()];
 	const nl = c.analysis === "static" ? c.nonlinear : void 0;
 	const contact = (c.ties ?? []).some((t) => t.kind === "contact");
+	const hyper = !thermal && (c.bodies?.length ? c.bodies.map((b) => b.material) : [c.material]).some(isHyperelastic);
+	if (hyper && c.analysis === "buckling") throw new Error("Encurvadura: o material hiperelástico não é suportado pelo CalculiX no *BUCKLE — use uma análise estática não linear");
+	if (hyper && (c.analysis === "static" || c.dynamic) && !nl?.geometry) warnings.push("Material hiperelástico: o passo corre com NLGEOM (grandes deformações)");
 	let dyn;
 	if (c.dynamic) {
 		const D = c.dynamic;
@@ -3832,10 +4135,10 @@ function calculixDeck(c, m) {
 	};
 	const glob = nodeCs.size ? ", GLOBAL=YES" : "";
 	cards.forEach((cd, k) => {
-		if (dyn) L.push(`*STEP, INC=${dyn.increments + 100}`, c.dynamic.scheme === "explicit" ? "*DYNAMIC, EXPLICIT, DIRECT" : "*DYNAMIC, DIRECT", `${fmt$1(dyn.dt)}, ${fmt$1(c.dynamic.duration)}`);
-		else if (nl || contact) {
+		if (dyn) L.push(`*STEP${hyper ? ", NLGEOM" : ""}, INC=${dyn.increments + 100}`, c.dynamic.scheme === "explicit" ? "*DYNAMIC, EXPLICIT, DIRECT" : "*DYNAMIC, DIRECT", `${fmt$1(dyn.dt)}, ${fmt$1(c.dynamic.duration)}`);
+		else if (nl || contact || hyper) {
 			const n = nl?.increments ?? 10, inc = 1 / n;
-			L.push(`*STEP${nl?.geometry || nl?.plasticity ? ", NLGEOM" : ""}, INC=${Math.max(200, 20 * n)}`, "*STATIC", `${fmt$1(inc)}, 1., ${fmt$1(nl?.incMin ?? inc * 1e-4)}, ${fmt$1(nl?.incMax ?? inc)}`);
+			L.push(`*STEP${nl?.geometry || nl?.plasticity || hyper ? ", NLGEOM" : ""}, INC=${Math.max(200, 20 * n)}`, "*STATIC", `${fmt$1(inc)}, 1., ${fmt$1(nl?.incMin ?? inc * 1e-4)}, ${fmt$1(nl?.incMax ?? inc)}`);
 		} else if (c.analysis === "static") L.push("*STEP", "*STATIC", ...nSteps > 1 ? ["1., 1., 1e-05, 1."] : []);
 		else if (c.analysis === "modal") L.push("*STEP", "*FREQUENCY", String(c.modes));
 		else if (c.analysis === "buckling") L.push("*STEP", "*BUCKLE", String(c.modes));

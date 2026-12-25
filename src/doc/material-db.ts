@@ -6,6 +6,7 @@
 // Sem zod aqui (núcleo); a validação em tempo de execução está em src/app/material-schema.ts.
 
 import type { SimMaterial } from "./study.ts";
+import type { MaterialModels } from "./material-model.ts";
 
 /** Versão do formato guardado/exportado. Subir só com migração escrita e testada. */
 export const MATERIAL_FORMAT_VERSION = 1;
@@ -47,6 +48,8 @@ export interface MaterialBehaviours {
   thermal?: ThermalBehaviour;
   plastic?: PlasticBehaviour;
   fatigue?: FatigueBehaviour;
+  /** Leis completas por comportamento (estilo Abaqus «Edit Material»); ver material-model.ts. */
+  models?: MaterialModels;
 }
 
 export interface MaterialRecord {
@@ -60,7 +63,7 @@ export interface MaterialRecord {
   behaviours: MaterialBehaviours;
 }
 
-export type BehaviourKind = keyof MaterialBehaviours;
+export type BehaviourKind = Exclude<keyof MaterialBehaviours, "models">;
 
 /** Propriedades escalares que o formulário e o validador conhecem, por comportamento. */
 export interface FieldSpec {
@@ -122,6 +125,7 @@ export function simMaterialOf(m: MaterialRecord): SimMaterial {
     if (b.plastic.hardening) out.plasticCurve = b.plastic.hardening.map(([s, e]) => [s, e]);
   }
   if (m.source) out.source = m.source;
+  if (b.models) out.models = structuredClone(b.models);
   return out;
 }
 
@@ -147,6 +151,7 @@ export function fromSimMaterial(s: SimMaterial, opts: { id?: string; category?: 
     if (s.plasticCurve) p.hardening = s.plasticCurve.map(([a, e]) => [a, e]);
     behaviours.plastic = p;
   }
+  if (s.models) behaviours.models = structuredClone(s.models);
   return { id: opts.id ?? `user:${slugOf(s.name)}`, name: s.name, category: opts.category ?? "", source: s.source ?? "", behaviours };
 }
 

@@ -6,7 +6,8 @@ import { SIM_MATERIALS, type SimMaterial, plasticCurveErrors } from "../doc/stud
 import {
   MATERIAL_FORMAT, MATERIAL_FORMAT_VERSION, type MaterialRecord, fromSimMaterial, simMaterialOf, uniqueId,
 } from "../doc/material-db.ts";
-import { recordShapeErrors } from "./material-schema.ts";
+import { recordShapeErrors, MODELS_SCHEMA } from "./material-schema.ts";
+import { hasModels, validateModels } from "../doc/material-model.ts";
 
 /** Chave do formato versionado. */
 export const DB_KEY = "cad-prototipo:material-db";
@@ -37,6 +38,11 @@ export function validateMaterial(m: SimMaterial, others: readonly SimMaterial[],
     else if (m.yield === undefined) e.push("Et só tem significado com tensão de cedência.");
   }
   if (ok("plasticCurve") && ok("yield") && ok("tangent")) e.push(...plasticCurveErrors(m));
+  if (m.models) {
+    e.push(...validateModels(m.models));
+    if (m.models.plastic && m.tangent !== undefined) e.push("Use a tabela de plasticidade ou o modelo bilinear (Et), não os dois.");
+    if (m.models.plastic && m.plasticCurve) e.push("A curva plástica simples e a tabela de plasticidade não podem coexistir.");
+  }
   return e;
 }
 
@@ -52,6 +58,10 @@ function clean(raw: unknown): SimMaterial | null {
     m.plasticCurve = pc.map((p: number[]) => [p[0], p[1]]);
   }
   if (typeof r.source === "string" && r.source.trim()) m.source = r.source.trim();
+  if (r.models !== undefined) {
+    const parsed = MODELS_SCHEMA.safeParse(r.models);
+    if (parsed.success && hasModels(parsed.data)) m.models = parsed.data;
+  }
   return m;
 }
 
@@ -73,7 +83,7 @@ export type Warn = (message: string) => void;
 type KV = Pick<Storage, "getItem" | "setItem">;
 
 const defaultWarn: Warn = (m) => console.warn(m);
-const KNOWN = new Set<string>(["name", "E", "nu", "density", ...OPTIONAL, "plasticCurve", "source"]);
+const KNOWN = new Set<string>(["name", "E", "nu", "density", ...OPTIONAL, "plasticCurve", "source", "models"]);
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
