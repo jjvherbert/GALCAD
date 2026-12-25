@@ -221,6 +221,28 @@ Contacto com atrito no pino r = 4,95 (folga 0,05 → `*CLEARANCE ... VALUE=0.05`
 - O teste do atrito só verifica a ordem de grandeza (≈ 0 com a folga aberta, > 0 depois de fechar) e que o `*CLEARANCE` é escrito com a folga medida; a força depois do fecho não foi comparada com um valor analítico (contacto de Hertz cilindro-cilindro, que depende da malha no contacto).
 - Não verificado: esfera sobre plano com o solver (só a deteção, sem solver: contacto pontual de área 0, folga 0,2 mm encontrada com procura 0,5); cilindros coaxiais que não sejam pino no furo (ex.: tubo sobre veio); contacto curvo no code_aster e no OpenRadioss; custo em montagens grandes (o prefiltro por caixas é O(n²) nos pares de corpos).
 
+## Leis de material avançadas (CalculiX)
+
+Cubo de 1 mm, um C3D8, com apoios de simetria (x = 0, y = 0, z = 0) e deslocamento imposto na face x = 1 (tensão uniforme). Os cartões do material vêm de `materialModelCards`, o mesmo código do deck da app; o teste lê S, E e U do `.dat`. Teste automático: `tests/material-vv.test.ts` (salta sem ccx; corre com `CAD_CCX` ou com o ccx no PATH).
+
+| Caso | Grandeza | MEF | Analítico | Erro |
+|---|---|---|---|---|
+| Ortotrópico, `*ELASTIC, TYPE=ORTHO` (D1111 = 120 000 … D2323 = 10 000 MPa), ε = 0,1 % | σ11 | 97,5 MPa | 97,5 MPa (ε/S11, S = C⁻¹) | 0,00 % |
+| | ε22 | −3,75·10⁻⁴ | −3,75·10⁻⁴ (S21/S11·ε) | 0,00 % |
+| Constantes de engenharia (E1 = 100 000, ν12 = 0,25, ν13 = 0,2), ε = 0,1 % | σ11 / ε22 / ε33 | 100 MPa / −2,5·10⁻⁴ / −2,0·10⁻⁴ | E1·ε / −ν12·ε / −ν13·ε | 0,00 % |
+| Bauschinger, ciclo +0,4 % → −0,4 % (E = 200 000, σy = 200, H = 2000 MPa), isotrópico | σ11 final | −217,680 MPa | −217,689 MPa | −0,004 % |
+| Idem, cinemático | σ11 final | −205,938 MPa | −205,956 MPa | −0,009 % |
+| Neo-Hooke (C10 = 0,5, D1 = 0,001), λ = 1,5 | σ11 verdadeira | 1,58246 MPa | 2C10(λ² − 1/λ) = 1,58333 MPa | −0,055 % |
+| Mooney-Rivlin (C10 = 0,4, C01 = 0,1, D1 = 0,001), λ = 1,5 | σ11 verdadeira | 1,47704 MPa | 2(λ² − 1/λ)(C10 + C01/λ) = 1,47778 MPa | −0,050 % |
+| Dilatação α(T): 10·10⁻⁶/K a 20 °C, 14·10⁻⁶/K a 220 °C, ZERO = 20, cubo livre de 20 a 220 °C | u em x = 1 | 2,800·10⁻³ mm | α(220)·200 = 2,8·10⁻³ mm (α secante) | 0,00 % |
+
+Referência do ciclo (J2, deformação logarítmica, Et = E·H/(E + H)): no fim da tração σA = σy + Et(εa − σy/E); no isotrópico a inversão cede a −σA, no cinemático a −(σy − α) com α = σA − σy, e daí segue com Et até εb = ln 0,996. A diferença (≈ 12 MPa) é o efeito de Bauschinger.
+
+- Tolerâncias dos testes: elástico e dilatação 0,1 %, ciclo plástico 0,5 %, hiperelástico 0,2 % (o D1 = 0,001 deixa uma pequena compressibilidade, daí os −0,05 %). O teste exige ainda |σ cinemático| < |σ isotrópico| − 5 MPa e tensão nula no cubo livre.
+- Verificado só à mão (decks de um elemento, sem teste automático): orientação local `*ORIENTATION` (σ22 local = 50 MPa como esperado), `TYPE=ANISO` com os 21 Dij de um isotrópico (σ11 = 199,9997 vs. 200 MPa), `COMBINED` + `*CYCLIC HARDENING` e `*DEFORMATION PLASTICITY` correm (sem referência fechada); YEOH, OGDEN, ARRUDA-BOYCE, POLYNOMIAL e REDUCED POLYNOMIAL N = 1..3 correm; `*CONDUCTIVITY`, `*SPECIFIC HEAT`, `*DENSITY` com T e `*DAMPING` são aceites.
+- Recusado ou não oferecido: HYPERFOAM (o ccx aborta), hiperelástico em encurvadura (o ccx falha: a validação bloqueia), `*CREEP` (precisa de `*VISCO`: guardado e avisado, não escrito), dano (não existe no ccx).
+- Não verificado: as leis avançadas em code_aster e OpenRadioss (ignoradas com aviso, usam E/ν/ρ representativos), em camadas de laminado (idem), e o encruamento cinemático com tabela multilinear além de dois pontos.
+
 ## O que falta para "uso profissional"
 
 - Casca e filetes em peças reais (ver a secção anterior).

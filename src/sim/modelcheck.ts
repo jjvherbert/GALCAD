@@ -4,6 +4,7 @@
 // análise que o solver não faz, material impossível, apoios em falta). `erro` bloqueia o cálculo,
 // `aviso` não; os rótulos do que cada solver faz vêm do que os adaptadores deste repositório
 // implementam e estão verificados, não do que o solver em geral sabe fazer.
+import { validateModels } from "../doc/material-model.ts";
 import { type CfdStudy, type FemStudy, type Study, loadEdges, loadFaces, plasticCurveErrors, setKind, staticIncrements } from "../doc/study.ts";
 import { conditionName } from "./terms.ts";
 import { contactKinds } from "../doc/contact.ts";
@@ -118,14 +119,22 @@ function checkFem(s: FemStudy, assembly: boolean, names?: TopoNames): CheckItem[
   if (needsDensity && !(m.density > 0)) add("erro", "material", "A massa volúmica tem de ser positiva (modal, dinâmica e gravidade usam a massa)");
   if (thermal) {
     const mats = [m, ...(assembly ? [...Object.values(s.bodyMaterials ?? {}), ...(s.sets ?? []).filter((g) => setKind(g) === "body" && g.material).map((g) => g.material!)] : [])];
-    for (const x of new Set(mats.filter((x) => !(num(x.k) && x.k! > 0)).map((x) => x.name))) add("erro", "material", `Falta a condutividade térmica k do material ${x}`);
+    for (const x of new Set(mats.filter((x) => !(num(x.k) && x.k! > 0) && !x.models?.conductivity).map((x) => x.name))) add("erro", "material", `Falta a condutividade térmica k do material ${x}`);
   }
-  if (s.nonlinear?.plasticity && !(m.yield! > 0)) add("erro", "material", "Plasticidade: falta a tensão de cedência do material");
-  if (s.nonlinear?.plasticity && m.plasticCurve?.length) for (const e of plasticCurveErrors(m)) add("erro", "material", e);
-  else if (s.nonlinear?.plasticity && !(m.tangent! >= 0 && m.tangent! < m.E)) add("erro", "material", "Plasticidade: o módulo tangente tem de estar entre 0 e E");
+  // leis avançadas (Material…): a tabela própria substitui cedência/tangente
+  const mm = m.models;
+  for (const e of validateModels(mm)) add("erro", "material", `Material ${m.name}: ${e}`);
+  const ownPlastic = !!(mm?.plastic || mm?.deformation || mm?.hyperelastic);
+  if (s.nonlinear?.plasticity && !ownPlastic) {
+    if (!(m.yield! > 0)) add("erro", "material", "Plasticidade: falta a tensão de cedência do material");
+    if (m.plasticCurve?.length) for (const e of plasticCurveErrors(m)) add("erro", "material", e);
+    else if (!(m.tangent! >= 0 && m.tangent! < m.E)) add("erro", "material", "Plasticidade: o módulo tangente tem de estar entre 0 e E");
+  }
+  if (mm?.hyperelastic && s.analysis === "buckling") add("erro", "material", "Material hiperelástico: o CalculiX não o suporta na encurvadura — use estática não linear");
   // material com plasticidade num cálculo linear: a curva fica de fora e as tensões acima da cedência não são reais
   if ((s.analysis === "static" || s.analysis === "dynamic") && !s.nonlinear?.plasticity) {
-    if (m.plasticCurve?.length) add("aviso", "material", "O material tem curva plástica, mas o estudo é linear: a curva é ignorada — ligue «Plasticidade» em Não linear");
+    if (mm?.plastic || mm?.deformation) add("aviso", "material", "O material tem lei plástica, mas o estudo é linear: a lei é ignorada — ligue «Plasticidade» em Não linear");
+    else if (m.plasticCurve?.length) add("aviso", "material", "O material tem curva plástica, mas o estudo é linear: a curva é ignorada — ligue «Plasticidade» em Não linear");
     else if (m.yield! > 0 && num(m.tangent) !== undefined) add("info", "material", "O material tem plasticidade bilinear, mas o estudo é linear: tensões acima da cedência não são reais");
   }
   if (s.analysis === "static" && (s.nonlinear?.geometry || s.nonlinear?.plasticity)) for (const e of staticIncrements(s.nonlinear).errors) add("erro", "study", `Não linear: ${e}`);

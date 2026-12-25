@@ -9,6 +9,7 @@
 // Montagens: um GROUP_MA e um material por corpo; contacto colado por LIAISON_MAIL (nós da face
 // escrava presos ao volume do corpo mestre).
 // Unidades: mm, N, MPa, t, s (como no CalculiX).
+import { hasModels, modelsSummary } from "../doc/material-model.ts";
 import { type FemCase, amplitudeIntegral, thermalFieldAt } from "./case.ts";
 import { safeAscii } from "./safe.ts";
 import { type Msh, edgeBlocks, elementsOf, faceBlocks, shellBlocks, solidBlocks } from "./msh.ts";
@@ -269,6 +270,7 @@ export function asterCase(c: FemCase, m: Msh): AsterFiles {
   const cara = discrete.length || shell ? " CARA_ELEM=CARA," : "";
   // plasticidade: com alguma curva multilinear, todos os materiais passam à curva de tração
   // (VMIS_ISOT_TRAC, uma só relação para o modelo); senão, encruamento linear (VMIS_ISOT_LINE)
+  for (const x of c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]) if (hasModels(x.models)) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(x.models)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
   const trac = plas && (c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]).some((x) => x.plasticCurve?.length);
   const material = (name: string, m2: FemCase["material"]) => {
     if (plas && !(m2.yield! > 0)) throw new Error(`Plasticidade: o material ${m2.name} não tem tensão de cedência`);

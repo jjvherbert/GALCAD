@@ -12,6 +12,7 @@
 // gravidade por /GRAV; Rayleigh por /DAMP. Plasticidade (encruamento isotrópico, von Mises):
 // bilinear por /MAT/PLAS_JOHNS (LAW2, σ = a + b·εp) e curva multilinear por /MAT/PLAS_TAB (LAW36)
 // com a curva σ(εp) em /FUNCT; a deformação plástica equivalente vem da animação EPSP.
+import { hasModels, modelsSummary } from "../doc/material-model.ts";
 import { type FemCase } from "./case.ts";
 import { safeAscii } from "./safe.ts";
 import { type Msh, elementsOf, faceBlocks, solidBlocks } from "./msh.ts";
@@ -44,6 +45,7 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
   // material (um por corpo) e propriedades por tipo de elemento
   const bodies = c.bodies?.length ? c.bodies.map((b) => ({ group: b.group, mat: b.material })) : [{ group: "SOLID", mat: c.material }];
   const plastic = !!c.nonlinear?.plasticity;
+  for (const b of bodies) if (hasModels(b.mat.models)) warnings.push(`OpenRadioss: as leis avançadas do material ${b.mat.name} (${modelsSummary(b.mat.models)}) não são exportadas — usa E = ${b.mat.E} MPa, ν = ${b.mat.nu} e a cedência; para as usar escolha o CalculiX`);
   const curves: string[] = [];
   bodies.forEach((b, k) => {
     const m = b.mat, rho = `${F(m.density * 1e-6)}${F(0)}`;
