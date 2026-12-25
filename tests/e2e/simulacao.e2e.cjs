@@ -366,13 +366,24 @@ async function main() {
       await ws("Simulação FEM");
       await node("Contacto");
       const ap = await p.textContent(P);
-      check("montagem: árvore com contacto e corpos", /Lâminas coladas/.test(await p.textContent(".sim-study.on")) && /Colado nas faces planas/.test(ap) && /Lâmina A<1>/.test(ap), ap.slice(0, 200));
+      check("montagem: árvore com contacto e corpos", /Lâminas coladas/.test(await p.textContent(".sim-study.on")) && /Colado nas faces em contacto/.test(ap) && /Lâmina A<1>/.test(ap), ap.slice(0, 200));
       await p.waitForFunction(() => !!document.querySelector(".viewport")?.dataset.contacts, null, { timeout: 30000 }).catch(() => {});
       const cs = await p.$eval(".viewport", (e) => e.dataset.contacts ?? "");
       const cl = await p.$$eval("[aria-label='Legenda dos contactos'] li", (ls) => ls.map((l) => `${l.dataset.contact}:${l.dataset.role}:${l.querySelector("i")?.style.background}`));
       const [cm, cv] = ["master", "slave"].map((r) => cl.find((x) => x.startsWith(`T1:${r}:`))?.split(":")[2]);
       check("montagem: par de contacto com cores mestre/escravo diferentes", /^T1:.+>.+/.test(cs) && !!cm && !!cv && cm !== cv, `${cs} | ${cl.join(",")}`);
+      // «Detetar contactos»: lista dos pares com as cores do 3D; desmarcar exclui o par (guardado no estudo)
+      await p.click(`${P} button:has-text('Detetar contactos')`);
+      const row = p.locator(`${P} tr[data-contact-key]`);
+      await row.first().waitFor({ timeout: 30000 });
+      const rt = (await row.first().textContent()).replace(/\s+/g, " ");
+      check("montagem: «Detetar contactos» lista o par plano com as cores", (await row.count()) === 1 && /T1/.test(rt) && /plano/.test(rt) && (await row.first().locator("i.swatch").count()) === 2, rt);
       await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao-contactos.png") });
+      await row.first().locator("input[type=checkbox]").click();
+      await p.waitForFunction(() => /excluído/.test(document.querySelector(".sim-panel tr[data-contact-key]")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
+      check("montagem: par desmarcado fica excluído", /excluído/.test(await row.first().textContent()));
+      await row.first().locator("input[type=checkbox]").click();
+      await p.waitForFunction(() => /T1/.test(document.querySelector(".sim-panel tr[data-contact-key]")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
       await calc();
       await p.waitForFunction(() => /CalculiX/.test(document.querySelector(".sim-panel .kw-item.ok")?.textContent ?? ""), null, { timeout: 240000 });
       const at = (await p.textContent(`${P} .kw-item.ok`)).replace(/\s+/g, " ");

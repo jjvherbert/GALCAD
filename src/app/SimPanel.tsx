@@ -64,7 +64,7 @@ export function SimPanel() {
       {!s && <div class="sim-empty">
         <p class="field-hint">{physics === "cfd"
           ? "Sem estudo CFD. Crie um em «Novo estudo», no separador «Estudo» da barra."
-          : asm ? "Sem estudo da montagem. Cada instância leva o seu material; as faces planas coincidentes entre corpos ficam coladas."
+          : asm ? "Sem estudo da montagem. Cada instância leva o seu material; as faces em contacto entre corpos (planas ou curvas) ficam coladas."
           : "Sem estudo FEM. Escolha o tipo para começar."}</p>
         {physics === "fem" && <button type="button" class="primary" onClick={() => store.set({ showNewStudy: true })}>Novo estudo…</button>}
       </div>}

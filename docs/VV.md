@@ -60,6 +60,7 @@ Cada linha corresponde a um ou mais testes em `tests/`:
 | Condução térmica 1D | Fourier | CalculiX |
 | Barras coladas (em altura e em série aço/alumínio) | Mecânica dos materiais | CalculiX |
 | Contacto com atrito (μ·N, separação) | Coulomb | CalculiX |
+| Pino colado e com folga num furo (contacto em faces curvas, *CLEARANCE) | Barra em série F·L/(E·A) | CalculiX |
 | Painel encastrado sob pressão ISO 12215 | Roark | CalculiX |
 | Barra uniaxial além da cedência, endurecimento bilinear e multilinear (PEEQ, von Mises, reação; NLGEOM) | Plasticidade J2 em deformação logarítmica | CalculiX |
 | Consola sob degrau (pico ≈ 2× estático em T₁/2) | Dinâmica de 1 GL | OpenRadioss |
@@ -197,6 +198,28 @@ Juntar só as faces não chega: as arestas curtas da tira continuam a obrigar a 
 - Ry não dá exatamente p × A = 2000 N nas duas malhas (distribuição nodal da pressão); a junção não muda isso.
 - **Ordem 2:** o Gmsh 4.15 projeta mal os nós intermédios em superfícies compostas («Inverse surface mapping could not converge»): saíam da face (y até 96 mm numa face de 0 a 50) e o grupo deixava de corresponder ao CAD. Com junções e ordem 2 a malha usa `Mesh.SecondOrderLinear = 1` (nós a meio das arestas retas) e desliga `HighOrderOptimize`; numa face curva junta perde-se a curvatura dentro de cada elemento. A hipótese do estudo diz isto.
 - Não verificado: faces curvas juntas, cascas (a junção é ignorada), hexaedros (recusados), contactos numa face junta e montagens.
+
+## Contacto em faces curvas e folga inicial (Gmsh + CalculiX)
+
+**Deteção.** Os pares de faces planas continuam pelo caminho rápido de antes (mesmo plano, normais opostas, área comum). As faces curvas (cilindro no furo, esfera sobre plano, cilindros coaxiais) são procuradas pela distância: pontos amostrados numa face são projetados na outra e o par entra se a distância máxima não passar a folga procurada (`contact.searchDistance`, mm; por omissão 0, ou seja, só faces que se tocam — o mesmo resultado de antes). Uma caixa envolvente alargada pela folga corta os pares impossíveis antes do cálculo caro. A folga medida passa ao solver: no contacto com atrito como `*CLEARANCE` (folga inicial uniforme); no colado soma-se à `POSITION TOLERANCE` do `*TIE`. Os pares que o utilizador desmarca em «Detetar contactos» ficam em `contact.excluded` (chave estável «corpo/face | corpo/face») e não entram no ficheiro do solver.
+
+**Caso.** Bloco 40 × 20 × 10 mm com um furo de r = 5 mm a meio, um pino de r = 5 mm (ou 4,95 mm) no furo, encastrado numa ponta, Fx = 10000 N na outra, aço E = 210000 MPa. Com o pino colado, a secção volta a ser a cheia: δ = F·L/(E·A) com A = 200 mm², L = 40 mm → 9,5238e-3 mm. Gmsh 4.15.2 e ccx 2.23 locais, 2026-12-25 (`tests/sim-assembly.test.ts`, «pino»).
+
+| Caso | δx na ponta (mm) | vs 9,5238e-3 | Tolerância do teste |
+|---|---|---|---|
+| Pino colado (r = 5, TIE em faces curvas) | 9,5238e-3 | 0,00 % | ±2 % |
+| Pino r = 4,95, folga 0,05 fechada pelo TIE (folga procurada 0,1) | 9,5257e-3 | +0,02 % | ±3 % |
+| Só o bloco com o furo, sem pino | 1,2857e-2 | +35 % | > 1,15 × |
+
+Contacto com atrito no pino r = 4,95 (folga 0,05 → `*CLEARANCE ... VALUE=0.05`, μ = 0,2, ordem 1), pino empurrado em x contra a parede do furo:
+
+| Deslocamento imposto | Fx de reação | Leitura |
+|---|---|---|
+| 0,03 mm (< folga) | −0,00 N | folga aberta, sem força |
+| 0,08 mm (> folga) | 19237,51 N | folga fechada, contacto a transmitir força |
+
+- O teste do atrito só verifica a ordem de grandeza (≈ 0 com a folga aberta, > 0 depois de fechar) e que o `*CLEARANCE` é escrito com a folga medida; a força depois do fecho não foi comparada com um valor analítico (contacto de Hertz cilindro-cilindro, que depende da malha no contacto).
+- Não verificado: esfera sobre plano com o solver (só a deteção, sem solver: contacto pontual de área 0, folga 0,2 mm encontrada com procura 0,5); cilindros coaxiais que não sejam pino no furo (ex.: tubo sobre veio); contacto curvo no code_aster e no OpenRadioss; custo em montagens grandes (o prefiltro por caixas é O(n²) nos pares de corpos).
 
 ## O que falta para "uso profissional"
 

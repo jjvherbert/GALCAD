@@ -358,12 +358,17 @@ export interface FemStudy {
   bodyMaterials?: Record<string, SimMaterial>;
   /** Sondas (grandezas em pontos ou médias em faces) para resultados e convergência. */
   probes?: Probe[];
-  /** Montagens: faces planas coincidentes entre corpos coladas (bonded) ou independentes. */
   /**
-   * Contacto entre corpos nas faces planas coincidentes: colado (TIE), com atrito de Coulomb e
-   * separação (penalidade face a face, CalculiX), ou nenhum.
+   * Montagens: contacto entre corpos nas faces que se tocam (planas ou curvas: pino em furo, veios
+   * coaxiais, esfera em plano) — colado (TIE), com atrito de Coulomb e separação (penalidade face a
+   * face, CalculiX), ou nenhum. `tolerance`: tolerância de posição do TIE/contacto (mm; omissa = 5 %
+   * do elemento nas planas, 25 % nas curvas). `searchDistance`: folga inicial máxima (mm) — pares com
+   * folga até este valor também contam; o colado fecha a folga sem tensão (a tolerância cresce com a
+   * folga) e o atrito leva-a como folga do contacto (*CLEARANCE). Omissa ou 0 = só faces coincidentes
+   * (comportamento anterior). `excluded`: pares que o utilizador tirou, pela chave estável
+   * "faceA | faceB" (nomes "caminho/face" ordenados).
    */
-  contact?: { mode: "bonded" | "friction" | "none"; tolerance?: number; mu?: number };
+  contact?: { mode: "bonded" | "friction" | "none"; tolerance?: number; mu?: number; searchDistance?: number; excluded?: string[] };
   /**
    * Casca: o estudo usa a última chapa (superfície) do documento em vez do sólido, com elementos de
    * casca S3/S6 (Mindlin) de espessura uniforme (mm), na superfície média. Só CalculiX. Com `plies`,
