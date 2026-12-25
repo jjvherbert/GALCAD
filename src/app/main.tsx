@@ -193,7 +193,7 @@ function App() {
   useEffect(() => { vp.current?.setPreviewFeature(st.edit?.id ?? null); }, [st.edit?.id]);
   useEffect(() => { if (st.confirmed) vp.current?.flashFeature(st.confirmed.id); }, [st.confirmed]);
   // espaços FEM/CFD: o modelo mostra as faces com condições (apoios, cargas, entrada/saída)
-  useEffect(() => { vp.current?.setConditionFaces(conditionFaceColors()); }, [st.workspace, st.simStudy, st.doc, st.project, st.active, st.result, st.asmResult]);
+  useEffect(() => { vp.current?.setConditionFaces(conditionFaceColors()); }, [st.workspace, st.simStudy, st.doc, st.project, st.active, st.result, st.asmResult, st.simSection]);
   // espaço FEM, secção Material: cor por material, legenda e faces sem material a vermelho
   const matColors = useMemo(
     () => materialFaceColors((st.active.kind === "assembly" ? asmView : st.result)?.mesh?.faces),
@@ -218,7 +218,7 @@ function App() {
   // espaço FEM: nós das seeds da malha (meshPlan no worker, sem Gmsh), atualizados ao vivo
   useEffect(() => scheduleSeedPreview((p) => {
     vp.current?.setSeedMarks(p);
-    store.set({ partitionCheck: p ? { cuts: p.cuts.length, warnings: p.warnings.filter((w) => w.startsWith("Partição")) } : null });
+    store.set({ partitionCheck: p ? { cuts: p.cuts.length, warnings: p.warnings.filter((w) => w.startsWith("Partição")), vt: p.warnings.filter((w) => w.startsWith("Topologia virtual")) } : null });
   }), [st.workspace, st.simStudy, st.doc, st.project, st.active, st.result]);
   useEffect(() => vp.current?.setAdvicePreview(st.advicePreview, lastSeedPreview()), [st.advicePreview]);
   // malha ao vivo (opção no painel da seed): volta a gerar a malha completa após uma pausa nas alterações

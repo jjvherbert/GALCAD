@@ -164,7 +164,7 @@ export interface State {
   /** Malha ao vivo: último erro do Gmsh/agente (a malha anterior fica, esbatida, com este aviso). */
   liveMeshError: string | null;
   /** Pré-visualização das partições do estudo FEM ativo: n.º de linhas de corte e avisos das ignoradas. */
-  partitionCheck: { cuts: number; warnings: string[] } | null;
+  partitionCheck: { cuts: number; warnings: string[]; vt: string[] } | null;
   agent: { url: string; token: string };
   /** Forma livre em edição: polo selecionado e restrição do arrasto. */
   poleSel: [number, number] | null;

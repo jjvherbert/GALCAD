@@ -6,6 +6,7 @@
 // implementam e estão verificados, não do que o solver em geral sabe fazer.
 import { type CfdStudy, type FemStudy, type Study, loadEdges, loadFaces, plasticCurveErrors, setKind, staticIncrements } from "../doc/study.ts";
 import { conditionName } from "./terms.ts";
+import type { TopoRef } from "../doc/types-base.ts";
 
 export type CheckLevel = "erro" | "aviso" | "info";
 /** Secção do modelo onde se corrige (as mesmas da árvore). */
@@ -91,7 +92,7 @@ export function solverVerdict(s: FemStudy, solver: FemStudy["solver"]): { suppor
 }
 
 /** Verificação de um estudo FEM. */
-function checkFem(s: FemStudy, assembly: boolean): CheckItem[] {
+function checkFem(s: FemStudy, assembly: boolean, names?: TopoNames): CheckItem[] {
   const out: CheckItem[] = [];
   const add = (level: CheckLevel, where: CheckWhere, text: string) => out.push({ level, where, text });
   const solver = s.solver ?? "calculix";
@@ -197,6 +198,7 @@ function checkFem(s: FemStudy, assembly: boolean): CheckItem[] {
     if (layers < 2) add("aviso", "mesh", "C3D8R com menos de 2 camadas na espessura: risco de hourglass (modos de energia nula) — use ≥ 4 camadas, C3D8I ou C3D20R");
     else if (layers < 4) add("info", "mesh", `C3D8R com ${layers} camadas: a flexão sai mole de mais (≈ +18 % com 2 camadas na consola de teste) — use ≥ 4 camadas, C3D8I ou C3D20R`);
   }
+  virtualChecks(s, add, names);
   const dt = s.dynamic;
   if (s.analysis === "dynamic" && dt && num(dt.duration) !== undefined && !(num(dt.duration)! > 0)) add("erro", "study", "Dinâmica: a duração tem de ser positiva");
   if (s.analysis === "dynamic" && (dt?.load === "halfsine" || dt?.load === "sine") && (dt.period === undefined || dt.period === "")) add("erro", "study", "Dinâmica: indique o período (ou a duração do meio seno)");
@@ -210,6 +212,42 @@ function checkFem(s: FemStudy, assembly: boolean): CheckItem[] {
   if (assembly && s.contact?.mode === "friction" && solver === "code_aster") add("erro", "contact", "code_aster: contacto com atrito ainda sem adaptador (use o CalculiX)");
   if (assembly && s.contact?.mode === "none") add("aviso", "contact", "Contacto «sem ligação»: os corpos movem-se independentes e precisam de apoios próprios");
   return out;
+}
+
+/** Nomes topológicos do modelo atual (da malha de visualização). */
+export interface TopoNames { faces: ReadonlySet<string>; edges: ReadonlySet<string> }
+
+/** Topologia virtual (P1c): o que se vê sem geometria. A adjacência e o corpo confere-os o núcleo ao malhar. */
+function virtualChecks(s: FemStudy, add: (level: CheckLevel, where: CheckWhere, text: string) => void, names?: TopoNames) {
+  const vt = s.mesh.virtualTopology;
+  const fg = vt?.faces ?? [], eg = vt?.edges ?? [];
+  if (!fg.length && !eg.length) return;
+  if (s.shell) { add("info", "mesh", "Topologia virtual: ignorada nas cascas (só se aplica à malha de sólidos)"); return; }
+  if (s.mesh.element === "hex") add("erro", "mesh", "Topologia virtual: não se combina com hexaedros — use tetraedros ou desfaça as junções");
+  const seen = new Map<string, string>();
+  const groups: [string, TopoRef[], "face" | "edge"][] = [
+    ...fg.map((g, i): [string, TopoRef[], "face"] => [`faces ${i + 1}`, g, "face"]),
+    ...eg.map((g, i): [string, TopoRef[], "edge"] => [`arestas ${i + 1}`, g, "edge"]),
+  ];
+  for (const [label, g, kind] of groups) {
+    const where = `Topologia virtual, ${label}`;
+    if (g.length < 2) add("aviso", "mesh", `${where}: precisa de pelo menos duas ${kind === "face" ? "faces" : "arestas"} — o grupo não faz nada`);
+    if (g.some((r) => r.kind !== kind)) add("erro", "mesh", `${where}: mistura faces e arestas`);
+    for (const r of g) {
+      const prev = seen.get(r.name);
+      if (prev && prev !== label) add("erro", "mesh", `${where}: «${r.name}» já está no grupo ${prev}`);
+      seen.set(r.name, label);
+    }
+    const known = kind === "face" ? names?.faces : names?.edges;
+    const gone = known ? g.filter((r) => !known.has(r.name)) : [];
+    if (gone.length) add("aviso", "mesh", `${where}: ${gone.map((r) => `«${r.name}»`).join(", ")} já não ${gone.length > 1 ? "existem" : "existe"} depois da reconstrução — confirme o grupo ou volte a escolhê-lo`);
+  }
+  // cargas e apoios têm de cobrir o grupo junto inteiro: a malha do grupo não segue as faces originais
+  s.loads.forEach((l, i) => {
+    const on = new Set(loadFaces(s, l).map((r) => r.name));
+    const k = fg.findIndex((g) => g.length > 1 && g.some((r) => on.has(r.name)) && !g.every((r) => on.has(r.name)));
+    if (k >= 0) add("erro", "conditions", `Condição ${i + 1} (${conditionName(l.kind)}) cobre só parte das faces juntas para a malha (grupo ${k + 1}): aplique-a ao grupo todo ou desfaça a junção`);
+  });
 }
 
 function checkCfd(s: CfdStudy): CheckItem[] {
@@ -228,9 +266,10 @@ function checkCfd(s: CfdStudy): CheckItem[] {
   return out;
 }
 
-/** Verifica um estudo; `assembly` quando o estudo é de uma montagem. */
-export function checkStudy(s: Study, assembly = false): CheckItem[] {
-  const items = s.physics === "fem" ? checkFem(s, assembly) : checkCfd(s);
+/** Verifica um estudo; `assembly` quando o estudo é de uma montagem; `names`, os nomes das faces e
+ * arestas do modelo reconstruído (para apanhar referências que deixaram de existir). */
+export function checkStudy(s: Study, assembly = false, names?: TopoNames): CheckItem[] {
+  const items = s.physics === "fem" ? checkFem(s, assembly, names) : checkCfd(s);
   const rank = { erro: 0, aviso: 1, info: 2 } as const;
   return items.sort((a, b) => rank[a.level] - rank[b.level]);
 }

@@ -195,3 +195,36 @@ test("NAFEMS R0031(1) (calculix): tira laminada em flexão de três pontos", { s
   // o ponto D (a meio entre apoio e carga, z = 0,1) está na outra metade; no espelho (x = 32,5) σxz troca de sinal
   near(v(3), 4.1, 0.05);
 });
+
+/** P1c topologia virtual: placa 100 × 50 × 20 mm com uma face estreita de 0,2 mm (x = 30…30,2) na parede
+ *  y = 50, encastrada em x = 0, 1 MPa nas três faces de y = 50. Com e sem as três faces juntas para a malha
+ *  (Compound Surface), em ordem 1 e 2: deslocamento na ponta e reação têm de coincidir (≤ 1 %). */
+test("Topologia virtual (calculix): juntar a face estreita não muda a resposta", { skip: !(T.gmsh && T.calculix) && "calculix não instalado", timeout: 900000 }, async () => {
+  const sk = new SketchBuilder();
+  const P = [[0, 0], [100, 0], [100, 50], [30.2, 50], [30, 50], [0, 50]].map(([x, y]) => sk.point(x, y, { fixed: true }));
+  P.forEach((p, i) => sk.line(p, P[(i + 1) % P.length]));
+  let doc = newDocument();
+  doc = addFeature(doc, sk.build()).doc;
+  doc = addFeature(doc, { type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 20 } }).doc;
+  const r = await new Engine().rebuild(doc);
+  const at = (axis: 0 | 1, v: number): TopoRef[] => r.ctx.body!.faces.filter((f) => Math.abs(faceProps(f.face).center[axis] - v) < 1e-6).map((f) => ({ kind: "face", name: f.name }));
+  const fix = at(0, 0), side = at(1, 50);
+  assert.equal(side.length, 3, "três faces em y = 50 (uma de 0,2 mm)");
+  for (const order of [1, 2] as const) {
+    const out: number[][] = [];
+    for (const vt of [false, true]) {
+      const s = {
+        ...newFemStudy("s1", 1), solver: "calculix", material: { ...SIM_MATERIALS[0] },
+        mesh: { size: 5, order, ...(vt ? { virtualTopology: { faces: [side] } } : {}) },
+        loads: [{ kind: "fixed", faces: fix }, { kind: "pressure", faces: side, p: 1 }],
+        probes: [{ name: "uy ponta", quantity: "uy", at: { kind: "point", point: [100, 25, 10] } }],
+      } as FemStudy;
+      const res = await run(doc, s);
+      const m = (k: string) => res.fem!.metrics.find((x) => x.key === k)!.value;
+      out.push([m("probe1"), m("R_L1_FIXED_y")]);
+    }
+    console.log(`VT ordem ${order}: uy ${out[0][0]} → ${out[1][0]}, Ry ${out[0][1]} → ${out[1][1]}`);
+    near(out[1][0], out[0][0], 0.01);
+    near(out[1][1], out[0][1], 0.01);
+  }
+});

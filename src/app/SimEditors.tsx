@@ -11,6 +11,7 @@ import { PlaneSelect, SketchSelect } from "./forms-select.tsx";
 import { ShellEditor } from "./ShellEditor.tsx";
 import { ShellElementInfo, SolidElementPicker } from "./ElementInfo.tsx";
 import { LiveMeshToggle } from "./SeedHud.tsx";
+import { VirtualTopologyEditor } from "./VirtualTopologyEditor.tsx";
 import { advancedSummary } from "./mesh-panel.ts";
 import { AGENT_HINT } from "./sim-client.ts";
 import { goToBlocker } from "./workspaces.ts";
@@ -268,7 +269,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
       })}
       <button class="small" onClick={() => up({ probes: [...(s.probes ?? []), { name: `Sonda ${(s.probes ?? []).length + 1}`, quantity: thermal ? "T" : "u", at: { kind: "faces", faces: [] } }] })}>+ sonda</button>
       </>}
-      {section === "mesh" && <MeshEditor mesh={s.mesh} thermal={thermal} study={s} onChange={(mesh) => up({ mesh })} />}
+      {section === "mesh" && <MeshEditor mesh={s.mesh} thermal={thermal} study={s} assembly={assembly} onChange={(mesh) => up({ mesh })} />}
     </>
   );
 }
@@ -549,7 +550,7 @@ function MeshAddMenu({ m, set }: { m: SimMesh; set: (p: Partial<SimMesh>) => voi
  * Malha manual ao estilo do Femap: tamanho global e local, tetraedros ou hexaedros (estruturados ou
  * por subdivisão), integração, divisões nas arestas (n.º ou tamanho, distribuição) e faces mapeadas.
  */
-function MeshEditor({ mesh: m, thermal, study, onChange }: { mesh: SimMesh; thermal: boolean; study: FemStudy; onChange: (m: SimMesh) => void }) {
+function MeshEditor({ mesh: m, thermal, study, assembly, onChange }: { mesh: SimMesh; thermal: boolean; study: FemStudy; assembly?: boolean; onChange: (m: SimMesh) => void }) {
   const set = (p: Partial<SimMesh>) => onChange({ ...m, ...p });
   // A casca é sempre de triângulos (S3/S6): a escolha tetra/hexa não se aplica.
   const hex = !study.shell && m.element === "hex";
@@ -678,6 +679,7 @@ function MeshEditor({ mesh: m, thermal, study, onChange }: { mesh: SimMesh; ther
         <Field label="Camadas na espessura (mín.)"><input type="number" min="0" max="20" step="1" value={m.layers ?? 0} onChange={(e) => set({ layers: Math.max(0, Math.round(Number((e.target as HTMLInputElement).value) || 0)) || undefined })} /></Field>
         {(m.layers ?? 0) > 1 && <p class="field-hint">Pelo menos {m.layers} elementos na espessura de chapas e paredes finas. Em tetraedros, use também tamanho ≤ espessura / {m.layers}.</p>}
       </details>
+      {!study.shell && <VirtualTopologyEditor mesh={m} hex={hex} assembly={assembly} onChange={(virtualTopology) => set({ virtualTopology })} />}
     </>
   );
 }

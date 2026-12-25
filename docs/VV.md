@@ -172,6 +172,32 @@ Secções de viga (B32R, mesma consola, normal 0,0,1):
 - Pré-verificação de hourglass: C3D8R (ou explícito) com menos de 2 camadas na espessura dá aviso; com 2–3 camadas, informação. Os limites vêm da tabela acima: 1 camada +456 %, 2 camadas +18 %, 4 camadas +4 %.
 - Decks antigos (sem `offset`, sem escolha nova) são idênticos byte a byte (`tests/element-catalog.test.ts`).
 
+## Topologia virtual (Gmsh + CalculiX)
+
+Faces juntas só para a malha (`Compound Surface`/`Compound Curve` no Gmsh); o CAD fica igual. Gmsh 4.15.2 e ccx 2.23 locais, 2026-12-23.
+
+**Malha.** Caixa 100 × 50 × 20 mm com a face de cima partida por uma tira de 0,2 mm (x = 30…30,2), h = 5, `MeshSizeMin = 0`, `Optimize = 1`. Qualidade dos tetraedros pelo `Plugin(AnalyseMeshQuality)` do Gmsh (1 = ideal):
+
+| Malha | Nós | Tetraedros | γ (IGE) mínimo | ICN mínimo |
+|---|---|---|---|---|
+| Sem junções | 1105 | 4123 | 0,237 | 0,091 |
+| Só as três faces de cima juntas | 1154 | 4206 | 0,230 | 0,257 |
+| Faces de cima + faces laterais e arestas que as ladeiam | 1214 | 4188 | 0,305 | 0,397 |
+
+Juntar só as faces não chega: as arestas curtas da tira continuam a obrigar a elementos pequenos nas faces laterais. Por isso, ao juntar arestas, as faces que as ladeiam entram como compostos de uma face. Os grupos físicos de cada condição foram conferidos nó a nó (todos os nós da face junta caem no grupo e dentro da face).
+
+**Resposta.** Placa 100 × 50 × 20 mm com uma face estreita de 0,2 mm na parede y = 50, encastrada em x = 0, 1 MPa nas três faces de y = 50, aço, h = 5, pelo caminho normal da app (`tests/vv.test.ts`, «Topologia virtual»). Pré-visualização: sem junção 1177 nós / 4405 elementos, Jacobiano escalado mínimo 0,022; com as três faces juntas 1176 / 4378, mínimo 0,092.
+
+| Ordem | uy na ponta (100, 25, 10), sem → com | Diferença | Reação Ry (N), sem → com | Diferença |
+|---|---|---|---|---|
+| 1 | −0,00687491 → −0,00688007 mm | 0,08 % | 1957,32 → 1957,71 | 0,02 % |
+| 2 | −0,00713392 → −0,00713402 mm | 0,001 % | 1986,20 → 1986,34 | 0,007 % |
+
+- Tolerância do teste: 1 % em uy e em Ry. A von Mises num ponto (50, 0, 10) difere 6,7 % em ordem 1 (tetraedro linear, tensão sensível à malha) e 0,12 % em ordem 2.
+- Ry não dá exatamente p × A = 2000 N nas duas malhas (distribuição nodal da pressão); a junção não muda isso.
+- **Ordem 2:** o Gmsh 4.15 projeta mal os nós intermédios em superfícies compostas («Inverse surface mapping could not converge»): saíam da face (y até 96 mm numa face de 0 a 50) e o grupo deixava de corresponder ao CAD. Com junções e ordem 2 a malha usa `Mesh.SecondOrderLinear = 1` (nós a meio das arestas retas) e desliga `HighOrderOptimize`; numa face curva junta perde-se a curvatura dentro de cada elemento. A hipótese do estudo diz isto.
+- Não verificado: faces curvas juntas, cascas (a junção é ignorada), hexaedros (recusados), contactos numa face junta e montagens.
+
 ## O que falta para "uso profissional"
 
 - Casca e filetes em peças reais (ver a secção anterior).

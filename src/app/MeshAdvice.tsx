@@ -13,7 +13,7 @@ import { externalParts } from "./store-features.ts";
 import { updateStudy } from "./sim-actions.ts";
 
 const RULE_LABEL: Record<Suggestion["rule"], string> = {
-  thin: "Espessura", tiny: "Aresta curta", arc: "Arco", hex: "Hexaedros", jacobian: "Jacobiano",
+  thin: "Espessura", tiny: "Aresta curta", arc: "Arco", hex: "Hexaedros", jacobian: "Jacobiano", virtual: "Juntar para a malha",
 };
 
 const n3 = (x: number) => (Math.abs(x) >= 100 ? x.toFixed(0) : x.toPrecision(3));

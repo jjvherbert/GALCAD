@@ -161,6 +161,49 @@ async function main() {
       await p.keyboard.press("Escape");
       await p.waitForSelector(".modal.materials", { state: "detached", timeout: 3000 });
     }
+    // P1c: topologia virtual — juntar duas faces só para a malha, erro claro numa seleção inválida, retirar o grupo
+    {
+      await node("Malha");
+      const VT = `${P} details.mesh-vt`;
+      await p.click(`${VT} summary`);
+      const pend = `${VT} > .reflist`;
+      await p.click(`${pend} button:has-text('Selecionar')`);
+      const vb = await p.locator(".viewport").boundingBox();
+      const cx = vb.x + vb.width / 2, cy = vb.y + vb.height / 2;
+      const count = () => p.$$eval(`${pend} li:not(.muted)`, (ls) => ls.length);
+      const err = async () => ((await p.locator(`${VT} .vt-error`).count()) ? await p.textContent(`${VT} .vt-error`) : "");
+      const dropLast = async () => { const b = p.locator(`${pend} li button[aria-label='Retirar']`); await b.nth((await b.count()) - 1).click(); };
+      // percorre o modelo até a seleção pendente cumprir `ok`; uma escolha que estrague a seleção sai logo
+      const scan = async (ok, keep) => {
+        for (let dy = -150; dy <= 150; dy += 10) for (let dx = -300; dx <= 300; dx += 30) {
+          const n0 = await count();
+          await p.mouse.click(cx + dx, cy + dy);
+          await p.waitForTimeout(60);
+          const n = await count(), e = await err();
+          if (n < n0) { await p.mouse.click(cx + dx, cy + dy); await p.waitForTimeout(60); continue; } // clicou numa já escolhida: repõe
+          if (n === n0) continue;
+          if (ok(n, e)) return true;
+          if (!keep(n, e)) await dropLast();
+        }
+        return false;
+      };
+      const joinBtn = `${VT} button:has-text('Juntar para a malha')`;
+      const pair = await scan((n, e) => n === 2 && !e, (n) => n < 2);
+      check("topologia virtual: duas escolhas vizinhas sem erro", pair && (await p.isEnabled(joinBtn)), await err());
+      const s0 = await p.evaluate(() => localStorage.getItem("cad-prototipo:autosave"));
+      await p.click(joinBtn);
+      await p.waitForFunction((s) => localStorage.getItem("cad-prototipo:autosave") !== s, s0, { timeout: 10000 }).catch(() => {});
+      const saved = await p.evaluate(() => localStorage.getItem("cad-prototipo:autosave") ?? "");
+      check("topologia virtual: «Juntar para a malha» cria um grupo e guarda-o no estudo", (await p.locator(`${VT} .vt-group`).count()) === 1 && /"virtualTopology"/.test(saved) && (await count()) === 0 && /1 grupo/.test(await p.textContent(`${VT} summary`)));
+      // uma face com uma aresta não se juntam: erro claro e o botão fica desligado
+      const mixed = await scan((n, e) => /só faces ou só arestas/.test(e), (n) => n < 2);
+      check("topologia virtual: face com aresta dá erro e não junta", mixed && !(await p.isEnabled(joinBtn)), await err());
+      while ((await count()) > 0) await dropLast();
+      check("topologia virtual: sem seleção pendente não há erro", !(await err()));
+      await p.click(`${pend} button:has-text('Concluir seleção')`);
+      await p.click(`${VT} .vt-group button[aria-label^='Retirar grupo']`);
+      check("topologia virtual: ✕ retira o grupo", (await p.locator(`${VT} .vt-group`).count()) === 0 && !/"virtualTopology"/.test((await p.evaluate(() => localStorage.getItem("cad-prototipo:autosave"))) ?? ""));
+    }
     await node("Resolver");
     const [dl] = await Promise.all([p.waitForEvent("download"), p.click(`${P} button:has-text('Exportar caso')`)]);
     const zip = fs.readFileSync(await dl.path());

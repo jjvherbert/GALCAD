@@ -71,13 +71,14 @@ test("furo com arco grosseiro: curvatura (tetraedros) ou seed por contagem (hexa
   assert.deepEqual(only(adviseMesh(ctx, { ...h, mesh: applyPatch(h.mesh, k.patch) }), "arc"), []);
 });
 
-test("aresta minúscula: sem topologia virtual, seed local com bias para a aresta", async () => {
+test("aresta minúscula num vinco: sem junção para a malha, seed local com bias para a aresta", async () => {
   // chanfro de 0,42 mm num canto (tamanho 5 → < 10 %)
   const ctx = await prism([[0, 0], [50, 0], [50, 9.7], [49.7, 10], [0, 10]], 10);
   const s = fem({ size: 5, order: 2, curvature: 0 });
   const [t] = only(adviseMesh(ctx, s), "tiny");
   assert.ok(t);
-  assert.match(t.why, /topologia virtual/i);
+  assert.match(t.why, /Não dá para a juntar/);
+  assert.deepEqual(only(adviseMesh(ctx, s), "virtual"), []);
   const seed = t.patch.addSeeds![0];
   assert.equal(seed.biasAt, "vertex");
   assert.ok(Number(seed.bias) > 1 && seed.biasPoint);

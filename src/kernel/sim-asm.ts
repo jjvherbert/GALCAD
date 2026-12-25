@@ -1,4 +1,5 @@
 // Estudos: caso FEM de uma montagem (um volume por corpo e contacto colado ou com atrito).
+import { compoundConflicts } from "../sim/virtual-topology.ts";
 import { type FemStudy, bodyMaterial } from "../doc/study.ts";
 import { type TopoRef } from "../doc/types.ts";
 import { type Ctx, type StepReport, edges as resolveEdges, faces as resolveFaces } from "./context.ts";
@@ -140,6 +141,11 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
       c.groups[`T${k + 1}_M`] = [faces[ms].tag];
       c.ties!.push({ name: `T${k + 1}`, slave: `T${k + 1}_S`, master: `T${k + 1}_M`, tolerance: tol, slaveBody: `B${bodyOfTag(faces[sl].tag) + 1}`, masterBody: `B${bodyOfTag(faces[ms].tag) + 1}`, ...(mode === "friction" ? { kind: "contact" as const, mu } : {}) });
     });
+  }
+  const cmp = c.mesh.compound;
+  if (cmp) {
+    const err = compoundConflicts({ surfaces: cmp.surfaces ?? [], curves: cmp.curves ?? [], internalEdges: cmp.internal ?? [] }, Object.fromEntries(Object.entries(c.groups).filter(([g]) => /^T\d+_/.test(g))));
+    if (err) throw new Error(`${err} — o contacto é detetado face a face: não junte faces que tocam noutro corpo`);
   }
   // corpos soltos: sem apoio e sem contacto colado
   const supported = new Set<number>();

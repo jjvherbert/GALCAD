@@ -4560,6 +4560,7 @@ const healLines = [
 function femGeo(c, o = {}) {
 	const hex = c.mesh.element === "hex";
 	const order = o.preview ? 1 : c.mesh.order;
+	const vtHO = order === 2 && !c.shell && compoundLines(c).length > 0;
 	const out = [
 		`// Gerado pelo CAD protótipo — ${safeText(c.title)}`,
 		`// Unidades: mm. Elementos ${c.shell ? `de casca (triângulos, espessura ${c.shell.thickness} mm)` : hex ? c.mesh.hexMethod === "subdivision" ? "hexaédricos (subdivisão)" : "hexaédricos estruturados" : "tetraédricos"} de ordem ${order}${o.preview ? " (pré-visualização)" : ""}.`,
@@ -4572,10 +4573,20 @@ function femGeo(c, o = {}) {
 	else out.push(`Physical Volume("SOLID") = Volume{:};`);
 	for (const [name, tags] of Object.entries(c.groups)) out.push(`Physical Surface("${safeName(name)}") = ${list(tags)};`);
 	for (const [name, tags] of Object.entries(c.edgeGroups ?? {})) out.push(`Physical Curve("${safeName(name)}") = ${list(tags)};`);
-	out.push(`Mesh.MeshSizeMax = ${c.mesh.size};`, `Mesh.MeshSizeMin = ${minSizeFloor(c)};`, `Mesh.MeshSizeFromCurvature = ${c.mesh.curvature};`, `Mesh.ElementOrder = ${order};`, `Mesh.HighOrderOptimize = ${order === 2 && !hex && o.optimizeHO !== false ? 1 : 0};`, `Mesh.Optimize = 1;`, `Mesh.Algorithm3D = ${o.algorithm3D ?? 1};`, `Mesh.MshFileVersion = 4.1;`, `Mesh.Binary = ${o.preview ? 1 : 0};`, `Mesh.SaveAll = 0;`);
+	out.push(`Mesh.MeshSizeMax = ${c.mesh.size};`, `Mesh.MeshSizeMin = ${minSizeFloor(c)};`, `Mesh.MeshSizeFromCurvature = ${c.mesh.curvature};`, `Mesh.ElementOrder = ${order};`, `Mesh.HighOrderOptimize = ${order === 2 && !hex && !vtHO && o.optimizeHO !== false ? 1 : 0};`, ...vtHO ? [`Mesh.SecondOrderLinear = 1;`] : [], `Mesh.Optimize = 1;`, `Mesh.Algorithm3D = ${o.algorithm3D ?? 1};`, `Mesh.MshFileVersion = 4.1;`, `Mesh.Binary = ${o.preview ? 1 : 0};`, `Mesh.SaveAll = 0;`);
 	for (const l of c.mesh.local) out.push(`MeshSize{ PointsOf{ Surface${list(c.groups[l.group])}; } } = ${l.size};`);
-	out.push(...meshControls(c, order));
+	out.push(...meshControls(c, order), ...compoundLines(c));
 	return out.join("\n") + "\n";
+}
+/**
+* Topologia virtual: cada grupo é malhado como uma entidade (Gmsh: Compound, reparametrização
+* discreta). As tags e os grupos físicos das faces originais ficam; os triângulos do grupo podem
+* passar de uma sub-face para outra, por isso as condições têm de cobrir o grupo inteiro.
+*/
+function compoundLines(c) {
+	const cp = c.mesh.compound;
+	const ints = (gs) => (gs ?? []).map((g) => g.filter((t) => Number.isInteger(t) && t > 0));
+	return [...ints(cp?.surfaces).filter((g) => g.length).map((g) => `Compound Surface${list(g)};`), ...ints(cp?.curves).filter((g) => g.length > 1).map((g) => `Compound Curve${list(g)};`)];
 }
 /**
 * Controlos manuais da malha (ao estilo do pré-processador do Femap): seeds nas arestas (n.º de
