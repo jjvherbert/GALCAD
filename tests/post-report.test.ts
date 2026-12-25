@@ -85,3 +85,13 @@ test("extremos do campo com posição, ignorando camadas ocultas", () => {
   assert.deepEqual(x.minAt, [0, 0, 0]); assert.deepEqual(x.maxAt, [1, 2, 3]);
   assert.equal(fieldExtremes(view, 3), null);
 });
+
+test("gráfico do caminho: SVG com legenda, quebras e nomes escapados", () => {
+  const path = { field: "<b>σ</b>", unit: "MPa", a: [0, 0, 0] as [number, number, number], b: [10, 0, 0] as [number, number, number], length: 10, dist: [0, 2.5, 5, 7.5, 10], values: [1, 2, NaN, 4, 5] };
+  const html = buildReport({ ...full, path });
+  assert.equal((html.match(/<polyline/g) ?? []).length, 2);
+  assert.match(html, /1 de 5 pontos fora da malha/);
+  assert.ok(!html.includes("<b>σ</b>") && html.includes("&lt;b&gt;σ&lt;/b&gt; (MPa) ao longo do caminho"));
+  assert.match(buildReport({ ...full, path: { ...path, values: [NaN, NaN, NaN, NaN, NaN] } }), /o caminho não passa pela malha/);
+  assert.ok(!buildReport(full).includes("<figure"));
+});

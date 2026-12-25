@@ -15,6 +15,7 @@ import { MeshAdvicePanel } from "./MeshAdvice.tsx";
 import { type StepInfo, type StepState, type StudyTypeId, STUDY_TYPES, sectionStep, sectionView, stepIssues, stepShort, typeOf } from "./workflow.ts";
 import { activeStepStates, chooseStudyType, completeAndNext } from "./workflow-actions.ts";
 import { BEHAVIOUR, ConvergencePlot, dec, JobProgress, num, pct, QualityReport, ResultExports, ResultProbe, SimLegend, SweepPlot, TimePlot } from "./SimResults.tsx";
+import { PostPanels } from "./SimPost.tsx";
 
 const SECTION_TITLE: Record<SimSection, string> = {
   study: "Estudo", material: "Material", conditions: "Cargas e apoios", contact: "Contacto entre corpos", mesh: "Malha",
@@ -253,6 +254,7 @@ function RunBox({ s, doc, part }: { s: Study; doc: string; part: "run" | "result
               )}
               <SimLegend />
               <ResultProbe />
+              <PostPanels />
             </>
           )}
           {r.fem?.timeHistory && <TimePlot h={r.fem.timeHistory} />}

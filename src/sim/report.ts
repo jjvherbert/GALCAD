@@ -2,6 +2,7 @@
 // devolve o HTML; só inclui o que a app tem. Todos os textos do utilizador passam por `esc`.
 import { fmt } from "./convreport.ts";
 import { fieldRange, layerShown, type ResultView } from "./result.ts";
+import { pathPlotGeom } from "./post-volume.ts";
 
 export interface ReportMaterial { name: string; E: number; nu: number; density: number; alpha?: number; k?: number; yield?: number }
 export interface ReportField { name: string; unit: string; min: number; max: number; /** Coordenadas (mm) dos extremos, se conhecidas. */ minAt?: [number, number, number]; maxAt?: [number, number, number] }
@@ -32,6 +33,8 @@ export interface ReportData {
   convergence?: string[];
   /** Hipóteses do cálculo (apresentadas como limitações). */
   limitations?: string[];
+  /** Campo ao longo de um caminho reto de A a B (NaN = fora da malha). */
+  path?: { field: string; unit: string; a: [number, number, number]; b: [number, number, number]; length: number; dist: number[]; values: number[] };
   /** Captura do viewport: só `data:image/png;base64,…`. */
   screenshot?: string;
 }
@@ -79,11 +82,31 @@ th,td{border:1px solid #cbd5e1;padding:3px 6px;text-align:right;overflow-wrap:an
 th{background:#f1f5f9}td:first-child,th:first-child{text-align:left}
 td.l{text-align:left}
 img.shot{max-width:100%;height:auto;border:1px solid #cbd5e1;display:block}
+figure.plot{margin:6px 0 12px}figcaption{font-weight:700;padding:4px 0}
 .warn{background:#fffbeb;border-left:4px solid #f59e0b;padding:6px 10px;margin:8px 0}
 .note{color:#475569;font-size:12px}
 ul{margin:4px 0;padding-left:20px}
 @page{size:A4;margin:14mm}
-@media print{body{margin:0;max-width:none;padding:0;font-size:11.5px}section,table,img.shot,.warn{break-inside:avoid}h2{break-after:avoid}.wrap{overflow:visible}}`;
+@media print{body{margin:0;max-width:none;padding:0;font-size:11.5px}section,table,img.shot,.warn,figure.plot{break-inside:avoid}h2{break-after:avoid}.wrap{overflow:visible}}`;
+
+/** Gráfico SVG (atributos em linha, imprime sem CSS) do campo ao longo do caminho, com a legenda. */
+function pathFigure(p: NonNullable<ReportData["path"]>): string {
+  const W = 640, H = 220, P = 60;
+  const g = pathPlotGeom(p.dist, p.values, p.length, W, H, P);
+  const title = `${p.field}${p.unit ? ` (${p.unit})` : ""} ao longo do caminho ${at(p.a)} → ${at(p.b)}`;
+  if (!g) return `<p class="note">${esc(title)}: o caminho não passa pela malha.</p>`;
+  const ax = `stroke="#94a3b8" stroke-width="1"`, tx = `font-size="11" fill="#475569"`;
+  const runs = g.runs.map((r) => (r.length > 1
+    ? `<polyline fill="none" stroke="#018a8a" stroke-width="1.6" points="${r.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")}"/>`
+    : `<circle cx="${r[0][0].toFixed(1)}" cy="${r[0][1].toFixed(1)}" r="2" fill="#018a8a"/>`)).join("");
+  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(title)}">` +
+    `<line x1="${P}" y1="${H - 18}" x2="${W - 4}" y2="${H - 18}" ${ax}/><line x1="${P}" y1="6" x2="${P}" y2="${H - 18}" ${ax}/>${runs}` +
+    `<text x="${P}" y="${H - 4}" ${tx}>0</text><text x="${W - 6}" y="${H - 4}" text-anchor="end" ${tx}>${esc(num(p.length))} mm</text>` +
+    `<text x="${P - 4}" y="${(g.Y(g.v1) + 4).toFixed(1)}" text-anchor="end" ${tx}>${esc(num(g.v1))}</text>` +
+    `<text x="${P - 4}" y="${(g.Y(g.v0) + 4).toFixed(1)}" text-anchor="end" ${tx}>${esc(num(g.v0))}</text></svg>`;
+  const gaps = g.gaps ? ` · ${g.gaps} de ${p.values.length} pontos fora da malha (sem linha)` : "";
+  return `<figure class="plot"><figcaption>${esc(title)}${esc(gaps)}</figcaption>${svg}</figure>`;
+}
 
 /** Relatório HTML do estudo: cabeçalho, modelo, resultados, solver e limitações. */
 export function buildReport(d: ReportData): string {
@@ -114,7 +137,7 @@ export function buildReport(d: ReportData): string {
   const summary = d.summary?.length ? table("Resumo do solver", ["Grandeza", "Valor"], d.summary.map(([k, v]) => [k, v])) : "";
   const metrics = d.metrics?.length ? table("Métricas", ["Grandeza", "Valor", "Unidade"], d.metrics.map((x) => [x.label, num(x.value), x.unit])) : "";
   const reactions = d.reactions?.length ? table("Reações nos apoios (N)", ["Apoio", "Fx", "Fy", "Fz"], d.reactions.map((r) => [r.group, num(r.f[0]), num(r.f[1]), num(r.f[2])])) : "";
-  const results = resultFields + summary + metrics + reactions || `<p class="note">Sem resultados calculados neste estudo.</p>`;
+  const results = resultFields + summary + metrics + reactions + (d.path ? pathFigure(d.path) : "") || `<p class="note">Sem resultados calculados neste estudo.</p>`;
 
   const shot = isImage(d.screenshot) ? `<img class="shot" alt="Vista 3D dos resultados" src="${d.screenshot}">` : "";
 

@@ -51,6 +51,7 @@ import { AnalysisPanel, ContextMenu, ContextToolbar, GestureHud, HeadsUpToolbar,
 const SURF: Record<string, string> = { plane: "plana", cylinder: "cilíndrica", cone: "cónica", sphere: "esférica", torus: "tórica", bspline: "livre (B-spline)", bezier: "livre (Bézier)", revolution: "de revolução", extrusion: "de extrusão" };
 const CURVE: Record<string, string> = { line: "reta", circle: "circular", ellipse: "elíptica", bsplinecurve: "livre", beziercurve: "livre" };
 import { resultView } from "./sim-client.ts";
+import { viewWithPost } from "./sim-post.ts";
 import { PmiPanel } from "./PmiPanel.tsx";
 import { ScriptPanel } from "./ScriptPanel.tsx";
 import { GalkeelPanel } from "./GalkeelPanel.tsx";
@@ -232,7 +233,7 @@ function App() {
   // resultados de simulação (FEM) no 3D
   useEffect(() => {
     const show = (st.workspace === "fem" || st.workspace === "cfd") && !st.simHidden && st.active.kind !== "drawing" && st.simResult?.doc === st.active.id;
-    vp.current?.setSimResult(show ? resultView(st.simResult?.result) : null, st.simView, !!st.liveMeshError && st.liveMesh);
+    vp.current?.setSimResult(show ? viewWithPost(st.simResult?.result, resultView(st.simResult?.result), st.simView) : null, st.simView, !!st.liveMeshError && st.liveMesh);
   }, [st.simResult, st.simView, st.simHidden, st.workspace, st.active, st.result, st.asmResult, st.liveMeshError, st.liveMesh]);
   // PMI 3D: rótulos no modelo (todos os itens com o painel aberto ou quando há uma vista de modelo aplicada)
   useEffect(() => {
