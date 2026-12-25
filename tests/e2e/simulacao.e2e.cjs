@@ -472,9 +472,14 @@ async function main() {
       await row.first().locator("button[aria-label^='Afinar o par']").click();
       const pd = p.locator("[role=dialog][aria-label='Par de contacto']");
       await pd.waitFor({ timeout: 10000 });
+      // Por omissão o par é colado (*TIE): só a troca e ADJUST=NO; com «Atrito e separação» aparecem a formulação e o resto
+      const pdt0 = (await pd.textContent()).replace(/\s+/g, " ");
+      await pd.locator("select").first().selectOption("friction");
+      await pd.locator("text=Formulação").first().waitFor({ timeout: 10000 }).catch(() => {});
       const pdt = (await pd.textContent()).replace(/\s+/g, " ");
-      check("montagem: ⚙ abre o par com mestra/escrava e formulação", /Mestra:/.test(pdt) && /Escrava:/.test(pdt) && /Formulação/.test(pdt), pdt.slice(0, 160));
+      check("montagem: ⚙ abre o par com mestra/escrava e formulação", /Mestra:/.test(pdt0) && /Escrava:/.test(pdt0) && /ADJUST=NO/.test(pdt0) && !/Formulação/.test(pdt0) && /Formulação/.test(pdt) && /SMALL SLIDING/.test(pdt), pdt.slice(0, 300));
       await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao-contacto-par.png") });
+      await pd.locator("button:has-text('Repor por omissão')").click();
       await p.keyboard.press("Escape");
       check("montagem: Esc fecha o diálogo do par", (await pd.count()) === 0);
       // «Propriedades…»: biblioteca de propriedades nomeadas, com o que o CalculiX 2.23 não tem dito às claras
