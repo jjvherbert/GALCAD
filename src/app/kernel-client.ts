@@ -38,6 +38,8 @@ export interface KernelClientOptions {
   onRestart?: (info: RestartInfo) => void;
   /** Chamado quando o worker passa de livre a ocupado e vice-versa. */
   onBusy?: (busy: boolean) => void;
+  /** Chamado uma vez, na primeira resposta do worker (o WASM do núcleo já carregou). */
+  onLoaded?: () => void;
   /** Plugins ligados nas definições, lido a cada pedido: as features de plugins desligados vão suprimidas. */
   flags?: () => PluginFlags;
 }
@@ -62,6 +64,8 @@ export class KernelClient {
   private readonly timeoutMs: () => number;
   private readonly onRestart?: (info: RestartInfo) => void;
   private readonly onBusy?: (busy: boolean) => void;
+  private readonly onLoaded?: () => void;
+  private loaded = false;
   private readonly flags?: () => PluginFlags;
   private wasBusy = false;
   private worker!: WorkerLike;
@@ -80,6 +84,7 @@ export class KernelClient {
     this.timeoutMs = opts.timeoutMs ?? (() => DEFAULT_TIMEOUT_MS);
     this.onRestart = opts.onRestart;
     this.onBusy = opts.onBusy;
+    this.onLoaded = opts.onLoaded;
     this.flags = opts.flags;
     this.spawn();
   }
@@ -102,6 +107,7 @@ export class KernelClient {
       if (w !== this.worker) return; // resposta tardia de um worker já substituído
       const p = this.pending.get(data.id);
       if (!p) return;
+      if (!this.loaded) { this.loaded = true; this.onLoaded?.(); }
       this.pending.delete(data.id);
       this.arm(true);
       this.notifyBusy();

@@ -55,6 +55,7 @@ export class Store {
       if (b) this.busyTimer = setTimeout(() => { this.busyTimer = null; this.set({ kernelBusy: true }); }, 300);
       else if (this.state.kernelBusy) this.set({ kernelBusy: false });
     },
+    onLoaded: () => this.set({ kernelLoaded: true }),
   });
   private busyTimer: ReturnType<typeof setTimeout> | null = null;
   /** true depois de o worker ser reiniciado: o modelo do núcleo perdeu-se até à próxima reconstrução. */
@@ -96,7 +97,7 @@ export class Store {
     applyTheme(settings.theme);
     this.state = {
       project, active: drawingId ? { kind: "drawing", id: drawingId } : { kind: "part", id: doc.id }, doc, asmResult: null, drawingResult: null,
-      edit: null, sketch: null, choosingPlane: false, confirmed: null, simFocus: null, result: null, busy: false, kernelBusy: false, rebuildPending: false, error: null, message: null,
+      edit: null, sketch: null, choosingPlane: false, confirmed: null, simFocus: null, result: null, busy: false, kernelBusy: false, kernelLoaded: false, rebuildPending: false, error: null, message: null,
       pickTarget: null, selection: [], selectedFeature: null, showVariables: false, showSettings: false, showMaterials: false, materialTarget: null, showNewStudy: false, showConvergence: false, showMassProps: false, fileName: project.name, dirty: false,
       contextMenu: null, contextToolbar: null, shortcutBar: null, orientationMenu: null, gesture: null, hoverFeature: null, hidden: [],
       settings, materialDb: materialDb.materials, materialQuarantine: materialDb.quarantine.length, userMaterials: materialDb.materials.map(simMaterialOf), lastCommand: null, analysis: null, measuring: false, mateEdit: null, componentEdit: null, showInsert: false, interference: null, interferenceFocus: null, sidePanel: null, pmiSel: null, pmiView: null, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, sketchDefineBlock: null, poleSel: null, poleAxis: "free",
