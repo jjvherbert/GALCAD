@@ -161,6 +161,23 @@ async function main() {
       await p.keyboard.press("Escape");
       await p.waitForSelector(".modal.materials", { state: "detached", timeout: 3000 });
     }
+    // C10b: leis de material editáveis — duplicar um de referência, juntar tabela plástica e guardar (sem atribuir ainda)
+    {
+      const M = ".modal.materials";
+      await node("Material");
+      await p.click(`${P} button:has-text('Material…')`);
+      await p.waitForSelector(M);
+      await p.click(`${M} .mat-pick:has(b:text-is('Aço S235JR'))`);
+      await p.click(`${M} button:text-is('Duplicar para editar')`);
+      await p.selectOption(`${M} select[aria-label='Acrescentar comportamento']`, "plastic");
+      check("materiais: tabela plástica σ–εp acrescentada com a curva do material", (await p.locator(`${M} table[aria-label='Tabela plástica σ–εp'] tbody tr`).count()) >= 2 && (await p.locator(`${M} fieldset.mat-section svg`).count()) >= 1);
+      await p.click(`${M} button:text-is('Guardar')`);
+      await p.waitForSelector(`${M} .mat-pick:has(b:text-is('Aço S235JR (cópia)'))`, { timeout: 5000 }).catch(() => {});
+      check("materiais: cópia guardada nos meus materiais, sem erros", (await p.locator(`${M} .mat-pick:has(b:text-is('Aço S235JR (cópia)'))`).count()) === 1 && !(await p.$(`${M} .mat-errors`)));
+      await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-materiais.png") });
+      await p.keyboard.press("Escape");
+      await p.waitForSelector(M, { state: "detached", timeout: 3000 });
+    }
     // P1c: topologia virtual — juntar duas faces só para a malha, erro claro numa seleção inválida, retirar o grupo
     {
       await node("Malha");
@@ -397,6 +414,34 @@ async function main() {
         await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao-cfd.png") });
         await ws("Simulação FEM");
       } else R.push("- CFD no agente saltado (OpenFOAM não instalado)");
+      // C10b: a cópia com tabela plástica (σy 235 MPa) atribuída ao estudo; a consola fica em regime elástico, logo a flecha não muda
+      {
+        const M = ".modal.materials";
+        const assign = async (name) => {
+          await node("Material");
+          await p.click(`${P} button:has-text('Material…')`);
+          await p.waitForSelector(M);
+          await p.click(`${M} .mat-pick:has(b:text-is('${name}'))`);
+          await p.click(`${M} button:has-text('Atribuir ao estudo')`);
+          await p.waitForSelector(M, { state: "detached", timeout: 3000 });
+        };
+        const run = async () => {
+          await calc();
+          await p.waitForFunction(() => /A calcular/.test(document.querySelector(".sim-panel")?.textContent ?? ""), null, { timeout: 10000 }).catch(() => {});
+          await p.waitForFunction(() => !/A calcular/.test(document.querySelector(".sim-panel")?.textContent ?? "") && /Deslocamento máx\.\s*[\d.]+ mm/.test(document.querySelector(".sim-panel .info-table")?.textContent ?? ""), null, { timeout: 600000 });
+          const t = (await p.textContent(`${P} .info-table`)).replace(/\s+/g, " ");
+          return { d: Number(t.match(/Deslocamento máx\.\s*([\d.]+) mm/)?.[1]), t };
+        };
+        const plast = async (on) => { await node("Estudo"); const c = p.locator(`${P} label:has-text('Plasticidade (von Mises)') input`); if ((await c.isChecked()) !== on) await c.click(); };
+        await assign("Aço S235JR (cópia)");
+        check("materiais: cópia atribuída ao estudo", /Aço S235JR \(cópia\)/.test(await p.textContent(`${P}`)));
+        const e0 = await run();
+        await plast(true);
+        const e1 = await run();
+        check("materiais: plasticidade com a tabela σ–εp corre e fica elástica (Δ < 3 %)", e0.d > 0 && Math.abs(e1.d / e0.d - 1) < 0.03, `${e0.d} → ${e1.d} mm`);
+        await plast(false);
+        await assign("Aço S235JR");
+      }
       await ws("Design");
       check("Design: corpo volta a aparecer e a árvore de features", (await p.$eval(".viewport", (e) => e.dataset.sim)) === "" && !(await p.$(".sim-browser")));
       // estudo da montagem: duas lâminas coladas ≈ a consola inteira

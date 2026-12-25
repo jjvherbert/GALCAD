@@ -466,6 +466,30 @@ button.mat-pick { border: 0; background: none; }
 .mat-import p { margin: 0; }
 .mat-form fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 2px 10px 4px; }
 .mat-form legend { padding: 0 4px; font-size: 12px; color: var(--muted); }
+/* Leis avançadas (editor tipo «Edit Material»): secções, tabelas editáveis com scroll horizontal próprio. */
+.mat-adv { margin: 12px 0 2px; font-size: 13px; }
+.mat-adv small { font-weight: 400; }
+.mat-models > .muted, .mat-section > .muted { font-size: 12px; margin: 4px 0; }
+.mat-form .row > span small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+.mat-form .row > select { width: 100%; min-width: 0; }
+.mat-section legend { display: flex; align-items: center; gap: 4px; }
+.mat-section .check { margin: 4px 0; }
+.mat-table-wrap { margin: 6px 0; }
+.mat-table-scroll { max-width: 100%; max-height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.mat-table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mat-table th { position: sticky; top: 0; background: var(--panel); font-weight: 500; color: var(--muted); text-align: left; padding: 3px 4px; white-space: nowrap; border-bottom: 1px solid var(--line); cursor: help; }
+.mat-table td { padding: 1px 2px; }
+.mat-table input { width: 84px; min-width: 0; padding: 2px 4px; font: inherit; }
+.mat-table input.bad { border-color: var(--bad); }
+.mat-table-tools { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 4px; }
+.mat-table-tools small { flex: 1 1 100%; font-size: 11px; }
+.mat-vec { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.mat-vec input { width: 100%; min-width: 0; }
+.mat-preview { margin: 6px 0; }
+.mat-preview svg { width: 100%; max-width: 320px; height: auto; display: block; }
+.mat-preview .axis { stroke: var(--line); stroke-width: 1; }
+.mat-preview polyline { fill: none; stroke: var(--accent, #2563eb); stroke-width: 1.5; }
+.mat-preview figcaption { font-size: 11px; }
 /* Rodapé visível enquanto se percorre o diálogo; em ecrã estreito os botões passam à linha seguinte. */
 .modal.materials > .actions { position: sticky; bottom: -16px; flex-wrap: wrap; justify-content: flex-end; background: var(--panel); border-top: 1px solid var(--line); margin: 10px 0 -16px; padding: 8px 0 16px; }
 @media (max-width: 480px) {

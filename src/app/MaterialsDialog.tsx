@@ -3,12 +3,14 @@
 // Os estudos guardam uma cópia do material, por isso editar ou apagar aqui não altera estudos existentes.
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { store, useStoreKeys } from "./store.ts";
-import { exportMaterialsJson, importMaterialsJson, validateMaterial, validateRecord } from "./material-library.ts";
+import { deleteMaterial, duplicateMaterial, exportMaterialsJson, importMaterialsJson, saveUserMaterial, validateMaterial } from "./material-library.ts";
+import { MaterialModelsEditor, type ModelSeed } from "./MaterialModelsEditor.tsx";
+import { hasModels, modelsSummary, validateModels, type MaterialModels } from "../doc/material-model.ts";
 import { assignMaterial, currentFemStudy } from "./sim-actions.ts";
 import type { SimMaterial } from "../doc/study.ts";
 import {
-  BEHAVIOUR_LABELS, BUILTIN_MATERIALS, FIELD_SPECS, fromSimMaterial, materialValue, prop, searchMaterials, simMaterialOf, uniqueId,
-  type FieldSpec, type MaterialProperty, type MaterialRecord,
+  BEHAVIOUR_LABELS, BUILTIN_MATERIALS, FIELD_SPECS, fromSimMaterial, materialValue, prop, searchMaterials, simMaterialOf,
+  type MaterialRecord,
 } from "../doc/material-db.ts";
 
 type Draft = Record<string, string>;
@@ -81,30 +83,28 @@ function fromDraft(d: Draft): { m: SimMaterial; cp?: number; errors: string[]; u
   return { m, cp, errors, unread };
 }
 
-type Props = Record<string, MaterialProperty | undefined>;
-const group = (m: MaterialRecord, f: FieldSpec) => m.behaviours[f.behaviour] as Props | undefined;
-const same = (a: number, b: number) => Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b));
-
-/**
- * Mantém do registo de origem o que o formulário não mostra: fonte, gama e tabela por propriedade
- * (quando o valor não mudou) e a fadiga.
- */
-function keepMeta(base: MaterialRecord | undefined, rec: MaterialRecord): MaterialRecord {
-  if (!base) return rec;
-  for (const f of FIELD_SPECS) {
-    const before = group(base, f)?.[f.key];
-    const now = group(rec, f);
-    const after = now?.[f.key];
-    if (before && now && after && same(before.value, after.value)) now[f.key] = structuredClone(before);
-  }
-  if (base.behaviours.fatigue) rec.behaviours.fatigue = structuredClone(base.behaviours.fatigue);
-  return rec;
+/** Campos simples substituídos por uma lei avançada (ficam com o valor representativo, só leitura). */
+function overriddenKeys(m: MaterialModels): Set<string> {
+  const k = new Set<string>();
+  if (m.elastic || m.hyperelastic || m.deformation) { k.add("E"); k.add("nu"); }
+  if (m.density) k.add("rho");
+  if (m.expansion) k.add("alpha");
+  if (m.conductivity) k.add("k");
+  if (m.specificHeat) k.add("cp");
+  if (m.plastic || m.deformation || m.hyperelastic) { k.add("yield"); k.add("tangent"); }
+  return k;
+}
+/** Valores do formulário (unidades mostradas) que servem de ponto de partida às tabelas novas. */
+function seedOf(d: Draft): ModelSeed {
+  const n = (k: string, dflt: number) => { const v = Number((d[k] ?? "").trim().replace(",", ".")); return d[k]?.trim() && Number.isFinite(v) ? v : dflt; };
+  return { E: n("E", 210000), nu: n("nu", 0.3), rho: n("rho", 7.85), alpha: n("alpha", 12), k: n("k", 50), cp: n("cp", 460), yield: n("yield", 235) };
 }
 
 const summary = (m: MaterialRecord) => {
   const s = simMaterialOf(m);
   return `${m.category ? `${m.category} · ` : ""}E ${show(s.E)} MPa · ν ${show(s.nu)} · ρ ${show(s.density)}${s.yield ? ` · cedência ${show(s.yield)} MPa` : ""}` +
-    (s.plasticCurve?.length ? ` · curva ${s.plasticCurve.length} pts` : "");
+    (s.plasticCurve?.length ? ` · curva ${s.plasticCurve.length} pts` : "") +
+    (hasModels(m.behaviours.models) ? " · leis avançadas" : "");
 };
 
 /** Propriedades de um material, só leitura. */
@@ -120,6 +120,7 @@ function MatProps({ m }: { m: MaterialRecord }) {
         ))}
         {!!curve?.length && <tr><td>Curva plástica σ–εp</td><td>{curve.length} pontos</td></tr>}
         {!!sn && <tr><td>{BEHAVIOUR_LABELS.fatigue} (S-N)</td><td>{sn.points.length} pontos</td></tr>}
+        {hasModels(m.behaviours.models) && <tr><td>Leis avançadas</td><td>{modelsSummary(m.behaviours.models)}</td></tr>}
       </tbody></table>
       {m.source && <p class="muted">{m.source}</p>}
     </>
@@ -163,14 +164,20 @@ export function MaterialsDialog() {
     const m = sel && !sel.ref ? user.find((x) => x.id === sel.id) : undefined;
     return m ? toDraft(m) : EMPTY;
   });
+  /** Leis avançadas (CalculiX) do material em edição. */
+  const [models, setModels] = useState<MaterialModels>(() => {
+    const m = sel && !sel.ref ? user.find((x) => x.id === sel.id) : undefined;
+    return structuredClone(m?.behaviours.models ?? {});
+  });
   const [errors, setErrors] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [imported, setImported] = useState<{ text: string; errors: string[] } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const initial = useRef<Draft>(draft);
+  const initialModels = useRef(JSON.stringify(models));
   /** Registo de onde vêm os metadados que o formulário não mostra (o editado ou o duplicado). */
   const base = useRef<MaterialRecord | undefined>(sel && !sel.ref ? user.find((x) => x.id === sel.id) : undefined);
-  const dirty = editing !== undefined && Object.keys(draft).some((k) => draft[k] !== initial.current[k]);
+  const dirty = editing !== undefined && (Object.keys(draft).some((k) => draft[k] !== initial.current[k]) || JSON.stringify(models) !== initialModels.current);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
 
@@ -179,7 +186,9 @@ export function MaterialsDialog() {
   const close = () => { if (discardOk()) store.set({ showMaterials: false, materialTarget: null }); };
   const open = (id: string | null, d: Draft, from?: MaterialRecord) => {
     if (!discardOk()) return;
-    initial.current = d; base.current = from; setDraft(d); setEditing(id); setErrors([]);
+    const mo = structuredClone(from?.behaviours.models ?? {});
+    initial.current = d; initialModels.current = JSON.stringify(mo); base.current = from;
+    setDraft(d); setModels(mo); setEditing(id); setErrors([]);
     setSel(id === null ? null : { ref: false, id });
   };
   const pickRef = (id: string) => {
@@ -191,38 +200,31 @@ export function MaterialsDialog() {
     assignMaterial(m && simMaterialOf(m), target);
     store.set({ showMaterials: false, materialTarget: null });
   };
-  const userSim = user.map(simMaterialOf);
-  const copyName = (name: string) => {
-    if (!validateMaterial({ name, E: 1, nu: 0, density: 1 }, userSim).length) return name;
-    for (let i = 1; ; i++) {
-      const n = i === 1 ? `${name} (cópia)` : `${name} (cópia ${i})`;
-      if (!validateMaterial({ name: n, E: 1, nu: 0, density: 1 }, userSim).length) return n;
-    }
-  };
-  const duplicate = (m: MaterialRecord) => open(null, { ...toDraft(m), name: copyName(m.name) }, m);
+  const duplicate = (m: MaterialRecord) => { const d = duplicateMaterial(m, user); open(null, toDraft(d), d); };
 
+  const over = overriddenKeys(models);
+  const advPlastic = over.has("tangent");
   const save = () => {
-    const { m, cp, errors: parse, unread } = fromDraft(draft);
+    // com plasticidade avançada, o modo simples fica desligado (só a cedência, que vem da tabela)
+    const { m, cp, errors: parse, unread } = fromDraft(advPlastic ? { ...draft, plMode: "off" } : draft);
     const others = user.filter((x) => x.id !== editing);
-    let errs = [...parse, ...validateMaterial(m, others.map(simMaterialOf), unread)];
-    let rec: MaterialRecord | undefined;
-    if (!errs.length) {
-      const id = editing ?? uniqueId(m.name, [...user, ...BUILTIN_MATERIALS].map((x) => x.id));
-      rec = fromSimMaterial(m, { id, category: draft.category.trim() });
-      if (cp !== undefined) rec.behaviours.thermal = { ...rec.behaviours.thermal, cp: prop("cp", cp) };
-      rec = keepMeta(base.current, rec);
-      errs = validateRecord(rec, others);
-    }
-    setErrors(errs);
-    if (errs.length || !rec) return;
-    const saved = rec;
-    store.updateMaterials(editing === null ? [...user, saved] : user.map((x) => (x.id === editing ? saved : x)));
+    const errs = [...parse, ...validateMaterial(m, others.map(simMaterialOf), unread), ...validateModels(models)];
+    if (errs.length) { setErrors(errs); return; }
+    const rec = fromSimMaterial({ ...m, models: hasModels(models) ? models : undefined }, { id: editing ?? "", category: draft.category.trim() });
+    if (cp !== undefined) rec.behaviours.thermal = { ...rec.behaviours.thermal, cp: prop("cp", cp) };
+    const res = saveUserMaterial(user, rec, editing ?? null, base.current);
+    setErrors(res.errors);
+    if (!res.saved) return;
+    const saved = res.saved;
+    store.updateMaterials(res.list);
     const d = toDraft(saved);
-    initial.current = d; base.current = saved; setDraft(d); setEditing(saved.id); setSel({ ref: false, id: saved.id });
+    const mo = structuredClone(saved.behaviours.models ?? {});
+    initial.current = d; initialModels.current = JSON.stringify(mo); base.current = saved;
+    setDraft(d); setModels(mo); setEditing(saved.id); setSel({ ref: false, id: saved.id });
   };
   const remove = (m: MaterialRecord) => {
     if (!confirm(`Apagar o material «${m.name}»? Os estudos que já o usam mantêm a sua cópia.`)) return;
-    store.updateMaterials(user.filter((x) => x.id !== m.id));
+    store.updateMaterials(deleteMaterial(user, m.id));
     if (editing === m.id) { initial.current = EMPTY; setEditing(undefined); }
     if (sel && !sel.ref && sel.id === m.id) setSel(null);
   };
@@ -305,7 +307,7 @@ export function MaterialsDialog() {
                 <h3>{picked.name}</h3>
                 <MatProps m={picked} />
                 <p class="muted">Material de referência, só leitura. Para o alterar, duplique-o.</p>
-                <div class="actions"><span class="grow" /><button onClick={() => duplicate(picked)}>Duplicar</button></div>
+                <div class="actions"><span class="grow" /><button onClick={() => duplicate(picked)}>Duplicar para editar</button></div>
               </>
             ) : currentRec ? (
               <>
@@ -323,29 +325,34 @@ export function MaterialsDialog() {
                 {FORM_GROUPS.map((b) => (
                   <fieldset key={b}>
                     <legend>{b === "plastic" ? "Plasticidade" : BEHAVIOUR_LABELS[b]}</legend>
-                    {b === "plastic" && (
+                    {b === "plastic" && advPlastic && <p class="muted">Definida em «Leis avançadas», mais abaixo; a cedência vem da 1.ª linha da tabela.</p>}
+                    {b === "plastic" && !advPlastic && (
                       <label class="row"><span>Endurecimento</span>
                         <select value={draft.plMode} onChange={set("plMode")}>{PL_MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
                       </label>
                     )}
-                    {FIELD_SPECS.filter((f) => f.behaviour === b && (f.key !== "tangent" || draft.plMode === "bilinear")).map((f) => (
+                    {FIELD_SPECS.filter((f) => f.behaviour === b && !(advPlastic && f.behaviour === "plastic") && (f.key !== "tangent" || draft.plMode === "bilinear")).map((f) => (
                       <label key={f.key} class="row"><span>{f.label}{f.required || (f.key === "yield" && draft.plMode === "bilinear") ? " *" : ""}</span>
-                        <span class="unit"><input inputMode="decimal" value={draft[f.key]} onInput={set(f.key)} placeholder={placeholderFor(f.key, f.required, draft.plMode)} /><small>{f.shownUnit}</small></span>
+                        <span class="unit"><input inputMode="decimal" value={draft[f.key]} onInput={set(f.key)} placeholder={placeholderFor(f.key, f.required, draft.plMode)}
+                          readOnly={over.has(f.key)} title={over.has(f.key) ? "Definido em «Leis avançadas»; fica o valor representativo" : undefined} /><small>{f.shownUnit}</small></span>
                       </label>
                     ))}
-                    {b === "plastic" && draft.plMode === "table" && (
+                    {b === "plastic" && !advPlastic && draft.plMode === "table" && (
                       <label class="row curve"><span>Curva σ; εp *<small>um ponto por linha (MPa; deformação plástica verdadeiras); 1.º ponto = cedência, com εp = 0; plástico perfeito depois do último</small></span>
                         <textarea rows={4} value={draft.curve} onInput={set("curve")} placeholder={"ex.:\n235; 0\n270; 0,01\n320; 0,05"} spellcheck={false} />
                       </label>
                     )}
-                    {b === "plastic" && draft.plMode === "off" && <p class="muted">Só a cedência, para o fator de segurança. Os estudos com «Plasticidade» ligada precisam de bilinear ou tabela.</p>}
+                    {b === "plastic" && !advPlastic && draft.plMode === "off" && <p class="muted">Só a cedência, para o fator de segurança. Os estudos com «Plasticidade» ligada precisam de bilinear ou tabela.</p>}
                   </fieldset>
                 ))}
+                <h4 class="mat-adv">Leis avançadas <small class="muted">(CalculiX)</small></h4>
+                <p class="muted">Anisotropia, endurecimento cinemático, hiperelasticidade, propriedades com a temperatura. Os campos acima ficam só leitura, com o valor representativo.</p>
+                <MaterialModelsEditor models={models} seed={seedOf(draft)} onChange={setModels} />
                 <label class="row"><span>Fonte / notas</span><input value={draft.source} onInput={set("source")} placeholder="ex.: ficha técnica do fornecedor" /></label>
-                <p class="muted">* obrigatório. Sem condutividade não há análise térmica; sem cedência não há fator de segurança nem plasticidade. O calor específico fica guardado, mas os solvers ainda não o usam.</p>
+                <p class="muted">* obrigatório. Sem condutividade não há análise térmica; sem cedência não há fator de segurança nem plasticidade. As leis avançadas só entram no CalculiX; code_aster e OpenRadioss usam os valores simples (com aviso).</p>
                 {!!errors.length && <ul class="mat-errors" role="alert">{errors.map((x) => <li key={x}>{x}</li>)}</ul>}
                 <div class="actions"><span class="grow" />
-                  {dirty && <button onClick={() => { setDraft(initial.current); setErrors([]); }}>Repor</button>}
+                  {dirty && <button onClick={() => { setDraft(initial.current); setModels(JSON.parse(initialModels.current) as MaterialModels); setErrors([]); }}>Repor</button>}
                   <button class={dirty ? "primary" : ""} disabled={!dirty} onClick={save}>Guardar</button>
                 </div>
               </>

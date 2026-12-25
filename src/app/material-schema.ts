@@ -63,6 +63,34 @@ export const BEHAVIOUR_SCHEMAS = {
   elastic: ELASTIC_SCHEMA, density: DENSITY_SCHEMA, thermal: THERMAL_SCHEMA, plastic: PLASTIC_SCHEMA, fatigue: FATIGUE_SCHEMA,
 } as const satisfies Record<BehaviourKind, z.ZodType>;
 
+// Leis avançadas (material-model.ts): aqui só a forma; as regras físicas estão em validateModels.
+const table = <S extends z.ZodRawShape = {}>(what: string, extra: S = {} as S) => z.strictObject({
+  rows: z.array(z.array(z.number({ error: `${what}: as células têm de ser números.` })), { error: `${what}: a tabela tem de ser uma lista de linhas.` }),
+  temperature: z.boolean().optional(),
+  ...extra,
+}, { error: `${what}: bloco mal formado.` });
+const v3 = z.tuple([z.number(), z.number(), z.number()], { error: "Orientação: cada ponto tem 3 coordenadas." });
+
+export const MODELS_SCHEMA = z.strictObject({
+  elastic: table("Elástico", { type: z.enum(["iso", "engineering", "ortho", "aniso"], { error: "Elástico: tipo desconhecido." }) }).optional(),
+  orientation: z.strictObject({ type: z.enum(["rect", "cyl"], { error: "Orientação: tipo rect ou cyl." }), a: v3, b: v3 }, { error: "Orientação mal formada." }).optional(),
+  plastic: table("Plástico", {
+    hardening: z.enum(["isotropic", "kinematic", "combined"], { error: "Plástico: encruamento desconhecido." }),
+    cyclic: table("Encruamento cíclico").optional(),
+  }).optional(),
+  deformation: table("Plasticidade de deformação").optional(),
+  hyperelastic: table("Hiperelástico", {
+    model: z.enum(["neo-hooke", "mooney-rivlin", "yeoh", "ogden", "arruda-boyce", "polynomial", "reduced-polynomial"], { error: "Hiperelástico: modelo desconhecido." }),
+    n: z.union([z.literal(1), z.literal(2), z.literal(3)], { error: "Hiperelástico: N tem de ser 1, 2 ou 3." }).optional(),
+  }).optional(),
+  creep: table("Fluência").optional(),
+  expansion: table("Dilatação", { type: z.enum(["iso", "ortho"], { error: "Dilatação: tipo desconhecido." }), zero: z.number().optional() }).optional(),
+  conductivity: table("Condutividade", { type: z.enum(["iso", "ortho"], { error: "Condutividade: tipo desconhecido." }) }).optional(),
+  specificHeat: table("Calor específico").optional(),
+  density: table("Massa volúmica").optional(),
+  damping: z.strictObject({ alpha: z.number(), beta: z.number() }, { error: "Amortecimento: α e β numéricos." }).optional(),
+}, { error: "Leis do material mal formadas." });
+
 export const MATERIAL_RECORD_SCHEMA = z.strictObject({
   id: z.string().min(1, { error: "Falta o identificador." }),
   name: z.string({ error: "O nome tem de ser texto." }),
@@ -74,6 +102,7 @@ export const MATERIAL_RECORD_SCHEMA = z.strictObject({
     thermal: THERMAL_SCHEMA.optional(),
     plastic: PLASTIC_SCHEMA.optional(),
     fatigue: FATIGUE_SCHEMA.optional(),
+    models: MODELS_SCHEMA.optional(),
   }, { error: "Faltam os comportamentos do material." }),
 }, { error: "Não é um material (objeto esperado)." });
 

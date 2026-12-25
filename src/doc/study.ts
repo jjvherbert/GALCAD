@@ -8,6 +8,7 @@ import type { ConvergenceReport } from "../sim/convergence.ts";
 import type { OrthoPly } from "../sim/laminate.ts";
 import { pl } from "./plural.ts";
 import { BUILTIN_MATERIALS, simMaterialOf } from "./material-db.ts";
+import type { MaterialModels } from "./material-model.ts";
 
 /** Material isotrópico linear (com a origem dos valores). */
 export interface SimMaterial {
@@ -31,6 +32,12 @@ export interface SimMaterial {
    */
   plasticCurve?: [number, number][];
   source?: string;
+  /**
+   * Leis avançadas (elasticidade ortotrópica, encruamento cinemático, hiperelasticidade, tabelas em
+   * T…). Ausente = material isotrópico linear de sempre; os campos acima ficam sincronizados com um
+   * valor representativo (para o pré-dimensionamento, o passo estável e os outros solvers).
+   */
+  models?: MaterialModels;
 }
 
 /**
