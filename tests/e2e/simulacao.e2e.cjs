@@ -240,7 +240,7 @@ async function main() {
         if (rp) await rp.waitForLoadState();
         const html = rp ? await rp.content() : "";
         check("relatório: abre com modelo, resultados e solver", /<h2>Modelo<\/h2>/.test(html) && /<h2>Resultados<\/h2>/.test(html) && /<h2>Solver<\/h2>/.test(html) && /Unidades: mm, N, MPa/.test(html) && /Deslocamento/.test(html), rp ? `${html.length} caracteres` : "sem janela");
-        check("relatório: inclui a vista 3D", /<img class="shot" src="data:image\/png;base64,/.test(html));
+        check("relatório: inclui a vista 3D", /<img class="shot"[^>]*\ssrc="data:image\/png;base64,/.test(html));
         if (rp) await rp.close();
       }
       // pós-processamento (P1e): secção, isosuperfície e gráfico ao longo de um caminho, no volume do CalculiX
