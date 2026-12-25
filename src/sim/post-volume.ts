@@ -496,11 +496,33 @@ export function clipLayer(l: ResultLayer, normal: Vec3, offset: number): ResultL
 export interface PostState {
   section?: { normal: Vec3; offset: number; clip: boolean };
   iso?: { field: number; value: number; hidePart?: boolean };
+  /** Caminho reto de `a` a `b` (mm) com `n` pontos, para o gráfico ao longo do caminho. */
+  path?: { a: Vec3; b: Vec3; n: number };
 }
 
 /** Nomes das camadas acrescentadas (ficam fora da lista de camadas). */
 export const POST_LAYERS = ["Secção", "Isosuperfície"];
-export const isPostLayer = (l: ResultLayer) => POST_LAYERS.includes(l.name);
+/** Camada do caminho: linha (arestas) entre pontos consecutivos dentro da malha, desenhada por cima da peça. */
+export const PATH_LAYER = "Caminho";
+export const isPostLayer = (l: ResultLayer) => POST_LAYERS.includes(l.name) || l.name === PATH_LAYER;
+
+/** Camada só de arestas com o caminho; os deslocamentos interpolam-se como os valores (0 fora da malha). */
+export function pathLayer(m: VolMesh, loc: PathLoc, view: ResultView): ResultLayer {
+  const edges: number[] = [];
+  for (let i = 0; i + 1 < loc.n; i++) if (loc.nodes[4 * i] >= 0 && loc.nodes[4 * (i + 1)] >= 0) edges.push(i, i + 1);
+  const displacements: number[][] = [];
+  view.modes.forEach((_, k) => {
+    const d = m.disp[k];
+    if (!d) return;
+    const e = expand(m, d, 3), out = new Array<number>(3 * loc.n).fill(0);
+    for (let i = 0; i < loc.n; i++) {
+      if (loc.nodes[4 * i] < 0) continue;
+      for (let j = 0; j < 4; j++) { const w = loc.w[4 * i + j], q = 3 * loc.nodes[4 * i + j]; for (let c = 0; c < 3; c++) out[3 * i + c] += w * e[q + c]; }
+    }
+    displacements[k] = out;
+  });
+  return { name: PATH_LAYER, visible: true, positions: Array.from(loc.points), triangles: [], values: view.fields.map(() => null), edges, ...(view.modes.length ? { displacements } : {}) };
+}
 
 /** Camada de resultado a partir de uma superfície de nível: valores de todos os campos e deslocamentos de todas as fases. */
 export function surfaceLayer(name: string, m: VolMesh, sf: LevelSurface, view: ResultView): ResultLayer {
@@ -529,7 +551,8 @@ export function applyPost(view: ResultView, m: VolMesh, post: PostState, disp: n
   }
   const iso = post.iso, f = iso && m.fields[iso.field];
   if (iso && f && Number.isFinite(iso.value)) {
-    if (iso.hidePart) layers = layers.map((l) => ({ ...l, visible: false }));
+    // a peça deixa de se desenhar mas mantém vértices e valores: a escala de cores não muda
+    if (iso.hidePart) layers = layers.map(({ edges: _e, ...l }) => ({ ...l, triangles: [] }));
     if (deformable) {
       let layer = surfaceLayer("Isosuperfície", m, isoSurface(m, f, iso.value), view);
       if (s && sn && s.clip) layer = clipLayer(layer, sn, s.offset);
@@ -537,4 +560,31 @@ export function applyPost(view: ResultView, m: VolMesh, post: PostState, disp: n
     }
   }
   return extra.length || layers !== view.layers ? { ...view, layers: [...layers, ...extra] } : view;
+}
+
+/** «x; y; z» (vírgula decimal aceite) → vetor; null se faltar ou sobrar um termo ou algum não for número. */
+export function parseVec(s: string): Vec3 | null {
+  const t = s.split(";").map((x) => x.trim());
+  if (t.length !== 3 || t.some((x) => x === "")) return null;
+  const p = t.map((x) => Number(x.replace(",", ".")));
+  return p.every(Number.isFinite) ? [p[0], p[1], p[2]] : null;
+}
+
+/** Geometria do gráfico de um caminho numa caixa W×H com margem esquerda P: troços contínuos (os NaN
+ *  partem a linha), escala vertical e a ordenada de cada valor. null se nenhum ponto cair na malha. */
+export function pathPlotGeom(dist: ArrayLike<number>, vals: ArrayLike<number>, length: number, W: number, H: number, P: number) {
+  let v0 = Infinity, v1 = -Infinity, inside = 0;
+  for (let i = 0; i < vals.length; i++) if (Number.isFinite(vals[i])) { inside++; v0 = Math.min(v0, vals[i]); v1 = Math.max(v1, vals[i]); }
+  if (!inside) return null;
+  if (v1 - v0 < 1e-12 * Math.max(1, Math.abs(v1))) { v0 -= 0.5 * Math.abs(v0 || 1); v1 += 0.5 * Math.abs(v1 || 1); }
+  const L = length || 1;
+  const X = (d: number) => P + (d / L) * (W - P - 6), Y = (x: number) => H - 18 - ((x - v0) / (v1 - v0)) * (H - 30);
+  const runs: [number, number][][] = [];
+  let cur: [number, number][] | null = null;
+  for (let i = 0; i < vals.length; i++) {
+    if (!Number.isFinite(vals[i])) { cur = null; continue; }
+    if (!cur) runs.push((cur = []));
+    cur.push([X(dist[i]), Y(vals[i])]);
+  }
+  return { runs, v0, v1, Y, gaps: vals.length - inside };
 }

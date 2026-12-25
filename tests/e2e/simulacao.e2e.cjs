@@ -233,13 +233,52 @@ async function main() {
       check("resultado no 3D e secção Resultados", (await p.$eval(".viewport", (e) => e.dataset.sim)) === "1" && /Resultados/.test(await p.textContent(`${P} .pm-title`)));
       // relatório (P1e): abre uma janela com o HTML autónomo (modelo, resultados, vista 3D, solver)
       {
+        // a janela abre logo no clique: espera-se o evento antes de clicar, senão perde-se
+        const popup = p.waitForEvent("popup", { timeout: 15000 }).catch(() => null);
         await p.click(`${P} button:has-text('Relatório…')`).catch(async () => { await node("Resultados"); await p.click(`${P} button:has-text('Relatório…')`); });
-        const rp = await p.waitForEvent("popup", { timeout: 15000 }).catch(() => null);
+        const rp = await popup;
         if (rp) await rp.waitForLoadState();
         const html = rp ? await rp.content() : "";
-        check("relatório: abre com modelo, resultados e solver", /<h2>Modelo<\/h2>/.test(html) && /<h2>Resultados<\/h2>/.test(html) && /<h2>Solver<\/h2>/.test(html) && /Unidades: mm, N, MPa/.test(html) && /Deslocamento/.test(html));
+        check("relatório: abre com modelo, resultados e solver", /<h2>Modelo<\/h2>/.test(html) && /<h2>Resultados<\/h2>/.test(html) && /<h2>Solver<\/h2>/.test(html) && /Unidades: mm, N, MPa/.test(html) && /Deslocamento/.test(html), rp ? `${html.length} caracteres` : "sem janela");
         check("relatório: inclui a vista 3D", /<img class="shot" src="data:image\/png;base64,/.test(html));
         if (rp) await rp.close();
+      }
+      // pós-processamento (P1e): secção, isosuperfície e gráfico ao longo de um caminho, no volume do CalculiX
+      {
+        const box = (t) => `${P} details.history:has(> summary:has-text('${t}'))`;
+        const SEC = box("Secção"), ISO = box("Isosuperfície"), PTH = box("Gráfico ao longo");
+        const span = async (axis) => {
+          await p.selectOption(`${SEC} label.field:has-text('Normal do plano') select`, axis);
+          const m = (await p.textContent(`${SEC} label.field:has-text('Posição do plano')`)).match(/de (\S+) a (\S+)\)/);
+          return m ? [m[1], m[2]].map((s) => Number(s.replace(",", "."))) : [NaN, NaN];
+        };
+        await p.click(`${SEC} > summary`);
+        await p.check(`${SEC} label.check:has-text('Cortar por um plano') input`);
+        const [y0, y1] = await span("y"), [z0, z1] = await span("z"), [x0, x1] = await span("x");
+        await p.check(`${SEC} label.check:has-text('Esconder o lado +') input`);
+        await p.waitForTimeout(300);
+        check("secção: plano nos limites da peça e corte ativo", [x0, x1, y0, y1, z0, z1].every(Number.isFinite) && x1 > x0 && /\(ativa\)/.test(await p.textContent(`${SEC} > summary`)), `${x0}..${x1} · ${y0}..${y1} · ${z0}..${z1}`);
+        await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-pos-seccao.png") });
+        await p.uncheck(`${SEC} label.check:has-text('Cortar por um plano') input`);
+        await p.click(`${ISO} > summary`);
+        await p.check(`${ISO} label.check:has-text('Mostrar a superfície') input`);
+        await p.waitForTimeout(300);
+        const ih = await p.textContent(`${ISO} .field-hint`);
+        check("isosuperfície: ativa, com o intervalo do campo no volume", /No volume: de \S+ a \S+/.test(ih) && /\(ativa\)/.test(await p.textContent(`${ISO} > summary`)), ih);
+        await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-pos-iso.png") });
+        await p.uncheck(`${ISO} label.check:has-text('Mostrar a superfície') input`);
+        await p.click(`${PTH} > summary`);
+        const yc = ((y0 + y1) / 2).toFixed(3), zc = ((z0 + z1) / 2).toFixed(3);
+        await p.fill(`${PTH} label.field:has-text('A (mm)') input`, `${x0 - 0.2 * (x1 - x0)}; ${yc}; ${zc}`); await p.press(`${PTH} label.field:has-text('A (mm)') input`, "Tab");
+        await p.fill(`${PTH} label.field:has-text('B (mm)') input`, `${x1}; ${yc}; ${zc}`); await p.press(`${PTH} label.field:has-text('B (mm)') input`, "Tab");
+        await p.waitForSelector(`${PTH} svg.conv-plot polyline`, { timeout: 10000 }).catch(() => {});
+        const pi = (await p.textContent(`${PTH} p.muted:has-text('comprimento')`).catch(() => "")) ?? "";
+        check("caminho: gráfico, com os pontos fora da malha em branco", (await p.$$(`${PTH} svg.conv-plot polyline`)).length >= 1 && /pontos fora da malha/.test(pi), pi);
+        await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-pos-caminho.png") });
+        const [cd] = await Promise.all([p.waitForEvent("download"), p.click(`${PTH} button:has-text('Exportar CSV')`)]);
+        const csv = fs.readFileSync(await cd.path(), "utf8").trim().split("\n");
+        check("caminho: CSV com distância e valores", csv.length > 10 && /mm/.test(csv[0]), csv.slice(0, 2).join(" | "));
+        await p.click(`${PTH} button:has-text('Limpar')`);
       }
       await p.selectOption(`${P} select:near(:text('Campo'))`, { index: 1 }).catch(() => {});
       await p.waitForTimeout(300);

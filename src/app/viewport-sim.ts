@@ -2,9 +2,10 @@
 import * as THREE from "three";
 import { type ResultView, colourField, fieldRange, layerShown } from "../sim/result.ts";
 import { sequentialColor } from "./viewport-style.ts";
+import { PATH_LAYER, type PostState, isPostLayer } from "../sim/post-volume.ts";
 
 /** `quality`: na pré-visualização da malha, colorir pela qualidade em vez do azul-claro liso. */
-export interface SimView { field: number; disp: number; scale: number; hidden: string[]; anim?: boolean; quality?: boolean }
+export interface SimView { field: number; disp: number; scale: number; hidden: string[]; anim?: boolean; quality?: boolean; post?: PostState }
 
 /** Cores da pré-visualização da malha: faces azul-claro e arestas dos elementos a azul. */
 export const MESH_FACE = 0xbfdbfe;
@@ -43,7 +44,8 @@ export function stepSimAnim(group: THREE.Group, t: number): void {
  */
 export function buildSimLayers(group: THREE.Group, r: ResultView, view: SimView, size: number, edges: THREE.LineSegments | null): { dmax: number; k: number } {
   const field = colourField(r, view);
-  const range = field === null ? null : fieldRange(r, field, view.hidden);
+  // escala só com as camadas da peça (como a legenda): secção, isosuperfície e caminho não a mudam
+  const range = field === null ? null : fieldRange({ ...r, layers: r.layers.filter((l) => !isPostLayer(l)) }, field, view.hidden);
   // ampliação comum a todas as camadas (a maior deformação vale 8 % da cena)
   let dmax = 0;
   for (const l of r.layers) {
@@ -83,7 +85,11 @@ export function buildSimLayers(group: THREE.Group, r: ResultView, view: SimView,
       eg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
       eg.setIndex(l.edges);
       if (ai >= 0) anim[ai].attrs.push(eg.getAttribute("position") as THREE.BufferAttribute);
-      group.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: MESH_EDGE, transparent: true, opacity: 0.9 })));
+      // caminho do gráfico: por cima da peça (atravessa o interior), a laranja
+      const onTop = l.name === PATH_LAYER;
+      const ls = new THREE.LineSegments(eg, new THREE.LineBasicMaterial(onTop ? { color: 0xea580c, depthTest: false, transparent: true } : { color: MESH_EDGE, transparent: true, opacity: 0.9 }));
+      if (onTop) ls.renderOrder = 10;
+      group.add(ls);
     }
   }
   // contorno da peça não deformada, a cinzento, como referência

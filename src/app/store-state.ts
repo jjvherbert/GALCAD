@@ -6,6 +6,7 @@ import type { Settings } from "./settings.ts";
 import type { Tool } from "./sketch-types.ts";
 import type { SimMaterial } from "../doc/study.ts";
 import type { MaterialRecord } from "../doc/material-db.ts";
+import type { PostState } from "../sim/post-volume.ts";
 
 /** Análise de superfície ativa no 3D (separador Avaliar). */
 export type Analysis =
@@ -155,7 +156,7 @@ export interface State {
   /** Simulação: último resultado do agente local, vista (campo, deformada, ampliação) e ligação ao agente. */
   /** `doc`: id da peça ou montagem do estudo; `full`: `meshStamp` do cálculo completo (falta numa malha só). */
   simResult: { doc: string; studyId: string; result: import("./sim-client.ts").RunResult; full?: string } | null;
-  simView: { field: number; disp: number; scale: number; hidden: string[]; anim?: boolean; quality?: boolean };
+  simView: { field: number; disp: number; scale: number; hidden: string[]; anim?: boolean; quality?: boolean; post?: PostState };
   simHidden: boolean;
   /** Simulação: «ver tudo» — não esbate o que não pertence à secção atual. */
   simShowAll: boolean;

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyPost, b64ToF32, b64ToI32, clipLayer, decodeVolume, expand, f32ToB64, i32ToB64, isoSurface, locatePath, planeSpan,
+  applyPost, b64ToF32, parseVec, pathLayer, b64ToI32, clipLayer, decodeVolume, expand, f32ToB64, i32ToB64, isoSurface, locatePath, planeSpan,
   samplePath, sectionSurface, volumePayload, type LevelSurface, type Vec3, type VolMesh,
 } from "../src/sim/post-volume.ts";
 import type { ResultView } from "../src/sim/result.ts";
@@ -170,7 +170,9 @@ test("applyPost: acrescenta «Secção» e «Isosuperfície» e recorta a peça"
   assert.deepEqual(span, [0, 1]);
   const v = applyPost(view, m, { section: { normal: [0, 0, 2], offset: 0.5, clip: true }, iso: { field: 1, value: 0.5, hidePart: true } }, 0);
   assert.deepEqual(v.layers.map((l) => l.name), ["Peça", "Secção", "Isosuperfície"]);
-  assert.equal(v.layers[0].visible, false);
+  assert.equal(v.layers[0].visible, true);
+  assert.deepEqual(v.layers[0].triangles, []);
+  assert.equal(v.layers[0].values[0]!.length, 3);
   const sec = v.layers[1];
   assert.equal(sec.values[1]!.length, sec.positions.length / 3);
   assert.equal(sec.displacements![0].length, sec.positions.length);
@@ -182,6 +184,27 @@ test("applyPost: acrescenta «Secção» e «Isosuperfície» e recorta a peça"
   const m2 = { ...m, disp: [null] };
   assert.deepEqual(applyPost(view, m2, { section: { normal: [0, 0, 1], offset: 0.5, clip: false } }, 0).layers.map((l) => l.name), ["Peça"]);
   assert.equal(applyPost(view, m, {}, 0), view);
+});
+
+test("pathLayer: só liga pontos dentro da malha e interpola a deformada", () => {
+  const m = meshOf(11);
+  const view: ResultView = { fields: [{ name: "x", unit: "mm" }], modes: ["Deformada"], layers: [] };
+  const loc = locatePath(m, [-0.25, 0.5, 0.5], [1.25, 0.5, 0.5], 4);
+  const l = pathLayer(m, loc, view);
+  assert.equal(l.name, "Caminho");
+  assert.deepEqual(l.edges, [1, 2]);
+  assert.deepEqual(l.values, [null]);
+  assert.ok(Math.abs(l.displacements![0][3] - 0.025) < 1e-6);
+  assert.ok(Math.abs(l.displacements![0][6] - 0.075) < 1e-6);
+  assert.deepEqual(l.displacements![0].slice(0, 3), [0, 0, 0]);
+});
+
+test("parseVec: três números com ponto ou vírgula decimal", () => {
+  assert.deepEqual(parseVec("1; -2,5; 3.25"), [1, -2.5, 3.25]);
+  assert.equal(parseVec("1; ; 3"), null);
+  assert.equal(parseVec("1; 2"), null);
+  assert.equal(parseVec("1; 2; a"), null);
+  assert.equal(parseVec("1; 2; 3; 4"), null);
 });
 
 test("desempenho em ~200 mil elementos (POST_BENCH=1 para medir)", { skip: !process.env.POST_BENCH }, () => {
