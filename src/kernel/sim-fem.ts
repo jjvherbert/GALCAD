@@ -4,6 +4,7 @@ import { evalParam } from "../doc/variables.ts";
 import { modelsSummary, validateModels } from "../doc/material-model.ts";
 import { exprIdentifiers } from "../doc/expr.ts";
 import { pl } from "../doc/plural.ts";
+import { contactActive } from "../doc/contact.ts";
 import type { MeshEdit } from "../sim/mshedit.ts";
 import { type Expr, type TopoRef } from "../doc/types.ts";
 import { type Ctx, type StepReport, edges as resolveEdges, faces as resolveFaces, featureName, modelSize, planeFrame } from "./context.ts";
@@ -249,7 +250,7 @@ function shellCheck(s: FemStudy, sc: Ctx["scope"], tags: (refs: TopoRef[], what:
   if (s.analysis !== "static" && s.analysis !== "modal" && s.analysis !== "buckling") no(`a análise ${s.analysis}`);
   if (s.nonlinear?.geometry || s.nonlinear?.plasticity) no("a análise não linear");
   if (s.mesh.element === "hex" || s.mesh.seeds?.length || s.mesh.mapped?.length || (s.mesh.layers ?? 0) > 1 || s.mesh.partitions?.some((c) => !c.suppressed) || s.mesh.virtualTopology?.faces?.length || s.mesh.virtualTopology?.edges?.length) no("a malha manual (hexaedros, seeds, faces mapeadas, partições ou topologia virtual)");
-  if (s.contact && s.contact.mode !== "none") no("o contacto");
+  if (s.contact && contactActive(s.contact)) no("o contacto");
   for (const l of s.loads) if (!SHELL_LOADS.has(l.kind)) no(`a condição «${l.kind}»`);
   const offset = s.shell!.offset ?? 0;
   if (!(Number.isFinite(offset) && Math.abs(offset) <= 0.5)) throw new Error("Desvio da casca: tem de estar entre −0,5 (base) e +0,5 (topo) da espessura");

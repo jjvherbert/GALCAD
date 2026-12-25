@@ -468,6 +468,41 @@ async function main() {
       check("montagem: par desmarcado fica excluído", /excluído/.test(await row.first().textContent()));
       await row.first().locator("input[type=checkbox]").click();
       await p.waitForFunction(() => /T1/.test(document.querySelector(".sim-panel tr[data-contact-key]")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
+      // ⚙ abre o diálogo do par (propriedade, mestre/escravo, formulação); Esc fecha
+      await row.first().locator("button[aria-label^='Afinar o par']").click();
+      const pd = p.locator("[role=dialog][aria-label='Par de contacto']");
+      await pd.waitFor({ timeout: 10000 });
+      // Por omissão o par é colado (*TIE): só a troca e ADJUST=NO; com «Atrito e separação» aparecem a formulação e o resto
+      const pdt0 = (await pd.textContent()).replace(/\s+/g, " ");
+      await pd.locator("select").first().selectOption("friction");
+      await pd.locator("text=Formulação").first().waitFor({ timeout: 10000 }).catch(() => {});
+      const pdt = (await pd.textContent()).replace(/\s+/g, " ");
+      check("montagem: ⚙ abre o par com mestra/escrava e formulação", /Mestra:/.test(pdt0) && /Escrava:/.test(pdt0) && /ADJUST=NO/.test(pdt0) && !/Formulação/.test(pdt0) && /Formulação/.test(pdt) && /SMALL SLIDING/.test(pdt), pdt.slice(0, 300));
+      // folga imposta: face a face liga-se; nó a face fica desligada (o ccx ignora o *CLEARANCE) e diz porquê
+      const clr = pd.locator("label.check:has-text('CLEARANCE') input");
+      await clr.check();
+      await pd.locator("text=Folga imposta (mm)").waitFor({ timeout: 10000 }).catch(() => {});
+      const clrOn = (await pd.locator("text=Folga imposta (mm)").count()) === 1;
+      await pd.locator("select:has(option[value=n2s])").selectOption("n2s");
+      await p.waitForFunction(() => document.querySelector("[role=dialog][aria-label='Par de contacto'] label.check:has(input:disabled)")?.textContent?.includes("CLEARANCE"), null, { timeout: 10000 }).catch(() => {});
+      const n2sT = (await pd.textContent()).replace(/\s+/g, " ");
+      check("montagem: folga imposta só face a face (desligada nó a face, com o motivo)", clrOn && (await clr.isDisabled()) && !(await clr.isChecked()) && /Folga imposta só face a face/.test(n2sT) && !/Folga imposta \(mm\)/.test(n2sT), n2sT.slice(0, 300));
+      await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao-contacto-par.png") });
+      await pd.locator("button:has-text('Repor por omissão')").click();
+      await p.keyboard.press("Escape");
+      check("montagem: Esc fecha o diálogo do par", (await pd.count()) === 0);
+      // «Propriedades…»: biblioteca de propriedades nomeadas, com o que o CalculiX 2.23 não tem dito às claras
+      await p.click(`${P} button:has-text('Propriedades…')`);
+      const cd = p.locator("[role=dialog][aria-label='Propriedades de contacto']");
+      await cd.waitFor({ timeout: 10000 });
+      await cd.locator("button:has-text('Nova propriedade')").click();
+      const card = cd.locator("fieldset.contact-prop");
+      check("montagem: «Nova propriedade» cria um cartão editável", (await card.count()) === 1 && /Não disponível no CalculiX 2\.23/.test(await cd.textContent()));
+      await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao-contacto-props.png") });
+      await card.locator("button[aria-label^='Apagar a propriedade']").click();
+      check("montagem: apagar a propriedade remove o cartão", (await card.count()) === 0);
+      await cd.locator("button[aria-label='Fechar']").click();
+      check("montagem: diálogo das propriedades fecha", (await cd.count()) === 0);
       await calc();
       await p.waitForFunction(() => /CalculiX/.test(document.querySelector(".sim-panel .kw-item.ok")?.textContent ?? ""), null, { timeout: 240000 });
       const at = (await p.textContent(`${P} .kw-item.ok`)).replace(/\s+/g, " ");

@@ -2,6 +2,7 @@
 // os adaptadores (Gmsh, CalculiX, OpenFOAM, SU2) traduzem. Gerado pelo núcleo a partir do estudo;
 // viaja no ficheiro `case.json` do caso exportado e é lido pelo agente local.
 import type { SimMaterial } from "../doc/study.ts";
+import type { ContactNormal } from "../doc/contact.ts";
 import { evaluate, parse } from "../doc/expr.ts";
 import type { OrthoPly } from "./laminate.ts";
 import type { MeshEdit } from "./mshedit.ts";
@@ -127,8 +128,16 @@ export interface FemCase {
    * com atrito de Coulomb μ e separação (`contact`, penalidade face a face). `gap`: folga inicial
    * medida (mm, só com `contact.searchDistance`); no `contact` é a folga do par (*CLEARANCE), no `tie`
    * é só informativa (a tolerância de posição já a cobre e o TIE fecha-a sem tensão).
+   * Propriedades de contacto (src/doc/contact.ts), só no `contact`: `normal` (omissa = linear com
+   * K automático), `stick` (rigidez de aderência, omissa = K/100), `formulation` "n2s" (nó a face;
+   * omissa = face a face), `smallSliding` (só n2s), `adjust` (mm, ADJUST do par) e `interaction`
+   * (nome da *SURFACE INTERACTION partilhada pelos pares da mesma propriedade; omisso = SI_<nome>).
+   * No `tie`, `adjust: false` = ADJUST=NO (os nós escravos não são movidos).
    */
-  ties?: { name: string; slave: string; master: string; tolerance: number; slaveBody?: string; masterBody?: string; kind?: "tie" | "contact"; mu?: number; gap?: number }[];
+  ties?: {
+    name: string; slave: string; master: string; tolerance: number; slaveBody?: string; masterBody?: string; kind?: "tie" | "contact"; mu?: number; gap?: number;
+    normal?: ContactNormal; stick?: number; formulation?: "n2s"; smallSliding?: boolean; adjust?: number | false; interaction?: string;
+  }[];
   /**
    * Casca: o modelo é uma superfície (superfície média) malhada a 2D, com elementos S3/S6 de espessura
    * uniforme (mm); os grupos de faces são regiões da casca e os de arestas são bordos. Com `plies`, a
