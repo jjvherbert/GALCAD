@@ -503,6 +503,26 @@ async function main() {
       check("montagem: apagar a propriedade remove o cartão", (await card.count()) === 0);
       await cd.locator("button[aria-label='Fechar']").click();
       check("montagem: diálogo das propriedades fecha", (await cd.count()) === 0);
+      // pares manuais: escravo/mestre à mão (faces, corpo, conjunto ou nós só no escravo); apagar deixa o cálculo como estava
+      const mb = p.locator(`${P} details.sets-box:has(summary:text-matches('Pares manuais'))`);
+      if (!(await mb.evaluate((e) => e.open))) await mb.locator("summary").click();
+      await mb.locator("button:has-text('+ par manual')").click();
+      const mi = mb.locator(".kw-item");
+      await mi.first().waitFor({ timeout: 10000 });
+      const done = mi.locator("button:has-text('Concluir seleção')");
+      const picking = (await done.count()) === 1;
+      if (picking) await done.click();
+      check("montagem: «+ par manual» cria um par por preencher e começa a escolher o escravo", (await mi.count()) === 1 && picking && /Escolha o escravo e o mestre/.test(await mi.first().textContent()));
+      const kindSel = (l) => mi.first().locator(`label.field:has(span.field-label:text-is('${l}')) select`);
+      await kindSel("Escravo").selectOption("nodes");
+      await mi.first().locator("label.field:has(span.field-label:text-is('Propriedade')) select").selectOption("friction");
+      await mi.first().locator("text=nó a face (N2S)").first().waitFor({ timeout: 10000 }).catch(() => {});
+      const mt = (await mi.first().textContent()).replace(/\s+/g, " ");
+      const masterOpts = await kindSel("Mestre").locator("option").evaluateAll((os) => os.map((o) => o.value));
+      check("montagem: escravo de nós força N2S, sem troca nem mestre de nós", (await mi.first().locator("button:has-text('Trocar escravo e mestre')").isDisabled()) && /a única que o CalculiX aceita com escravo de nós/.test(mt) && !masterOpts.includes("nodes") && masterOpts.length === 3 && !/Folga imposta \(mm\)/.test(mt), `${masterOpts} | ${mt.slice(0, 300)}`);
+      await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao-contacto-manual.png") });
+      await mi.first().locator("button[aria-label^='Apagar o par manual']").click();
+      check("montagem: apagar o par manual remove-o", (await mi.count()) === 0 && /Pares manuais \(0\)/.test(await mb.locator("summary").textContent()));
       await calc();
       await p.waitForFunction(() => /CalculiX/.test(document.querySelector(".sim-panel .kw-item.ok")?.textContent ?? ""), null, { timeout: 240000 });
       const at = (await p.textContent(`${P} .kw-item.ok`)).replace(/\s+/g, " ");

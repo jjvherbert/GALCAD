@@ -21,8 +21,8 @@ import { conditionName, conditionOption } from "../sim/terms.ts";
 import { pl } from "../doc/plural.ts";
 import type { ContactPair } from "../kernel/sim.ts";
 import { contactColors } from "./contact-colors.ts";
-import { contactActive, contactDefault, contactProperty, type StudyContact } from "../doc/contact.ts";
-import { ContactPairDialog, ContactPropertiesDialog } from "./ContactEditors.tsx";
+import { contactActive, contactDefault, contactProperty, manualPairProperty, type StudyContact } from "../doc/contact.ts";
+import { ContactPairDialog, ContactPropertiesDialog, ManualContacts } from "./ContactEditors.tsx";
 
 const STRUCT = STRUCT_LOADS;
 /** Condições que aceitam arestas (apoios, força total e molas). */
@@ -132,7 +132,8 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
     const p = c.properties?.find((x) => x.id === id);
     up({ contact: p ? { ...c, default: id, mode: p.kind === "tied" ? "bonded" : "friction" } : { ...c, mode: id as StudyContact["mode"], default: undefined } });
   };
-  const usesFriction = def === "friction" || Object.values(c.pairs ?? {}).some((p) => p.property === "friction");
+  const usesFriction = def === "friction" || Object.values(c.pairs ?? {}).some((p) => p.property === "friction")
+    || (c.manual ?? []).some((m) => manualPairProperty(c, m).id === "friction");
   const active = contactActive(c);
   const separating = [def, ...Object.values(c.pairs ?? {}).map((p) => p.property ?? "")].some((id) => id && id !== "none" && contactProperty(c, id)?.kind === "contact");
   return (
@@ -166,6 +167,7 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
       {!inst.length && <p class="muted">Sem instâncias resolvidas.</p>}
       <DetectedContacts s={s} up={up} />
       <p class="field-hint">Faces planas e curvas (pinos em furos, veios, esferas) que se tocam ou estão dentro da folga procurada.</p>
+      <ManualContacts s={s} up={up} />
     </>
   );
 }
