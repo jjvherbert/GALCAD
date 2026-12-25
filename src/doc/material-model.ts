@@ -6,6 +6,8 @@
 // 10⁻⁶/K, cp em J/(kg·K)); o escritor do deck multiplica cada coluna pela sua escala. Com
 // `temperature`, a última coluna é a temperatura (°C).
 
+import type { SimMaterial } from "./study.ts";
+
 export type V3t = [number, number, number];
 
 export interface TableBlock {
@@ -385,3 +387,65 @@ export function validateModels(m: MaterialModels | undefined): string[] {
 
 /** Há algum bloco definido? (um objeto vazio não conta) */
 export const hasModels = (m?: MaterialModels): m is MaterialModels => !!m && Object.values(m).some((v) => v !== undefined);
+
+// ---------- resumo e normalização ----------
+
+const ELASTIC_LABEL: Record<ElasticType, string> = { iso: "isotrópico", engineering: "constantes de engenharia", ortho: "ortotrópico", aniso: "anisotrópico" };
+const HARDENING_LABEL: Record<Hardening, string> = { isotropic: "isotrópico", kinematic: "cinemático", combined: "combinado" };
+const withT = (b: TableBlock) => (b.temperature ? ` em T (${b.rows.length} linhas)` : "");
+
+/** Resumo curto (pt-PT) das leis avançadas, para as hipóteses do relatório; "" se não houver. */
+export function modelsSummary(m: MaterialModels | undefined): string {
+  if (!hasModels(m)) return "";
+  const s: string[] = [];
+  if (m.hyperelastic) s.push(`hiperelástico ${HYPER_LABELS[m.hyperelastic.model]}${hyperHasN(m.hyperelastic.model) ? ` N=${m.hyperelastic.n ?? 1}` : ""}${withT(m.hyperelastic)}`);
+  if (m.elastic) s.push(`elástico ${ELASTIC_LABEL[m.elastic.type]}${withT(m.elastic)}`);
+  if (m.orientation) s.push(`orientação ${m.orientation.type === "cyl" ? "cilíndrica" : "retangular"}`);
+  if (m.plastic) s.push(`plástico ${HARDENING_LABEL[m.plastic.hardening]} (${m.plastic.rows.length} pontos σ–εp${m.plastic.temperature ? " em T" : ""}${m.plastic.cyclic ? ", cíclico" : ""})`);
+  if (m.deformation) s.push("plasticidade de deformação (Ramberg-Osgood)");
+  if (m.creep) s.push("fluência Norton (guardada, sem passo viscoso)");
+  if (m.expansion) s.push(`dilatação ${m.expansion.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.expansion)}${m.expansion.zero !== undefined ? `, ZERO = ${m.expansion.zero} °C` : ""}`);
+  if (m.conductivity) s.push(`condutividade ${m.conductivity.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.conductivity)}`);
+  if (m.specificHeat) s.push(`calor específico${withT(m.specificHeat)}`);
+  if (m.density) s.push(`massa volúmica${withT(m.density)}`);
+  if (m.damping) s.push(`amortecimento de Rayleigh α = ${m.damping.alpha}, β = ${m.damping.beta}`);
+  return s.join("; ");
+}
+
+const SIM_KEYS = ["name", "E", "nu", "density", "alpha", "k", "yield", "tangent", "plasticCurve", "source", "models"] as const;
+
+/**
+ * Material coerente depois de editado: os blocos simples (elástico isotrópico de uma linha, plástico
+ * isotrópico sem T, dilatação/condutividade/densidade isotrópicas sem T) voltam aos campos de sempre —
+ * o deck fica igual ao de um material antigo — e, se sobrarem leis avançadas, os escalares (E, ν, ρ,
+ * cedência) ficam com um valor representativo para as verificações e os outros solvers.
+ */
+export function normalizeMaterial(mat: SimMaterial): SimMaterial {
+  const out: SimMaterial = { ...mat };
+  const m: MaterialModels = { ...(mat.models ?? {}) };
+  const simple = (b?: TableBlock) => !!b && !b.temperature && b.rows.length === 1;
+  if (m.elastic?.type === "iso" && simple(m.elastic) && !m.orientation) { [out.E, out.nu] = m.elastic.rows[0]; delete m.elastic; }
+  if (m.plastic?.hardening === "isotropic" && !m.plastic.temperature && !m.plastic.cyclic) {
+    out.plasticCurve = m.plastic.rows.map((r) => [r[0], r[1]] as [number, number]);
+    out.yield = m.plastic.rows[0]?.[0];
+    delete out.tangent;
+    delete m.plastic;
+  }
+  if (m.expansion?.type === "iso" && simple(m.expansion) && m.expansion.zero === undefined) { out.alpha = m.expansion.rows[0][0] * 1e-6; delete m.expansion; }
+  if (m.conductivity?.type === "iso" && simple(m.conductivity)) { out.k = m.conductivity.rows[0][0]; delete m.conductivity; }
+  if (simple(m.density)) { out.density = m.density!.rows[0][0]; delete m.density; }
+  for (const k of Object.keys(m) as (keyof MaterialModels)[]) if (m[k] === undefined) delete m[k];
+  if (hasModels(m)) {
+    const d = firstRow(m.deformation);
+    const rep = representativeElastic(m) ?? (d ? { E: d[0], nu: d[1] } : undefined);
+    if (rep) { out.E = rep.E; out.nu = rep.nu; }
+    if (m.density?.rows[0]) out.density = m.density.rows[0][0];
+    if (m.plastic?.rows[0]) out.yield = m.plastic.rows[0][0];
+    else if (d) out.yield = d[2];
+    if (m.plastic || m.hyperelastic || m.deformation) { delete out.plasticCurve; delete out.tangent; }
+    out.models = m;
+  } else delete out.models;
+  const res = {} as Record<string, unknown>;
+  for (const k of SIM_KEYS) if (out[k] !== undefined) res[k] = out[k];
+  return res as unknown as SimMaterial;
+}

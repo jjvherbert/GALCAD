@@ -1,6 +1,7 @@
 // Estudos: caso FEM de uma peça (apoios, cargas, malha e hipóteses).
 import { type FemStudy, type LoadCsys, loadEdges, loadFaces, plasticCurveErrors, staticIncrements } from "../doc/study.ts";
 import { evalParam } from "../doc/variables.ts";
+import { modelsSummary, validateModels } from "../doc/material-model.ts";
 import { exprIdentifiers } from "../doc/expr.ts";
 import { pl } from "../doc/plural.ts";
 import type { MeshEdit } from "../sim/mshedit.ts";
@@ -437,10 +438,13 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
     ? { geometry: !!s.nonlinear!.geometry || !!s.nonlinear!.plasticity, plasticity: !!s.nonlinear!.plasticity, increments: inc.increments, incMin: inc.min, incMax: inc.max }
     : s.analysis === "dynamic" && s.nonlinear?.plasticity ? { geometry: false, plasticity: true, increments: 1 } : undefined;
   const m = s.material;
-  if (nl?.plasticity && !(m.yield! > 0)) throw new Error("Plasticidade: indique a tensão de cedência do material");
-  const curve = nl?.plasticity ? m.plasticCurve : undefined;
+  const modelErr = validateModels(m.models)[0];
+  if (modelErr) throw new Error(`Material ${m.name}: ${modelErr}`);
+  const ownPlastic = !!(m.models?.plastic || m.models?.deformation || m.models?.hyperelastic);
+  if (nl?.plasticity && !ownPlastic && !(m.yield! > 0)) throw new Error("Plasticidade: indique a tensão de cedência do material");
+  const curve = nl?.plasticity && !ownPlastic ? m.plasticCurve : undefined;
   if (curve?.length) { const e = plasticCurveErrors(m); if (e.length) throw new Error(`Plasticidade: ${e[0]}`); }
-  else if (nl?.plasticity && !(m.tangent! >= 0 && m.tangent! < m.E)) throw new Error("Plasticidade: o módulo tangente tem de estar entre 0 e E");
+  else if (nl?.plasticity && !ownPlastic && !(m.tangent! >= 0 && m.tangent! < m.E)) throw new Error("Plasticidade: o módulo tangente tem de estar entre 0 e E");
   if (inc && s.solver === "code_aster" && (s.nonlinear?.incMin !== undefined || s.nonlinear?.incMax !== undefined)) report.warnings.push("code_aster: os incrementos mínimo e máximo são do CalculiX; o code_aster subdivide sozinho o incremento que falha (até 4⁵ vezes)");
   if (s.solver === "openradioss" && s.analysis !== "dynamic") throw new Error("OpenRadioss: escolha a análise «Dinâmica transitória» (explícita)");
   // dinâmica: duração, passo, amplitude e Rayleigh resolvidos
@@ -482,7 +486,7 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
     hypotheses: [
       analysisHyp,
       ...(solidLaminate ? [`Laminado sólido: ${solidLaminate.plies.length} camadas ortotrópicas em z a partir de z = ${solidLaminate.z0} mm (${solidLaminate.plies.map((p) => `${p.theta}°/${p.t}`).join(", ")}); cada elemento fica na camada do seu centroide`] : []),
-      `Material: ${m.name} (E = ${m.E} MPa, ν = ${m.nu}${thermal ? `, k = ${m.k} W/(m·K)` : `, ρ = ${m.density} g/cm³`}${nl?.plasticity ? `, σy = ${m.yield} MPa, ${curve?.length ? `curva σ–εp com ${curve.length} pontos até ${curve[curve.length - 1][0]} MPa (plástico perfeito depois)` : `Et = ${m.tangent} MPa`}` : ""})${m.source ? ` — ${m.source}` : ""}`,
+      `Material: ${m.name} (E = ${m.E} MPa, ν = ${m.nu}${thermal ? `, k = ${m.k} W/(m·K)` : `, ρ = ${m.density} g/cm³`}${nl?.plasticity && !ownPlastic ? `, σy = ${m.yield} MPa, ${curve?.length ? `curva σ–εp com ${curve.length} pontos até ${curve[curve.length - 1][0]} MPa (plástico perfeito depois)` : `Et = ${m.tangent} MPa`}` : ""}${modelsSummary(m.models) ? `; leis avançadas: ${modelsSummary(m.models)}` : ""})${m.source ? ` — ${m.source}` : ""}`,
       meshHyp,
       ...(edits.length ? [`Malha editada à mão: ${pl(edits.filter((e) => e.kind === "move").length, "nó movido", "nós movidos")}, ${pl(edits.filter((e) => e.kind === "delete").length, "apagamento", "apagamentos")} de elementos — as faces e arestas das cargas/apoios que deixam de ser fronteira saem dos grupos; confirmar na pré-visualização`] : []),
       ...(geo.note ? [geo.note] : []),

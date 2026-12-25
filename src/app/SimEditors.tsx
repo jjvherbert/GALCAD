@@ -1,4 +1,5 @@
 // Editores de pré-processamento do painel de simulação: FEM (cargas, conjuntos, dinâmica, malha, montagem) e CFD.
+import { hasModels, modelsSummary } from "../doc/material-model.ts";
 import { useEffect, useState } from "preact/hooks";
 import type { Expr, TopoRef } from "../doc/types.ts";
 import { type CfdStudy, type FemDynamic, type FemLoad, type LoadCsys, type FemSet, type FemStudy, type MeshEditSpec, type MeshSeed, type Probe, type SimMesh, SIM_FLUIDS, loadEdges, loadFaces, loadTargetSummary, setKind, staticIncrements } from "../doc/study.ts";
@@ -93,6 +94,9 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
   const setLoad = (i: number, l: FemLoad) => up({ loads: s.loads.map((x, k) => (k === i ? l : x)) });
   const m = s.material;
   const curve = m.plasticCurve?.length ? m.plasticCurve : undefined;
+  // com leis avançadas (Material…), os escalares são só representativos: não se editam aqui
+  const adv = hasModels(m.models);
+  const advTitle = adv ? "Valor representativo das leis avançadas: altere em «Material…»" : undefined;
   // Só uma condição aberta de cada vez: a focada (−1 = todas fechadas), a que está a escolher faces, ou a única.
   const sf = st.simFocus?.kind !== "partition" ? st.simFocus : null;
   const pm = /^load(?:Edge|pt|cp)?(\d+)$/.exec(st.pickTarget?.field ?? "");
@@ -134,18 +138,19 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
           <button class="small" title="Escolher, atribuir e gerir materiais" onClick={() => store.set({ showMaterials: true, materialTarget: null })}>Material…</button>
         </div>
         <div class="row3">
-          <Field label="Módulo de Young E (MPa)"><NumInput value={m.E} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, E: v } })} /></Field>
-          <Field label="Coeficiente de Poisson ν"><NumInput value={m.nu} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, nu: v } })} /></Field>
-          <Field label="Massa volúmica ρ (g/cm³)"><NumInput value={m.density} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, density: v } })} /></Field>
+          <Field label="Módulo de Young E (MPa)"><NumInput value={m.E} readOnly={adv} title={advTitle} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, E: v } })} /></Field>
+          <Field label="Coeficiente de Poisson ν"><NumInput value={m.nu} readOnly={adv} title={advTitle} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, nu: v } })} /></Field>
+          <Field label="Massa volúmica ρ (g/cm³)"><NumInput value={m.density} readOnly={adv} title={advTitle} onValue={(v) => up({ material: { ...m, name: "Personalizado", source: undefined, density: v } })} /></Field>
         </div>
         <div class="row3">
-          <Field label="Condutividade (W/(m·K))"><NumInput value={m.k} onValue={(v) => up({ material: { ...m, k: v } })} /></Field>
-          <Field label="Tensão de cedência (MPa)"><NumInput value={m.yield} readOnly={!!curve} title={curve ? "Primeiro ponto da curva plástica: altere em «Material…»" : undefined} onValue={(v) => up({ material: { ...m, yield: v } })} /></Field>
+          <Field label="Condutividade (W/(m·K))"><NumInput value={m.k} readOnly={!!m.models?.conductivity} title={m.models?.conductivity ? advTitle : undefined} onValue={(v) => up({ material: { ...m, k: v } })} /></Field>
+          <Field label="Tensão de cedência (MPa)"><NumInput value={m.yield} readOnly={!!curve || adv} title={curve ? "Primeiro ponto da curva plástica: altere em «Material…»" : advTitle} onValue={(v) => up({ material: { ...m, yield: v } })} /></Field>
           {curve
             ? <Field label="Endurecimento"><input value={`curva ${curve.length} pts`} readOnly title="Curva σ–εp do material: altere em «Material…»" /></Field>
-            : <Field label="Módulo tangente (MPa)"><NumInput value={m.tangent} onValue={(v) => up({ material: { ...m, tangent: v } })} /></Field>}
+            : <Field label="Módulo tangente (MPa)"><NumInput value={m.tangent} readOnly={adv} title={advTitle} onValue={(v) => up({ material: { ...m, tangent: v } })} /></Field>}
         </div>
-        {s.nonlinear?.plasticity && (curve
+        {adv && <p class="field-hint">Leis avançadas: {modelsSummary(m.models)}. Editam-se em «Material…»; os valores acima são representativos.</p>}
+        {s.nonlinear?.plasticity && !m.models?.plastic && !m.models?.hyperelastic && !m.models?.deformation && (curve
           ? <p class="field-hint">Curva σ–εp de {curve[0][0]} a {curve[curve.length - 1][0]} MPa; plástico perfeito depois do último. Edita-se em «Material…».</p>
           : <p class="field-hint">Módulo tangente de referência aproximado (≈ E/100). Se a plasticidade for decisiva, use a curva do certificado em «Material…».</p>)}
         {m.name === "Personalizado" && <p class="field-hint">Valores alterados aqui só valem neste estudo. Para os reutilizar, guarde-os em «Material…».</p>}
