@@ -245,7 +245,7 @@ Referência do ciclo (J2, deformação logarítmica, Et = E·H/(E + H)): no fim 
 
 ## Propriedades de contacto por par (Gmsh + CalculiX)
 
-**O que mudou.** O contacto passa a ter propriedades com nome, reutilizáveis, ao estilo do Abaqus: comportamento normal linear (K), «rígido» (é a mesma penalidade linear com K alto, não o HARD verdadeiro, que o ccx 2.23 converte em linear), exponencial (c0, p0) e tabelado (pressão–penetração); tangencial sem atrito, com atrito (μ e rigidez de aderência) ou rugoso (μ = 1000, porque o ccx ignora o ROUGH). O colado é sempre `*TIE`. Cada par escolhe a propriedade, troca mestra/escrava, face a face ou nó a face, SMALL SLIDING (só nó a face; o ccx ignora-o face a face), ADJUST e CLEARANCE. O contacto global antigo gera o mesmo deck de antes.
+**O que mudou.** O contacto passa a ter propriedades com nome, reutilizáveis, ao estilo do Abaqus: comportamento normal linear (K), «rígido» (é a mesma penalidade linear com K alto, não o HARD verdadeiro, que o ccx 2.23 converte em linear), exponencial (c0, p0) e tabelado (pressão–penetração); tangencial sem atrito, com atrito (μ e rigidez de aderência) ou rugoso (μ = 1000, porque o ccx ignora o ROUGH). O colado é sempre `*TIE`. Cada par escolhe a propriedade, troca mestra/escrava, face a face ou nó a face, SMALL SLIDING (só nó a face; o ccx ignora-o face a face), ADJUST e CLEARANCE (só face a face: o ccx 2.23 ignora-o nó a face em silêncio, por isso não se escreve e o solver avisa). O contacto global antigo gera o mesmo deck de antes.
 
 **Caso.** Bloco de base 40 × 40 × 10 mm encastrado na face de baixo; bloco 20 × 20 × 10 mm por cima (face a face com a base), com pressão p = 10 MPa na face de cima e ux = uy = 0 nessa face. Propriedade com penalidade linear K = 100 MPa/mm, sem atrito. A mola de contacto em série com os blocos acrescenta uma interpenetração p/K = 0,1 mm ao deslocamento do colado. Malha de 4 mm, ordem 1. Gmsh 4.15.2 e ccx 2.23 locais, 2026-12-25 (`tests/sim-assembly.test.ts`, «penalidade linear»).
 
@@ -255,11 +255,13 @@ Referência do ciclo (J2, deformação logarítmica, Et = E·H/(E + H)): no fim 
 | Linear, face a face | 0,100054 | +0,05 % | ±2 % |
 | Tabelada (0;0)–(1000;10), face a face | 0,100054 | +0,05 % | ±2 % |
 | Linear, nó a face | 0,125786 | +25,8 % | ±30 % |
+| Linear, face a face, CLEARANCE 0,05 (faces a tocar) | 0,150054 | folga + p/K = 0,15: +0,04 % | ±2 % |
 
 Ensaios à parte com dois cubos C3D8 de 1 mm e o ccx diretamente: linear K = 1e4, penetração analítica 0,04 → face a face 0,03995, nó a face 0,04024; tabelada nó a face −4,3407e-2 contra face a face −4,3412e-2; exponencial nó a face −1,8502e-2.
 
+- Com CLEARANCE 0,05 nó a face o ccx dá os mesmos 0,125786 de sem folga (escrava em faces ou em nós): ignora o `*CLEARANCE`. Por isso o diálogo desliga a folga imposta nó a face e o solver avisa e não a escreve.
 - Nó a face dá +26 % com tetraedros lineares, o mesmo com ordem 2 e +19 % com mestra e escrava trocadas: o ccx reparte a área pelos nós escravos de forma aproximada. O teste só exige a ordem de grandeza. Para ler a pressão de contacto, usar face a face.
-- Não verificado: exponencial face a face (o ccx 2.23 termina com rc = 201 no caso dos cubos, e o diálogo avisa); CLEARANCE por par com o solver (o ensaio no modelo flutuante deu rc = 201, inconclusivo; a folga medida pela deteção continua verificada no caso do pino); valor da força de atrito com a rigidez de aderência escolhida; ADJUST só comparado com o caso em contacto (nó a face −4,3725e-2, face a face −4,3430e-2, contra −4,3707e-2).
+- Não verificado: exponencial face a face (o ccx 2.23 termina com rc = 201 no caso dos cubos, e o diálogo avisa); valor da força de atrito com a rigidez de aderência escolhida; ADJUST só comparado com o caso em contacto (nó a face −4,3725e-2, face a face −4,3430e-2, contra −4,3707e-2).
 - Fora do CalculiX 2.23 e não oferecidos: MORTAR (fica pendurado), LINEAR MORTAR e PRESSURE-OVERCLOSURE=TIED (rc = 201), contacto geral (`*CONTACT INCLUSIONS`), amortecimento/estabilização, coesão e dano.
 
 ## O que falta para "uso profissional"

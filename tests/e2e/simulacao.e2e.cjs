@@ -478,6 +478,15 @@ async function main() {
       await pd.locator("text=Formulação").first().waitFor({ timeout: 10000 }).catch(() => {});
       const pdt = (await pd.textContent()).replace(/\s+/g, " ");
       check("montagem: ⚙ abre o par com mestra/escrava e formulação", /Mestra:/.test(pdt0) && /Escrava:/.test(pdt0) && /ADJUST=NO/.test(pdt0) && !/Formulação/.test(pdt0) && /Formulação/.test(pdt) && /SMALL SLIDING/.test(pdt), pdt.slice(0, 300));
+      // folga imposta: face a face liga-se; nó a face fica desligada (o ccx ignora o *CLEARANCE) e diz porquê
+      const clr = pd.locator("label.check:has-text('CLEARANCE') input");
+      await clr.check();
+      await pd.locator("text=Folga imposta (mm)").waitFor({ timeout: 10000 }).catch(() => {});
+      const clrOn = (await pd.locator("text=Folga imposta (mm)").count()) === 1;
+      await pd.locator("select:has(option[value=n2s])").selectOption("n2s");
+      await p.waitForFunction(() => document.querySelector("[role=dialog][aria-label='Par de contacto'] label.check:has(input:disabled)")?.textContent?.includes("CLEARANCE"), null, { timeout: 10000 }).catch(() => {});
+      const n2sT = (await pd.textContent()).replace(/\s+/g, " ");
+      check("montagem: folga imposta só face a face (desligada nó a face, com o motivo)", clrOn && (await clr.isDisabled()) && !(await clr.isChecked()) && /Folga imposta só face a face/.test(n2sT) && !/Folga imposta \(mm\)/.test(n2sT), n2sT.slice(0, 300));
       await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao-contacto-par.png") });
       await pd.locator("button:has-text('Repor por omissão')").click();
       await p.keyboard.press("Escape");

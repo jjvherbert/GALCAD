@@ -261,7 +261,10 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
       // mais a folga quando ela é procurada (search > 0) ou a face é curva — sem folga procurada as planas ficam como sempre
       const base = s.contact?.tolerance ?? Math.max(0.01, (p.curved ? 0.25 : 0.05) * c.mesh.size);
       const tolerance = base + (search > 0 || p.curved ? Math.max(0, p.gap) : 0);
-      const gap = st.clearance !== undefined && pr.kind === "contact" ? (imposed++, { gap: st.clearance })
+      // o ccx 2.23 só aplica o *CLEARANCE face a face (nó a face ignora-o em silêncio): não se escreve e avisa-se
+      const lost = st.clearance !== undefined && pr.kind === "contact" && st.formulation === "n2s";
+      if (lost) report.warnings.push(`Par ${p.key}: folga imposta ignorada — o CalculiX só a aplica face a face`);
+      const gap = st.clearance !== undefined && pr.kind === "contact" && !lost ? (imposed++, { gap: st.clearance })
         : search > 0 && p.uniform && Math.abs(p.gap) > 1e-6 ? { gap: p.gap } : {};
       c.groups[`${nm}_S`] = [faces[sl].tag];
       c.groups[`${nm}_M`] = [faces[ms].tag];

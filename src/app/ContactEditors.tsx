@@ -131,6 +131,7 @@ export function ContactPairDialog({ c, pairKey, master, slave, set, onClose }: {
   const patch = (p: Partial<ContactPairSettings>) => {
     const next = Object.fromEntries(Object.entries({ ...s, ...p }).filter(([k, v]) => v !== undefined && (v !== false || k === "adjust"))) as ContactPairSettings;
     if (next.formulation !== "n2s") delete next.smallSliding;
+    else delete next.clearance;
     if (next.formulation === "s2s") delete next.formulation;
     const pairs = { ...c.pairs };
     if (Object.keys(next).length) pairs[pairKey] = next; else delete pairs[pairKey];
@@ -155,8 +156,10 @@ export function ContactPairDialog({ c, pairKey, master, slave, set, onClose }: {
         <Field label="ADJUST (mm)" hint="Aproxima os nós escravos até esta distância antes do cálculo. 0 = desligado.">
           <NumInput value={typeof s.adjust === "number" ? s.adjust : 0} onValue={(v) => patch({ adjust: v > 0 ? v : undefined })} />
         </Field>
-        <Check label="Impor folga inicial (*CLEARANCE)" value={s.clearance !== undefined} onChange={(v) => patch({ clearance: v ? 0 : undefined })} title="Substitui a folga medida na geometria." />
-        {s.clearance !== undefined && <Field label="Folga imposta (mm)" hint="0 = faces a tocar."><NumInput value={s.clearance} onValue={(v) => patch({ clearance: Math.max(0, v) })} /></Field>}
+        <Check label="Impor folga inicial (*CLEARANCE)" value={!n2s && s.clearance !== undefined} disabled={n2s} onChange={(v) => patch({ clearance: v ? 0 : undefined })}
+          title={n2s ? "Só face a face: o CalculiX ignora-a nó a face." : "Substitui a folga medida na geometria."} />
+        {n2s && <p class="field-hint">Folga imposta só face a face.</p>}
+        {!n2s && s.clearance !== undefined && <Field label="Folga imposta (mm)" hint="0 = faces a tocar."><NumInput value={s.clearance} onValue={(v) => patch({ clearance: Math.max(0, v) })} /></Field>}
       </>}
       {prop?.kind === "tied" && (
         <Check label="Não mover os nós escravos (ADJUST=NO)" value={s.adjust === false} onChange={(v) => patch({ adjust: v ? false : undefined })}

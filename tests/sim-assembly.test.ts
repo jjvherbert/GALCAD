@@ -181,8 +181,12 @@ test("CalculiX: propriedade de contacto com penalidade linear — a interpenetra
   const s2s = await topUz({ mode: "bonded", properties: props, default: "lin" });
   const n2s = await topUz({ mode: "bonded", properties: props, default: "lin", pairs: { [key]: { formulation: "n2s" } } });
   const tab = await topUz({ mode: "bonded", properties: props, default: "tab" });
-  console.log(`penalidade linear K = ${K}: p/K = ${p / K}; colado ${bonded}; face a face ${bonded - s2s}; nó a face ${bonded - n2s}; tabelada ${bonded - tab}`);
+  // folga imposta 0,05 com as faces a tocar: face a face o topo desce mais a folga (gap + p/K)
+  const gap = 0.05;
+  const s2sGap = await topUz({ mode: "bonded", properties: props, default: "lin", pairs: { [key]: { clearance: gap } } });
+  console.log(`penalidade linear K = ${K}: p/K = ${p / K}; colado ${bonded}; face a face ${bonded - s2s}; nó a face ${bonded - n2s}; tabelada ${bonded - tab}; face a face com folga ${gap}: ${bonded - s2sGap}`);
   near(bonded - s2s, p / K, 0.02);
+  near(bonded - s2sGap, gap + p / K, 0.02);
   // Nó a face: o CalculiX reparte a área pelos nós escravos de forma aproximada —
   // dá +26 % aqui (igual com ordem 2; +19 % com mestra/escrava trocadas). Só se exige a ordem de grandeza.
   near(bonded - n2s, p / K, 0.3);
@@ -216,21 +220,26 @@ test("contacto por par: propriedade própria, troca mestre/escravo, nó a face e
   const fix = [{ kind: "fixed" as const, faces: [{ kind: "face" as const, name: `c1/${F.x0}` }, { kind: "face" as const, name: `c2/${F.x0}` }] }];
   const caseOf = async (contact: FemStudy["contact"]) => {
     const { r } = await solve(pr, fem({ contact, loads: fix }));
-    return { c: r.case as FemCase, r };
+    return { c: r.case as FemCase, r, w: r.warnings };
   };
   const base = await caseOf(undefined);
   const s0 = base.c.faces.find((f) => f.tag === base.c.groups.T1_S[0])!.name, m0 = base.c.faces.find((f) => f.tag === base.c.groups.T1_M[0])!.name;
   const props = [{ id: "p1", name: "Aço-aço", kind: "contact" as const, normal: { kind: "tabular" as const, table: [[0, 0], [400, 0.04]] as [number, number][] }, tangent: { kind: "friction" as const, mu: 0.15, stick: 2000 } }];
   // propriedade própria + afinação do par
-  const { c } = await caseOf({ mode: "bonded", properties: props, pairs: { [key]: { property: "p1", swap: true, formulation: "n2s", smallSliding: true, adjust: 0.02, clearance: 0.01 } } });
+  const { c, w } = await caseOf({ mode: "bonded", properties: props, pairs: { [key]: { property: "p1", swap: true, formulation: "n2s", smallSliding: true, adjust: 0.02, clearance: 0.01 } } });
   assert.equal(c.ties!.length, 1);
   const t = c.ties![0];
   assert.deepEqual([t.kind, t.mu, t.stick, t.normal, t.formulation, t.smallSliding, t.adjust, t.gap, t.interaction],
-    ["contact", 0.15, 2000, props[0].normal, "n2s", true, 0.02, 0.01, "SI_P1"]);
+    ["contact", 0.15, 2000, props[0].normal, "n2s", true, 0.02, undefined, "SI_P1"]);
+  // folga imposta nó a face: o ccx ignora-a, por isso não se escreve e fica um aviso; face a face segue
+  assert.ok(w.some((x) => /folga imposta ignorada/.test(x)), w.join("\n"));
+  assert.ok(!c.hypotheses.some((h) => /folga imposta/.test(h)));
+  const g = await caseOf({ mode: "bonded", properties: props, pairs: { [key]: { property: "p1", clearance: 0.01 } } });
+  assert.deepEqual([g.c.ties![0].gap, g.w.some((x) => /folga imposta ignorada/.test(x))], [0.01, false]);
+  assert.ok(g.c.hypotheses.some((h) => /folga imposta \(\*CLEARANCE\)/.test(h)));
   // troca: o escravo passa a ser o antigo mestre
   assert.deepEqual([c.faces.find((f) => f.tag === c.groups.T1_S[0])!.name, c.faces.find((f) => f.tag === c.groups.T1_M[0])!.name], [m0, s0]);
   assert.ok(c.hypotheses.some((h) => /«Aço-aço» \(tabelada \(2 pontos\), atrito μ = 0.15\) em 1 par/.test(h)), c.hypotheses.join("\n"));
-  assert.ok(c.hypotheses.some((h) => /folga imposta \(\*CLEARANCE\)/.test(h)));
   // o texto do deck para estes campos do caso é verificado opção a opção em tests/sanitize-solvers.test.ts
   // propriedade de origem no par: colado com ADJUST=NO
   const tied = await caseOf({ mode: "friction", pairs: { [key]: { property: "bonded", adjust: false } } });
