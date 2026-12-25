@@ -4,6 +4,7 @@ import { type Msh, NODES_PER, elementsOf, faceBlocks, shellBlocks, solidBlocks }
 import { FACES, SOLIDS, faceIntegrals } from "./elements.ts";
 import { FAILURE_MODES, plyDirections, plyStressFailure, splitPlies } from "./laminate.ts";
 import type { Metric } from "./convergence.ts";
+import { VOLUME_NPE, type VolumePayload, volumePayload } from "./post-volume.ts";
 
 export interface FrdBlock {
   name: string;
@@ -127,6 +128,27 @@ export interface FemResult {
   /** Vários passos de carga: o deslocamento máx. (mm) e a tensão máx. na superfície (MPa) no fim de cada passo calculado. */
   steps?: { name: string; maxU: number; vmMax?: number }[];
   hypotheses: string[];
+  /** Malha de volume com os campos em todos os nós (secções, isosuperfícies, gráficos ao longo de um caminho); só sólidos estáticos, térmicos e dinâmicos. */
+  volume?: VolumePayload;
+}
+
+/** Deslocamentos da dinâmica guardados no volume: até este número de valores (nós × 3 × instantes). */
+const VOLUME_DISP_BUDGET = 6e6;
+
+/**
+ * Nós da malha de volume: os da superfície (pela ordem de `order`) e depois os restantes nós dos sólidos.
+ * Sem volume (casca, ou elementos que não são tetraedros/hexaedros) devolve undefined.
+ */
+function volumeNodes(m: Msh, bodies: FemCase["bodies"], index: Map<number, number>, order: number[]): { vorder: number[]; vindex: Map<number, number> } | undefined {
+  try {
+    const blocks = solidBlocks(m, bodies);
+    if (!blocks.length || blocks.some((b) => !VOLUME_NPE[b.type])) return undefined;
+    const vorder = order.slice(), vindex = new Map(index);
+    for (const b of blocks) for (const t of b.conn) if (!vindex.has(t)) { vindex.set(t, vorder.length); vorder.push(t); }
+    return { vorder, vindex };
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -393,7 +415,14 @@ export function femResultFrom(c: FemCase, m: Msh, blocks: FrdBlock[], d: ReturnT
   // superfície exterior: faces dos elementos (cantos) usadas uma só vez, em triângulos com a normal para fora
   const { positions, triangles, index } = exteriorSurface(m, c.bodies, !!c.shell);
   const order = [...index.keys()];
-  const field = (b: FrdBlock | undefined, f: (v: number[]) => number) => order.map((t) => { const v = b?.data.get(t); return v ? f(v) : 0; });
+  // os campos calculam-se em todos os nós dos sólidos (superfície primeiro); a superfície fica com a fatia
+  // inicial e o vetor completo guarda-se em `full` para a malha de volume
+  const vol = !c.shell && (c.analysis === "static" || c.analysis === "thermal" || c.analysis === "dynamic") ? volumeNodes(m, c.bodies, index, order) : undefined;
+  const vorder = vol?.vorder ?? order;
+  const full = new WeakMap<number[], number[]>();
+  const surf = (all: number[]) => { if (all.length === order.length) return all; const s = all.slice(0, order.length); full.set(s, all); return s; };
+  const surfVec = (all: number[]) => { if (all.length === 3 * order.length) return all; const s = all.slice(0, 3 * order.length); full.set(s, all); return s; };
+  const field = (b: FrdBlock | undefined, f: (v: number[]) => number) => surf(vorder.map((t) => { const v = b?.data.get(t); return v ? f(v) : 0; }));
   const fields: FemResult["fields"] = [];
   const displacements: FemResult["displacements"] = [];
   const allDisp = r.blocks.filter((b) => b.name === "DISP");
@@ -417,7 +446,8 @@ export function femResultFrom(c: FemCase, m: Msh, blocks: FrdBlock[], d: ReturnT
       for (const e of elementsOf(p.blocks)) for (const n of e.nodes) yieldAt.set(n, Math.min(yieldAt.get(n) ?? Infinity, p.material.yield));
     }
     if (!yieldAt.size) return;
-    const values = order.map((t, i) => { const y = yieldAt.get(t); return y === undefined || vm[i] <= 0 ? FS_FIELD_CAP : Math.min(FS_FIELD_CAP, y / vm[i]); });
+    const all = full.get(vm) ?? vm, ids = all.length === vorder.length ? vorder : order;
+    const values = surf(ids.map((t, i) => { const y = yieldAt.get(t); return y === undefined || all[i] <= 0 ? FS_FIELD_CAP : Math.min(FS_FIELD_CAP, y / all[i]); }));
     fields.push({ name: "Fator de segurança (cedência)", unit: "", values, reverse: true });
   };
   const stressSummary = (sb: FrdBlock[], label: string, withSafety: boolean) => {
@@ -466,18 +496,20 @@ export function femResultFrom(c: FemCase, m: Msh, blocks: FrdBlock[], d: ReturnT
     const umaxT = frames.map((b) => [...b.data.values()].reduce((mx, v) => Math.max(mx, Math.hypot(v[0], v[1], v[2])), 0));
     const peak = umaxT.reduce((k, v, i) => (v > umaxT[k] ? i : k), 0);
     // envolventes no tempo (máximo em cada nó da superfície)
-    const env = order.map(() => 0), vmEnv = order.map(() => 0);
+    const env = vorder.map(() => 0), vmEnv = vorder.map(() => 0);
     let hasS = false;
     for (const b of frames) {
-      order.forEach((t, i) => { const v = b.data.get(t); if (v) env[i] = Math.max(env[i], Math.hypot(v[0], v[1], v[2])); });
+      vorder.forEach((t, i) => { const v = b.data.get(t); if (v) env[i] = Math.max(env[i], Math.hypot(v[0], v[1], v[2])); });
       const sB = atTime("STRESS", b.value) ?? atTime("VMIS", b.value);
-      if (sB) { hasS = true; order.forEach((t, i) => { const v = sB.data.get(t); if (v) vmEnv[i] = Math.max(vmEnv[i], sB.name === "VMIS" ? v[0] : vmOf(v)); }); }
+      if (sB) { hasS = true; vorder.forEach((t, i) => { const v = sB.data.get(t); if (v) vmEnv[i] = Math.max(vmEnv[i], sB.name === "VMIS" ? v[0] : vmOf(v)); }); }
     }
-    fields.push({ name: "Deslocamento máx. no tempo", unit: "mm", values: env });
-    if (hasS) { fields.push({ name: "Tensão de von Mises máx. no tempo", unit: "MPa", values: vmEnv }); if (!plastic) safetyField(vmEnv); }
+    fields.push({ name: "Deslocamento máx. no tempo", unit: "mm", values: surf(env) });
+    if (hasS) { const vmS = surf(vmEnv); fields.push({ name: "Tensão de von Mises máx. no tempo", unit: "MPa", values: vmS }); if (!plastic) safetyField(vmS); }
     // deformadas: até 24 instantes espaçados, mais o do pico
     const pick = [...new Set([...Array.from({ length: Math.min(24, frames.length) }, (_, i) => Math.round((i * (frames.length - 1)) / Math.max(1, Math.min(24, frames.length) - 1))), peak])].sort((a, b) => a - b);
-    for (const i of pick) displacements.push({ label: `t = ${(times[i] * 1e3).toPrecision(4)} ms${i === peak ? " (pico)" : ""}`, values: order.flatMap((t) => frames[i].data.get(t)?.slice(0, 3) ?? [0, 0, 0]) });
+    // no volume, só se couberem no orçamento (senão as secções ficam sem deformada)
+    const dIds = vorder.length * 3 * pick.length <= VOLUME_DISP_BUDGET ? vorder : order;
+    for (const i of pick) displacements.push({ label: `t = ${(times[i] * 1e3).toPrecision(4)} ms${i === peak ? " (pico)" : ""}`, values: surfVec(dIds.flatMap((t) => frames[i].data.get(t)?.slice(0, 3) ?? [0, 0, 0])) });
     timeHistory = { times, series: [{ key: "umax", label: "Deslocamento máx.", unit: "mm", values: umaxT }] };
     summary.push(["Deslocamento máx. (pico)", `${umaxT[peak]?.toFixed(4) ?? "—"} mm em t = ${((times[peak] ?? 0) * 1e3).toPrecision(4)} ms`]);
     metrics.push({ key: "umax", label: "Deslocamento máx. (pico)", unit: "mm", value: umaxT[peak] ?? NaN }, { key: "tpeak", label: "Instante do pico", unit: "s", value: times[peak] ?? NaN });
@@ -493,7 +525,7 @@ export function femResultFrom(c: FemCase, m: Msh, blocks: FrdBlock[], d: ReturnT
     metrics.push({ key: "tmin", label: "Temperatura mín.", unit: "°C", value: lo }, { key: "tmax", label: "Temperatura máx.", unit: "°C", value: hi });
   } else {
     disp.forEach((b, k) => {
-      const vals = order.flatMap((t) => b.data.get(t)?.slice(0, 3) ?? [0, 0, 0]);
+      const vals = surfVec(vorder.flatMap((t) => b.data.get(t)?.slice(0, 3) ?? [0, 0, 0]));
       const label = c.analysis === "modal" ? `Modo ${k + 1}${d.frequencies[k] !== undefined ? ` — ${d.frequencies[k].toFixed(2)} Hz` : ""}`
         : c.analysis === "buckling" ? `Modo ${k + 1}${d.buckling[k] !== undefined ? ` — fator ${d.buckling[k].toFixed(3)}` : ""}` : "Deformada";
       displacements.push({ label, values: vals });
@@ -640,5 +672,12 @@ export function femResultFrom(c: FemCase, m: Msh, blocks: FrdBlock[], d: ReturnT
   }
   const isLocal = (g: string) => c.loads.some((l) => l.kind === "displacement" && l.group === g && !!l.csys);
   if (groupReactions.length > 1) for (const g of groupReactions) if (!isLocal(g.group)) summary.push([`Reação ${g.group} (N)`, g.f.map((x) => (x === null ? "—" : x.toFixed(2))).join(" · ")]);
-  return { analysis: c.analysis, positions, triangles, fields, displacements, frequencies: d.frequencies, buckling: d.buckling, reactions: d.reactions, groupReactions, summary, metrics, history, timeHistory, ...(steps ? { steps } : {}), hypotheses: c.hypotheses };
+  let volume: VolumePayload | undefined;
+  if (vol) {
+    const coords = new Float64Array(3 * vorder.length);
+    vorder.forEach((t, i) => { const x = m.nodes.get(t); if (x) { coords[3 * i] = x[0]; coords[3 * i + 1] = x[1]; coords[3 * i + 2] = x[2]; } });
+    const elems = [...elementsOf(solidBlocks(m, c.bodies))].map((e) => ({ type: e.type, nodes: e.nodes.map((t) => vol.vindex.get(t)!) }));
+    volume = volumePayload(coords, elems, fields.map((f) => full.get(f.values) ?? (vorder === order ? f.values : null)), displacements.map((u) => full.get(u.values) ?? (vorder === order ? u.values : null)));
+  }
+  return { analysis: c.analysis, positions, triangles, fields, displacements, frequencies: d.frequencies, buckling: d.buckling, reactions: d.reactions, groupReactions, summary, metrics, history, timeHistory, ...(steps ? { steps } : {}), hypotheses: c.hypotheses, ...(volume ? { volume } : {}) };
 }

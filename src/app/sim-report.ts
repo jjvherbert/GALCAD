@@ -9,6 +9,9 @@ import { type RunResult, resultView } from "./sim-client.ts";
 import { commandViewport } from "./commands.ts";
 import { buildReport, fieldExtremes, type ReportData, type ReportField } from "../sim/report.ts";
 import { fmt } from "../sim/convreport.ts";
+import { colourField } from "../sim/result.ts";
+import { samplePath } from "../sim/post-volume.ts";
+import { pathOf, volumeOf } from "./sim-post.ts";
 
 const ANALYSIS: Record<FemStudy["analysis"], string> = { static: "Estática", modal: "Modal", buckling: "Encurvadura", dynamic: "Dinâmica", thermal: "Térmica" };
 const SOLVER: Record<string, string> = { calculix: "CalculiX", code_aster: "code_aster", openradioss: "OpenRadioss" };
@@ -45,6 +48,18 @@ export function loadRow(l: FemLoad): { kind: string; target: string; value: stri
   return { kind: (l as { kind: string }).kind, target, value: "—" };
 }
 
+/** Gráfico do caminho definido no painel de resultados (campo da cor), se houver. */
+function pathData(r: RunResult): ReportData["path"] {
+  const sv = store.state.simView, p = sv.post?.path, view = resultView(r), m = volumeOf(r);
+  if (!p || !view || !m) return undefined;
+  const field = colourField(view, sv);
+  const fa = field === null ? null : m.fields[field];
+  if (field === null || !fa) return undefined;
+  const loc = pathOf(m, p);
+  const f = view.fields[field];
+  return { field: f.name, unit: f.unit, a: p.a, b: p.b, length: loc.length, dist: Array.from(loc.dist), values: Array.from(samplePath(m, loc, fa)) };
+}
+
 /** Dados do relatório a partir do resultado e do estudo; `null` sem resultados. */
 export function reportData(screenshot?: string): ReportData | null {
   const sr = store.state.simResult;
@@ -58,6 +73,7 @@ export function reportData(screenshot?: string): ReportData | null {
   if (view) view.fields.forEach((_, i) => { const x = fieldExtremes(view, i, hidden); if (x) fields.push(x); });
   const q = r.quality;
   const type = q ? Object.entries(q.types).filter(([, n]) => n > 0).map(([t]) => ELEMENT[t] ?? t).join(", ") : "";
+  const path = pathData(r);
   const conv = r.convergence?.rows.map((x) => `${x.label}: GCI ${fmt(x.gci.gciFine * 100, 3)} % (${x.gci.behaviour ?? "—"})`);
   return {
     project: store.state.fileName || "Projeto",
@@ -77,6 +93,7 @@ export function reportData(screenshot?: string): ReportData | null {
     warnings: r.warnings,
     ...(conv?.length ? { convergence: conv } : {}),
     limitations: r.hypotheses,
+    ...(path ? { path } : {}),
     ...(screenshot ? { screenshot } : {}),
   };
 }

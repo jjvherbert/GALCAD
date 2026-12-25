@@ -335,7 +335,7 @@ F  C10a → C10e → C10b → C10c → C10d (Opus) → C10f (Sonnet)  ∥  C10b�
     - P1b «Totalmente definir sketch» e barra de ações de contexto junto à seleção (`feat/sketch-fully-define` · Opus no solver, Sonnet na barra);
     - P1c topologia virtual: juntar faces pequenas só para a malha (`feat/mesh-virtual-topology` · Opus) — **feito (#335)**;
     - P1d contactos completos: faces curvas, folga inicial, deteção automática com pré-visualização (`feat/fem-contact-*` · Opus);
-    - P1e pós-processamento: relatório HTML/PDF **feito** (`feat/post-report`, «Relatório…»); por fazer: secções, isosuperfícies e gráficos ao longo de um caminho (`feat/post-*` · Opus nos dados, Sonnet na UI);
+    - P1e pós-processamento **feito**: relatório HTML/PDF (`feat/post-report`, «Relatório…»); secção por um plano, isosuperfície e gráfico ao longo de um caminho com CSV e no relatório (`feat/post-sections`, painéis «Secção», «Isosuperfície» e «Gráfico ao longo de um caminho» nos resultados; malha de volume tet4/tet10/hex8/hex20 do CalculiX, interpolação nas funções de forma, `src/sim/post-volume.ts`). Falta: cunhas/pirâmides, code_aster/OpenRadioss, par de sondas como caminho;
     - ✅ P1f recuperação depois de uma falha: cópias em IndexedDB (últimas 3 por documento, intervalo configurável), faixa «Há uma versão recuperada…» no arranque (`feat/autosave-recovery`).
   - **P2 depois do P1:** refinamento adaptativo com o estimador ZZ e fadiga (S-N, ε-N, Goodman e Gerber). Riks com imperfeições, acoplamento termo-estrutural e tutoriais ficam na lista.
   - **P3 entra já como regra:** orçamento de desempenho no CI (abrir, regenerar, snap, malha) e V&V obrigatório em `docs/VV.md` em cada PR de física.
