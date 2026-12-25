@@ -4067,14 +4067,14 @@ function calculixDeck(c, m) {
 	const Emax = c.bodies?.length ? Math.max(...c.bodies.map((b) => b.material.E)) : c.material.E;
 	const interactions = /* @__PURE__ */ new Set();
 	for (const t of c.ties ?? []) {
-		const master = tris[t.master].filter((x) => x.face);
-		if (!tris[t.slave]?.length || !master.length) {
-			warnings.push(`Contacto ${t.name}: faces sem malha`);
+		const master = (tris[t.master] ?? []).filter((x) => x.face);
+		if (!(t.slaveNodes ? !!nodesOf[t.slave]?.length : !!tris[t.slave]?.length) || !master.length) {
+			warnings.push(`Contacto ${t.name}: ${t.slaveNodes && master.length ? "nós" : "faces"} sem malha`);
 			continue;
 		}
 		if (t.kind === "contact") {
-			const slave = tris[t.slave].filter((x) => x.face);
-			L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=ELEMENT`, ...slave.map((x) => `${x.face[0]}, S${x.face[1]}`));
+			if (t.slaveNodes) L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=NODE`, `N_${t.slave}`);
+			else L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=ELEMENT`, ...tris[t.slave].filter((x) => x.face).map((x) => `${x.face[0]}, S${x.face[1]}`));
 			L.push(`*SURFACE, NAME=S_${t.master}, TYPE=ELEMENT`, ...master.map((x) => `${x.face[0]}, S${x.face[1]}`));
 			const si = t.interaction ?? `SI_${t.name}`;
 			if (!interactions.has(si)) {
@@ -4087,8 +4087,9 @@ function calculixDeck(c, m) {
 				else L.push("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR", `${fmt$1(K)}`);
 				if ((t.mu ?? 0) > 0) L.push("*FRICTION", `${fmt$1(t.mu)}, ${fmt$1(t.stick ?? K / 100)}`);
 			}
-			const opts = `${t.smallSliding && t.formulation === "n2s" ? ", SMALL SLIDING" : ""}${t.adjust ? `, ADJUST=${fmt$1(t.adjust)}` : ""}`;
-			L.push(`*CONTACT PAIR, INTERACTION=${si}, TYPE=${t.formulation === "n2s" ? "NODE TO SURFACE" : "SURFACE TO SURFACE"}${opts}`, `S_${t.slave}, S_${t.master}`);
+			const n2s = t.formulation === "n2s" || !!t.slaveNodes;
+			const opts = `${t.smallSliding && n2s ? ", SMALL SLIDING" : ""}${t.adjust ? `, ADJUST=${fmt$1(t.adjust)}` : ""}`;
+			L.push(`*CONTACT PAIR, INTERACTION=${si}, TYPE=${n2s ? "NODE TO SURFACE" : "SURFACE TO SURFACE"}${opts}`, `S_${t.slave}, S_${t.master}`);
 			if (t.gap !== void 0) L.push(`*CLEARANCE, MASTER=S_${t.master}, SLAVE=S_${t.slave}, VALUE=${fmt$1(t.gap)}`);
 			continue;
 		}
@@ -5413,7 +5414,7 @@ const ids = (list) => {
 function radiossDeck(c, m) {
 	if (c.solidLaminate) throw new Error("OpenRadioss: o laminado sólido ainda não está neste adaptador (use o CalculiX)");
 	if (c.analysis !== "dynamic" || c.dynamic?.scheme !== "explicit") throw new Error("OpenRadioss: só dinâmica explícita (escolha «Dinâmica transitória» e «Explícita»)");
-	if (Object.keys(c.edgeGroups ?? {}).length) throw new Error("OpenRadioss: condições em arestas ainda não estão neste adaptador (escolha faces)");
+	if (Object.keys(c.edgeGroups ?? {}).some((g) => !/^T\d+_/.test(g))) throw new Error("OpenRadioss: condições em arestas ainda não estão neste adaptador (escolha faces)");
 	const warnings = [];
 	const D = c.dynamic;
 	const name = "galcad";
@@ -5508,6 +5509,10 @@ function radiossDeck(c, m) {
 		return id;
 	};
 	for (const t of c.ties ?? []) {
+		if (t.slaveNodes && c.edgeGroups?.[t.slave]) {
+			warnings.push(`Contacto ${t.name}: escravo de nós em arestas ainda não está neste adaptador — ficou de fora`);
+			continue;
+		}
 		const segs = [...elementsOf(faceBlocks(m, t.master))];
 		const sSegs = [...elementsOf(faceBlocks(m, t.slave))];
 		if (!segs.length || !sSegs.length) {
