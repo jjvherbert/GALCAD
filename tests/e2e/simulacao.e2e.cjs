@@ -250,11 +250,13 @@ async function main() {
       check("resultado no 3D e secção Resultados", (await p.$eval(".viewport", (e) => e.dataset.sim)) === "1" && /Resultados/.test(await p.textContent(`${P} .pm-title`)));
       // relatório (P1e): abre uma janela com o HTML autónomo (modelo, resultados, vista 3D, solver)
       {
+        // à escuta do popup antes do clique: a janela pode abrir antes de o clique resolver
+        const popup = p.waitForEvent("popup", { timeout: 15000 }).catch(() => null);
         await p.click(`${P} button:has-text('Relatório…')`).catch(async () => { await node("Resultados"); await p.click(`${P} button:has-text('Relatório…')`); });
-        const rp = await p.waitForEvent("popup", { timeout: 15000 }).catch(() => null);
+        const rp = await popup;
         if (rp) await rp.waitForLoadState();
         const html = rp ? await rp.content() : "";
-        check("relatório: abre com modelo, resultados e solver", /<h2>Modelo<\/h2>/.test(html) && /<h2>Resultados<\/h2>/.test(html) && /<h2>Solver<\/h2>/.test(html) && /Unidades: mm, N, MPa/.test(html) && /Deslocamento/.test(html));
+        check("relatório: abre com modelo, resultados e solver", /<h2>Modelo<\/h2>/.test(html) && /<h2>Resultados<\/h2>/.test(html) && /<h2>Solver<\/h2>/.test(html) && /Unidades: mm, N, MPa/.test(html) && /Deslocamento/.test(html), rp ? html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 160) : `sem janela · ${(await p.textContent(".statusbar").catch(() => "")) ?? ""}`.slice(0, 160));
         check("relatório: inclui a vista 3D", /<img class="shot" src="data:image\/png;base64,/.test(html));
         if (rp) await rp.close();
       }
