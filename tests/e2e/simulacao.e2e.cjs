@@ -188,6 +188,16 @@ async function main() {
       check("flecha da consola ≈ 0,192 mm", Math.abs(d - 0.192) < 0.01, t.slice(0, 220));
       check("reação = força", /Reações totais \(N\)\s*[-\d.]+ · [-\d.]+ · 100\.00/.test(t), t.match(/Reações[^A-Z]*/)?.[0] ?? "");
       check("resultado no 3D e secção Resultados", (await p.$eval(".viewport", (e) => e.dataset.sim)) === "1" && /Resultados/.test(await p.textContent(`${P} .pm-title`)));
+      // relatório (P1e): abre uma janela com o HTML autónomo (modelo, resultados, vista 3D, solver)
+      {
+        await p.click(`${P} button:has-text('Relatório…')`).catch(async () => { await node("Resultados"); await p.click(`${P} button:has-text('Relatório…')`); });
+        const rp = await p.waitForEvent("popup", { timeout: 15000 }).catch(() => null);
+        if (rp) await rp.waitForLoadState();
+        const html = rp ? await rp.content() : "";
+        check("relatório: abre com modelo, resultados e solver", /<h2>Modelo<\/h2>/.test(html) && /<h2>Resultados<\/h2>/.test(html) && /<h2>Solver<\/h2>/.test(html) && /Unidades: mm, N, MPa/.test(html) && /Deslocamento/.test(html));
+        check("relatório: inclui a vista 3D", /<img class="shot" src="data:image\/png;base64,/.test(html));
+        if (rp) await rp.close();
+      }
       await p.selectOption(`${P} select:near(:text('Campo'))`, { index: 1 }).catch(() => {});
       await p.waitForTimeout(300);
       await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao.png") });
