@@ -38,7 +38,69 @@ function contact(v: unknown): Obj | undefined {
     const ex = Array.isArray(c.excluded) ? [...new Set(c.excluded.filter((x): x is string => typeof x === "string" && x.length > 0))] : [];
     if (ex.length) c.excluded = ex; else delete c.excluded;
   }
+  if ("properties" in c) {
+    const seen = new Set<string>(["bonded", "friction", "none"]);
+    const ps = (Array.isArray(c.properties) ? c.properties : []).map(contactPropertyOf).filter((p): p is Obj => !!p && !seen.has(p.id as string) && !!seen.add(p.id as string));
+    if (ps.length) c.properties = ps; else delete c.properties;
+  }
+  const ids = new Set(["bonded", "friction", "none", ...((c.properties as Obj[] | undefined) ?? []).map((p) => p.id as string)]);
+  if ("default" in c) {
+    // a escolhida tem de existir; o modo acompanha-a (leitores antigos veem colado/atrito)
+    if (typeof c.default === "string" && ids.has(c.default) && c.default !== "none" && c.default !== c.mode) {
+      const p = ((c.properties as Obj[] | undefined) ?? []).find((x) => x.id === c.default);
+      c.mode = c.default === "bonded" || p?.kind === "tied" ? "bonded" : "friction";
+      if (c.default === "bonded" || c.default === "friction") delete c.default;
+    } else delete c.default;
+  }
+  if ("pairs" in c) {
+    const out: Obj = {};
+    if (isObj(c.pairs)) for (const [k, v] of Object.entries(c.pairs)) {
+      const ps = contactPairOf(v, ids);
+      if (k.length && ps) out[k] = ps;
+    }
+    if (Object.keys(out).length) c.pairs = out; else delete c.pairs;
+  }
   return c;
+}
+
+const nonNeg = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
+const pos = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x > 0;
+
+/** Propriedade de contacto válida (id e nome em texto; leis com parâmetros finitos) ou null. */
+function contactPropertyOf(v: unknown): Obj | null {
+  if (!isObj(v) || typeof v.id !== "string" || !v.id) return null;
+  const name = typeof v.name === "string" && v.name ? v.name : v.id;
+  if (v.kind === "tied") return { id: v.id, name, kind: "tied" };
+  if (v.kind !== "contact" || !isObj(v.normal) || !isObj(v.tangent)) return null;
+  const n = v.normal, t = v.tangent;
+  let normal: Obj;
+  if (n.kind === "linear" || n.kind === "hard") normal = pos(n.k) ? { kind: n.kind, k: n.k } : { kind: n.kind };
+  else if (n.kind === "exponential" && pos(n.c0) && pos(n.p0)) normal = { kind: "exponential", c0: n.c0, p0: n.p0 };
+  else if (n.kind === "tabular" && Array.isArray(n.table)) {
+    const rows = n.table.filter((r): r is [number, number] => Array.isArray(r) && r.length === 2 && nonNeg(r[0]) && nonNeg(r[1]));
+    // pressão e interpenetração crescentes, a começar em pressão 0
+    const ok = rows.length >= 2 && rows[0][0] === 0 && rows.every((r, i) => !i || (r[0] > rows[i - 1][0] && r[1] > rows[i - 1][1]));
+    if (!ok) return null;
+    normal = { kind: "tabular", table: rows.map((r) => [r[0], r[1]]) };
+  } else return null;
+  let tangent: Obj;
+  if (t.kind === "frictionless" || t.kind === "rough") tangent = { kind: t.kind };
+  else if (t.kind === "friction" && nonNeg(t.mu)) tangent = pos(t.stick) ? { kind: "friction", mu: t.mu, stick: t.stick } : { kind: "friction", mu: t.mu };
+  else return null;
+  return { id: v.id, name, kind: "contact", normal, tangent };
+}
+
+/** Afinação de par válida (só campos conhecidos; propriedade existente) ou null se ficar vazia. */
+function contactPairOf(v: unknown, ids: Set<string>): Obj | null {
+  if (!isObj(v)) return null;
+  const o: Obj = {};
+  if (typeof v.property === "string" && v.property !== "none" && ids.has(v.property)) o.property = v.property;
+  if (v.swap === true) o.swap = true;
+  if (v.formulation === "n2s") o.formulation = "n2s";
+  if (v.smallSliding === true && o.formulation === "n2s") o.smallSliding = true;
+  if (v.adjust === false || pos(v.adjust)) o.adjust = v.adjust;
+  if (nonNeg(v.clearance)) o.clearance = v.clearance;
+  return Object.keys(o).length ? o : null;
 }
 
 function femStudy(s: Obj, i: number): FemStudy {

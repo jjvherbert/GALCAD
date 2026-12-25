@@ -1,6 +1,7 @@
 // Cores dos pares de contacto (C1c): mestre escuro, escravo claro, chave do 3D e paleta cíclica.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { contactSummary } from "../src/doc/contact.ts";
 import { asmFaceKey, CONTACT_PALETTE, contactColors } from "../src/app/contact-colors.ts";
 
 const pair = (k: number, master: string, slave: string, excluded = false) => ({ name: excluded ? "" : `T${k}`, master, slave, area: 1, gap: 0, curved: false, key: [master, slave].sort().join(" | "), ...(excluded ? { excluded } : {}) });
@@ -39,4 +40,21 @@ test("par excluído não tem cor nem linha na legenda; os outros mantêm a ordem
   assert.equal(c.faces.has("C|F1"), false);
   assert.equal(c.faces.get("C|F3"), CONTACT_PALETTE[1][0]);
   assert.deepEqual(c.legend.map((r) => r.name), ["T1", "T2"]);
+});
+
+test("par sem propriedade (nome vazio, «sem ligação») não tem cor nem linha na legenda", () => {
+  const c = contactColors([{ ...pair(1, "A/F1", "B/F2"), name: "" }, pair(2, "C/F3", "D/F1")]);
+  assert.equal(c.faces.has("A|F1"), false);
+  assert.equal(c.faces.get("C|F3"), CONTACT_PALETTE[0][0]);
+  assert.deepEqual(c.legend.map((r) => r.name), ["T2"]);
+});
+
+test("resumo do contacto na árvore: propriedade por omissão e pares afinados", () => {
+  assert.equal(contactSummary(undefined), "colado");
+  assert.equal(contactSummary({ mode: "friction", mu: 0.15 }), "atrito μ = 0,15");
+  assert.equal(contactSummary({ mode: "none" }), "sem ligação");
+  const p = { id: "p1", name: "Aço-aço", kind: "contact" as const, normal: { kind: "linear" as const }, tangent: { kind: "frictionless" as const } };
+  assert.equal(contactSummary({ mode: "friction", default: "p1", properties: [p] }), "Aço-aço");
+  assert.equal(contactSummary({ mode: "bonded", pairs: { "a/f1 | b/f2": { swap: true } } }), "colado, 1 par afinado");
+  assert.equal(contactSummary({ mode: "bonded", pairs: { x: { swap: true }, y: { adjust: false } } }), "colado, 2 pares afinados");
 });

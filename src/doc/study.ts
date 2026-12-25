@@ -6,6 +6,7 @@
 import type { Expr, PlaneRef, TopoRef, Vec3 } from "./types.ts";
 import type { ConvergenceReport } from "../sim/convergence.ts";
 import type { OrthoPly } from "../sim/laminate.ts";
+import type { StudyContact } from "./contact.ts";
 import { pl } from "./plural.ts";
 import { BUILTIN_MATERIALS, simMaterialOf } from "./material-db.ts";
 import type { MaterialModels } from "./material-model.ts";
@@ -374,8 +375,10 @@ export interface FemStudy {
    * folga) e o atrito leva-a como folga do contacto (*CLEARANCE). Omissa ou 0 = só faces coincidentes
    * (comportamento anterior). `excluded`: pares que o utilizador tirou, pela chave estável
    * "faceA | faceB" (nomes "caminho/face" ordenados).
+   * `properties`/`default`/`pairs`: propriedades de contacto com nome e afinação por par (ver
+   * src/doc/contact.ts); sem elas valem `mode` e `mu`.
    */
-  contact?: { mode: "bonded" | "friction" | "none"; tolerance?: number; mu?: number; searchDistance?: number; excluded?: string[] };
+  contact?: StudyContact;
   /**
    * Casca: o estudo usa a última chapa (superfície) do documento em vez do sólido, com elementos de
    * casca S3/S6 (Mindlin) de espessura uniforme (mm), na superfície média. Só CalculiX. Com `plies`,

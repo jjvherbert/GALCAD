@@ -1,4 +1,4 @@
-// Estudos: caso FEM de uma montagem (um volume por corpo e contacto colado ou com atrito).
+// Estudos: caso FEM de uma montagem (um volume por corpo; contacto por par: colado, com separação e atrito, ou nenhum).
 import { compoundConflicts } from "../sim/virtual-topology.ts";
 import { type FemStudy, bodyMaterial } from "../doc/study.ts";
 import { type TopoRef, type Vec3 } from "../doc/types.ts";
@@ -9,6 +9,7 @@ import { femGeo } from "../sim/gmsh.ts";
 import { type SimFiles, type MeshGeo, bodyOf, readme } from "./sim-common.ts";
 import { buildFemCase } from "./sim-fem.ts";
 import { pl } from "../doc/plural.ts";
+import { type ContactProperty, contactActive, contactLegacy, describeContactProperty, resolveContactPair } from "../doc/contact.ts";
 
 /** Corpo de uma montagem para um estudo: instância, peça reconstruída e sólido já posicionado. */
 export interface AsmBody { path: string; name: string; ctx: Ctx; solid: TopoDS_Shape; placed: TopoDS_Shape }
@@ -167,29 +168,33 @@ function detectPairs(bodies: AsmBody[], faces: CaseFace[], s: FemStudy): Detecte
 }
 
 /**
- * Par de contacto para a vista 3D e a lista de deteção: nome do *TIE (T1…; vazio se excluído),
- * faces "caminho/face" do escravo e do mestre, área de contacto, folga média (mm), chave estável.
+ * Par de contacto para a vista 3D e a lista de deteção: nome do par no deck (T1…; vazio se excluído
+ * ou se a propriedade do par for «sem contacto»), faces "caminho/face" do escravo e do mestre (já
+ * trocadas se o par pede `swap`), área de contacto, folga média (mm), chave estável.
  */
 export interface ContactPair { name: string; slave: string; master: string; area: number; gap: number; curved: boolean; key: string; excluded?: boolean }
 
 /**
  * Pares de contacto detetados (mesma deteção e ordem de `assemblyStudyCase`), sem malha nem
- * condições: para colorir mestre/escravo no 3D e escolher os que entram. Sem contacto ("none"): nenhum.
+ * condições: para colorir mestre/escravo no 3D e escolher os que entram. Também com «sem ligação» por
+ * omissão: os pares sem propriedade vêm com nome vazio (sem cor), para se poder ligar um a um.
  */
 export function assemblyContacts(bodies: AsmBody[], s: FemStudy): ContactPair[] {
-  const mode = s.contact?.mode ?? "bonded";
-  if (mode !== "bonded" && mode !== "friction") return [];
   const { faces } = asmFaces(bodies);
   let k = 0;
-  return detectPairs(bodies, faces, s).map((p) => ({
-    name: p.excluded ? "" : `T${++k}`, slave: faces[p.sl].name, master: faces[p.ms].name, area: p.area, gap: p.gap, curved: p.curved, key: p.key, ...(p.excluded ? { excluded: true } : {}),
-  }));
+  return detectPairs(bodies, faces, s).map((p) => {
+    const r = p.excluded ? null : resolveContactPair(s.contact, p.key);
+    const [sl, ms] = r?.settings.swap ? [p.ms, p.sl] : [p.sl, p.ms];
+    return { name: r ? `T${++k}` : "", slave: faces[sl].name, master: faces[ms].name, area: p.area, gap: p.gap, curved: p.curved, key: p.key, ...(p.excluded ? { excluded: true } : {}) };
+  });
 }
 
 /**
  * Caso FEM de uma montagem: um volume por corpo (material próprio), faces "caminho/face" nas
- * condições e contacto (*TIE colado ou par com atrito) nas faces em contacto entre corpos — planas
- * ou curvas, até à folga `contact.searchDistance` —, menos os pares em `contact.excluded`.
+ * condições e contacto nas faces em contacto entre corpos — planas ou curvas, até à folga
+ * `contact.searchDistance` —, menos os pares em `contact.excluded`. Cada par leva a sua propriedade
+ * (src/doc/contact.ts): colado (*TIE), contacto com separação (lei normal, atrito, formulação,
+ * ADJUST, folga) ou nenhum; sem propriedades valem `mode`/`mu` (deck igual ao anterior).
  */
 export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["scope"], title: string): SimFiles {
   const report: StepReport = { warnings: [] };
@@ -237,22 +242,45 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
   const mode = s.contact?.mode ?? "bonded";
   const mu = Math.max(0, s.contact?.mu ?? 0.3);
   const search = s.contact?.searchDistance ?? 0;
-  let excluded = 0, curved = 0, points = 0;
-  if (mode === "bonded" || mode === "friction") {
+  const legacy = contactLegacy(s.contact);
+  let excluded = 0, curved = 0, points = 0, off = 0, imposed = 0;
+  const used = new Map<string, { property: ContactProperty; n: number }>();
+  if (contactActive(s.contact)) {
     const k = { n: 0 };
     for (const p of detectPairs(bodies, faces, s)) {
       if (p.excluded) { excluded++; continue; }
+      const r = resolveContactPair(s.contact, p.key);
+      if (!r) { off++; continue; }
+      const { property: pr, settings: st } = r;
+      const [sl, ms] = st.swap ? [p.ms, p.sl] : [p.sl, p.ms];
       const nm = `T${++k.n}`;
       if (p.curved) curved++;
       if (p.curved && p.area === 0) points++;
+      used.set(pr.id, { property: pr, n: (used.get(pr.id)?.n ?? 0) + 1 });
       // tolerância de posição: a dada, ou ≥ 5 % do elemento (planas) / 25 % (curvas: as facetas da malha afastam-se da superfície);
       // mais a folga quando ela é procurada (search > 0) ou a face é curva — sem folga procurada as planas ficam como sempre
       const base = s.contact?.tolerance ?? Math.max(0.01, (p.curved ? 0.25 : 0.05) * c.mesh.size);
       const tolerance = base + (search > 0 || p.curved ? Math.max(0, p.gap) : 0);
-      const gap = search > 0 && p.uniform && Math.abs(p.gap) > 1e-6 ? { gap: p.gap } : {};
-      c.groups[`${nm}_S`] = [faces[p.sl].tag];
-      c.groups[`${nm}_M`] = [faces[p.ms].tag];
-      c.ties.push({ name: nm, slave: `${nm}_S`, master: `${nm}_M`, tolerance, slaveBody: `B${bodyOfTag(faces[p.sl].tag) + 1}`, masterBody: `B${bodyOfTag(faces[p.ms].tag) + 1}`, ...(mode === "friction" ? { kind: "contact" as const, mu } : {}), ...gap });
+      // o ccx 2.23 só aplica o *CLEARANCE face a face (nó a face ignora-o em silêncio): não se escreve e avisa-se
+      const lost = st.clearance !== undefined && pr.kind === "contact" && st.formulation === "n2s";
+      if (lost) report.warnings.push(`Par ${p.key}: folga imposta ignorada — o CalculiX só a aplica face a face`);
+      const gap = st.clearance !== undefined && pr.kind === "contact" && !lost ? (imposed++, { gap: st.clearance })
+        : search > 0 && p.uniform && Math.abs(p.gap) > 1e-6 ? { gap: p.gap } : {};
+      c.groups[`${nm}_S`] = [faces[sl].tag];
+      c.groups[`${nm}_M`] = [faces[ms].tag];
+      const tie = { name: nm, slave: `${nm}_S`, master: `${nm}_M`, tolerance, slaveBody: `B${bodyOfTag(faces[sl].tag) + 1}`, masterBody: `B${bodyOfTag(faces[ms].tag) + 1}` };
+      if (pr.kind === "tied") { c.ties.push({ ...tie, ...gap, ...(st.adjust === false ? { adjust: false as const } : {}) }); continue; }
+      const t = pr.tangent;
+      const plain = pr.normal.kind === "linear" && pr.normal.k === undefined;
+      const idx = r.builtin ? -1 : (s.contact?.properties ?? []).findIndex((q) => q.id === pr.id);
+      c.ties.push({
+        ...tie, kind: "contact", mu: t.kind === "friction" ? t.mu : t.kind === "rough" ? 1000 : 0, ...gap,
+        ...(plain ? {} : { normal: pr.normal }),
+        ...(t.kind === "friction" && t.stick !== undefined ? { stick: t.stick } : {}),
+        ...(st.formulation === "n2s" ? { formulation: "n2s" as const, ...(st.smallSliding ? { smallSliding: true } : {}) } : {}),
+        ...(typeof st.adjust === "number" && st.adjust > 0 ? { adjust: st.adjust } : {}),
+        ...(idx >= 0 ? { interaction: `SI_P${idx + 1}` } : {}),
+      });
     }
   }
   const cmp = c.mesh.compound;
@@ -269,20 +297,30 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
   const mats = [...new Set(c.bodies.map((b) => b.material.name))];
   c.hypotheses.splice(1, 1, `Materiais: ${c.bodies.map((b) => `${b.name} — ${b.material.name} (E = ${b.material.E} MPa, ν = ${b.material.nu})`).join("; ")}`);
   const where = `de faces em contacto${curved ? ` (${curved} ${curved === 1 ? "curvo" : "curvos"}${points ? `, ${points} só em ponto ou linha` : ""})` : ""}`;
-  c.hypotheses.push(
-    mode === "friction"
-      ? `Montagem: ${bodies.length} corpos; contacto com atrito de Coulomb (μ = ${mu}) e separação em ${pl(c.ties.length, "par", "pares")} ${where}: penalidade face a face (CalculiX), carga em incrementos; sem pré-esforço`
-      : `Montagem: ${bodies.length} corpos; ${c.ties.length ? `contacto colado (TIE) em ${pl(c.ties.length, "par", "pares")} ${where}` : "sem ligação entre corpos"}; sem atrito, separação nem pré-esforço`,
-  );
-  if (search > 0) c.hypotheses.push(mode === "friction"
-    ? `Folga inicial procurada até ${search} mm: entra como folga do contacto (*CLEARANCE) e só transmite força depois de fechada`
-    : `Folga inicial procurada até ${search} mm: o colado fecha a folga sem tensão (os nós escravos são movidos para a face mestra)`);
+  const sliding = c.ties.filter((t) => t.kind === "contact");
+  if (legacy) {
+    c.hypotheses.push(
+      mode === "friction"
+        ? `Montagem: ${bodies.length} corpos; contacto com atrito de Coulomb (μ = ${mu}) e separação em ${pl(c.ties.length, "par", "pares")} ${where}: penalidade face a face (CalculiX), carga em incrementos; sem pré-esforço`
+        : `Montagem: ${bodies.length} corpos; ${c.ties.length ? `contacto colado (TIE) em ${pl(c.ties.length, "par", "pares")} ${where}` : "sem ligação entre corpos"}; sem atrito, separação nem pré-esforço`,
+    );
+    if (search > 0) c.hypotheses.push(mode === "friction"
+      ? `Folga inicial procurada até ${search} mm: entra como folga do contacto (*CLEARANCE) e só transmite força depois de fechada`
+      : `Folga inicial procurada até ${search} mm: o colado fecha a folga sem tensão (os nós escravos são movidos para a face mestra)`);
+  } else {
+    const list = [...used.values()].map((u) => `«${u.property.name}» (${describeContactProperty(u.property)}) em ${pl(u.n, "par", "pares")}`).join("; ");
+    c.hypotheses.push(`Montagem: ${bodies.length} corpos; ${c.ties.length ? `contacto ${where}: ${list}${sliding.length ? "; penalidade (CalculiX), carga em incrementos" : ""}` : "sem ligação entre corpos"}; sem pré-esforço`);
+    if (search > 0) c.hypotheses.push(`Folga inicial procurada até ${search} mm: nos pares com separação entra como folga (*CLEARANCE) e só transmite força depois de fechada; nos colados fecha-se sem tensão`);
+    if (imposed) c.hypotheses.push(`${pl(imposed, "par com folga imposta", "pares com folga imposta")} (*CLEARANCE): substitui a folga medida na geometria`);
+    if (off) c.hypotheses.push(`${pl(off, "par de faces", "pares de faces")} sem contacto (propriedade «sem contacto»)`);
+    if (sliding.some((t) => t.normal?.kind === "exponential")) report.warnings.push("Contacto exponencial: converge pior do que o linear (nos testes só convergiu nó a face) — se falhar, use linear ou tabelado");
+  }
   if (excluded) c.hypotheses.push(`${pl(excluded, "par de faces excluído", "pares de faces excluídos")} do contacto pelo utilizador`);
   if (points) report.warnings.push(`${pl(points, "contacto só em ponto ou linha", "contactos só em ponto ou linha")}: a área real depende da deformação (Hertz) e a malha não a resolve — veja as tensões junto ao contacto com cautela`);
-  if (mode === "friction") {
-    c.hypotheses = c.hypotheses.map((h) => h.replace(/, sem contacto$/, ", com contacto unilateral e atrito (o único efeito não linear)"));
-    if (s.solver === "code_aster") report.warnings.push("Contacto com atrito: o adaptador code_aster só faz contacto colado — corra com o CalculiX");
-    if (mu === 0) report.warnings.push("Contacto sem atrito (μ = 0): os corpos apoiados só por contacto podem deslizar sem resistência (sistema singular)");
+  if (legacy ? mode === "friction" : sliding.length) {
+    c.hypotheses = c.hypotheses.map((h) => h.replace(/, sem contacto$/, legacy ? ", com contacto unilateral e atrito (o único efeito não linear)" : ", com contacto unilateral (o único efeito não linear)"));
+    if (s.solver === "code_aster") report.warnings.push(legacy ? "Contacto com atrito: o adaptador code_aster só faz contacto colado — corra com o CalculiX" : "Contacto com separação: o adaptador code_aster só faz contacto colado — corra com o CalculiX");
+    if (legacy ? mu === 0 : sliding.some((t) => !t.mu)) report.warnings.push("Contacto sem atrito (μ = 0): os corpos apoiados só por contacto podem deslizar sem resistência (sistema singular)");
   }
   if (mats.length > 1) c.hypotheses.push("Interfaces entre materiais diferentes: as tensões junto às arestas da interface são singulares (não convergem)");
   const compound = makeCompound(bodies.map((b) => b.placed));
