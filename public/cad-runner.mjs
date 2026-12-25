@@ -2278,6 +2278,35 @@ const tableColumns = (kind, b, type, n) => [...modelColumns(kind, type, n), ...b
 Object.keys(HYPER_LABELS);
 /** Há algum bloco definido? (um objeto vazio não conta) */
 const hasModels = (m) => !!m && Object.values(m).some((v) => v !== void 0);
+const ELASTIC_LABEL = {
+	iso: "isotrópico",
+	engineering: "constantes de engenharia",
+	ortho: "ortotrópico",
+	aniso: "anisotrópico"
+};
+const HARDENING_LABEL = {
+	isotropic: "isotrópico",
+	kinematic: "cinemático",
+	combined: "combinado"
+};
+const withT = (b) => b.temperature ? ` em T (${b.rows.length} linhas)` : "";
+/** Resumo curto (pt-PT) das leis avançadas, para as hipóteses do relatório; "" se não houver. */
+function modelsSummary(m) {
+	if (!hasModels(m)) return "";
+	const s = [];
+	if (m.hyperelastic) s.push(`hiperelástico ${HYPER_LABELS[m.hyperelastic.model]}${hyperHasN(m.hyperelastic.model) ? ` N=${m.hyperelastic.n ?? 1}` : ""}${withT(m.hyperelastic)}`);
+	if (m.elastic) s.push(`elástico ${ELASTIC_LABEL[m.elastic.type]}${withT(m.elastic)}`);
+	if (m.orientation) s.push(`orientação ${m.orientation.type === "cyl" ? "cilíndrica" : "retangular"}`);
+	if (m.plastic) s.push(`plástico ${HARDENING_LABEL[m.plastic.hardening]} (${m.plastic.rows.length} pontos σ–εp${m.plastic.temperature ? " em T" : ""}${m.plastic.cyclic ? ", cíclico" : ""})`);
+	if (m.deformation) s.push("plasticidade de deformação (Ramberg-Osgood)");
+	if (m.creep) s.push("fluência Norton (guardada, sem passo viscoso)");
+	if (m.expansion) s.push(`dilatação ${m.expansion.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.expansion)}${m.expansion.zero !== void 0 ? `, ZERO = ${m.expansion.zero} °C` : ""}`);
+	if (m.conductivity) s.push(`condutividade ${m.conductivity.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.conductivity)}`);
+	if (m.specificHeat) s.push(`calor específico${withT(m.specificHeat)}`);
+	if (m.density) s.push(`massa volúmica${withT(m.density)}`);
+	if (m.damping) s.push(`amortecimento de Rayleigh α = ${m.damping.alpha}, β = ${m.damping.beta}`);
+	return s.join("; ");
+}
 // src/sim/material-deck.ts
 /** Linhas de dados: cada coluna × a sua escala, no máximo 8 valores por linha (limite do ccx). */
 function dataLines(b, cols, fmt) {
@@ -5131,6 +5160,7 @@ function radiossDeck(c, m) {
 		mat: c.material
 	}];
 	const plastic = !!c.nonlinear?.plasticity;
+	for (const b of bodies) if (hasModels(b.mat.models)) warnings.push(`OpenRadioss: as leis avançadas do material ${b.mat.name} (${modelsSummary(b.mat.models)}) não são exportadas — usa E = ${b.mat.E} MPa, ν = ${b.mat.nu} e a cedência; para as usar escolha o CalculiX`);
 	const curves = [];
 	bodies.forEach((b, k) => {
 		const m = b.mat, rho = `${F(m.density * 1e-6)}${F(0)}`;
@@ -5813,6 +5843,7 @@ function asterCase(c, m) {
 	const coque = shell ? `COQUE=_F(GROUP_MA='SOLID', EPAIS=${num(shell.thickness)}, VECTEUR=(1., 0., 0.))` : "";
 	if (dis.length || coque) C.push(`CARA = AFFE_CARA_ELEM(MODELE=MO, ${[dis.length && `DISCRET=(${dis.join(", ")})`, coque].filter(Boolean).join(", ")})`);
 	const cara = discrete.length || shell ? " CARA_ELEM=CARA," : "";
+	for (const x of c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]) if (hasModels(x.models)) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(x.models)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
 	const trac = plas && (c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]).some((x) => x.plasticCurve?.length);
 	const material = (name, m2) => {
 		if (plas && !(m2.yield > 0)) throw new Error(`Plasticidade: o material ${m2.name} não tem tensão de cedência`);

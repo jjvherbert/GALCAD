@@ -422,7 +422,7 @@ const SIM_KEYS = ["name", "E", "nu", "density", "alpha", "k", "yield", "tangent"
  */
 export function normalizeMaterial(mat: SimMaterial): SimMaterial {
   const out: SimMaterial = { ...mat };
-  const m: MaterialModels = { ...(mat.models ?? {}) };
+  const m: MaterialModels = { ...mat.models };
   const simple = (b?: TableBlock) => !!b && !b.temperature && b.rows.length === 1;
   if (m.elastic?.type === "iso" && simple(m.elastic) && !m.orientation) { [out.E, out.nu] = m.elastic.rows[0]; delete m.elastic; }
   if (m.plastic?.hardening === "isotropic" && !m.plastic.temperature && !m.plastic.cyclic) {

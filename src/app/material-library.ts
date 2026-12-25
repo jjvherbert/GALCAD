@@ -4,10 +4,11 @@
 // e o que não se consegue ler vai para quarentena (guardada, nunca descartada em silêncio).
 import { SIM_MATERIALS, type SimMaterial, plasticCurveErrors } from "../doc/study.ts";
 import {
-  MATERIAL_FORMAT, MATERIAL_FORMAT_VERSION, type MaterialRecord, fromSimMaterial, simMaterialOf, uniqueId,
+  BUILTIN_MATERIALS, FIELD_SPECS, MATERIAL_FORMAT, MATERIAL_FORMAT_VERSION, type MaterialProperty, type MaterialRecord,
+  fromSimMaterial, simMaterialOf, uniqueId,
 } from "../doc/material-db.ts";
 import { recordShapeErrors, MODELS_SCHEMA } from "./material-schema.ts";
-import { hasModels, validateModels } from "../doc/material-model.ts";
+import { hasModels, normalizeMaterial, validateModels } from "../doc/material-model.ts";
 
 /** Chave do formato versionado. */
 export const DB_KEY = "cad-prototipo:material-db";
@@ -232,3 +233,78 @@ export function importMaterialsJson(text: string, existing: readonly MaterialRec
 
 /** Materiais de referência seguidos dos do utilizador (para os seletores). */
 export const allMaterials = (user: readonly SimMaterial[]): SimMaterial[] => [...SIM_MATERIALS, ...user];
+
+// ---------- edição da biblioteca do utilizador (os de referência são só de leitura) ----------
+
+const sameValue = (a: number, b: number) => Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b));
+type Props = Record<string, MaterialProperty | undefined>;
+
+/**
+ * Mantém do registo de origem o que o formulário não mostra: fonte, gama e tabela por propriedade
+ * (quando o valor não mudou) e a fadiga.
+ */
+export function keepMeta(base: MaterialRecord | undefined, rec: MaterialRecord): MaterialRecord {
+  if (!base) return rec;
+  for (const f of FIELD_SPECS) {
+    const before = (base.behaviours[f.behaviour] as Props | undefined)?.[f.key];
+    const now = rec.behaviours[f.behaviour] as Props | undefined;
+    const after = now?.[f.key];
+    if (before && now && after && sameValue(before.value, after.value)) now[f.key] = structuredClone(before);
+  }
+  if (base.behaviours.fatigue) rec.behaviours.fatigue = structuredClone(base.behaviours.fatigue);
+  return rec;
+}
+
+/** Nome livre para uma cópia: «X (cópia)», depois «X (cópia 2)», … */
+export function copyName(name: string, user: readonly MaterialRecord[]): string {
+  const sims = user.map(simMaterialOf);
+  const free = (n: string) => !validateMaterial({ name: n, E: 1, nu: 0, density: 1 }, sims).length;
+  if (free(name)) return name;
+  if (free(`${name} (cópia)`)) return `${name} (cópia)`;
+  for (let i = 2; ; i++) if (free(`${name} (cópia ${i})`)) return `${name} (cópia ${i})`;
+}
+
+const takenIds = (user: readonly MaterialRecord[]) => [...user, ...BUILTIN_MATERIALS].map((m) => m.id);
+
+/** Cópia editável de um material (de referência ou do utilizador), com nome e identificador novos. */
+export function duplicateMaterial(src: MaterialRecord, user: readonly MaterialRecord[]): MaterialRecord {
+  const name = copyName(src.name, user);
+  return { ...structuredClone(src), id: uniqueId(name, takenIds(user)), name };
+}
+
+export interface SaveResult { list: MaterialRecord[]; errors: string[]; saved?: MaterialRecord }
+
+/**
+ * Grava um material do utilizador: normaliza (blocos simples voltam aos campos clássicos), mantém
+ * os metadados que não mudaram e valida. `editingId` = id do material que substitui (null = novo).
+ * Os de referência nunca são alterados: gravar com o id de um deles cria um material novo.
+ */
+export function saveUserMaterial(user: readonly MaterialRecord[], rec: MaterialRecord, editingId: string | null, base?: MaterialRecord): SaveResult {
+  const editing = editingId && user.some((m) => m.id === editingId) ? editingId : null;
+  const others = user.filter((m) => m.id !== editing);
+  const sim = normalizeMaterial(simMaterialOf(rec));
+  const id = editing ?? uniqueId(sim.name, takenIds(user));
+  const next = fromSimMaterial(sim, { id, category: rec.category.trim() });
+  next.source = rec.source;
+  const cp = rec.behaviours.thermal?.cp;
+  if (cp) next.behaviours.thermal = { ...next.behaviours.thermal, cp: structuredClone(cp) };
+  if (rec.behaviours.fatigue) next.behaviours.fatigue = structuredClone(rec.behaviours.fatigue);
+  keepMeta(base, next);
+  const errors = validateRecord(next, others);
+  if (errors.length) return { list: [...user], errors };
+  const list = editing ? user.map((m) => (m.id === editing ? next : m)) : [...user, next];
+  return { list, errors, saved: next };
+}
+
+/** Muda o nome de um material do utilizador (o identificador mantém-se). */
+export function renameMaterial(user: readonly MaterialRecord[], id: string, name: string): SaveResult {
+  const m = user.find((x) => x.id === id);
+  if (!m) return { list: [...user], errors: ["Material não encontrado na sua biblioteca."] };
+  const next = { ...structuredClone(m), name: name.trim() };
+  const errors = validateRecord(next, user.filter((x) => x.id !== id));
+  if (errors.length) return { list: [...user], errors };
+  return { list: user.map((x) => (x.id === id ? next : x)), errors, saved: next };
+}
+
+/** Apaga um material do utilizador (os estudos que o usam guardam a sua cópia). */
+export const deleteMaterial = (user: readonly MaterialRecord[], id: string): MaterialRecord[] => user.filter((m) => m.id !== id);
