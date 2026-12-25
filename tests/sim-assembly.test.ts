@@ -15,6 +15,7 @@ import { runCase, tools } from "../tools/cad-runner.ts";
 import { parseMsh } from "../src/sim/msh.ts";
 import { radiossDeck } from "../src/sim/radioss.ts";
 import { calculixDeck } from "../src/sim/calculix.ts";
+import { contactKey } from "../src/kernel/sim-asm.ts";
 import type { FemCase } from "../src/sim/case.ts";
 
 before(initKernel);
@@ -155,6 +156,39 @@ test("CalculiX: contacto com atrito — bloco premido e arrastado transmite μ·
   assert.ok(Math.abs(free.f[2]!) < 1e-3 * Math.abs(glued.f[2]!) && Math.abs(glued.f[2]!) > 1e4, `separação ${free.f[2]} vs colado ${glued.f[2]}`);
 });
 
+test("CalculiX: propriedade de contacto com penalidade linear — a interpenetração é p/K (face a face, nó a face e tabelada)", { skip: !hasFem && "Gmsh/CalculiX não instalados", timeout: 600000 }, async () => {
+  // base 40 × 40 × 10 fixa; bloco 20 × 20 × 10 em cima, premido com p (topo preso só em x e y). Com
+  // penalidade linear p = K·d, o topo desce mais d = p/K do que com as faces coladas (*TIE).
+  const pr = project([10, 10, 10], [[40, 40, 10], [20, 20, 10]]);
+  const p = 10, K = 100;
+  const key = contactKey(`c1/${F.z1}`, `c2/${F.z0}`);
+  const face = (c: string, n: string) => ({ kind: "face" as const, name: `${c}/${n}` });
+  const study = (contact: FemStudy["contact"]) => fem({ mesh: { size: 4, order: 1, curvature: 0 }, contact, loads: [
+    { kind: "fixed", faces: [face("c1", F.z0)] },
+    { kind: "pressure", faces: [face("c2", F.z1)], p },
+    { kind: "displacement", faces: [face("c2", F.z1)], ux: 0, uy: 0 },
+  ] });
+  const topUz = async (contact: FemStudy["contact"]) => {
+    const f = (await (await solve(pr, study(contact))).run()).fem!;
+    const uz = f.positions.reduce<number[]>((a, _, i) => (i % 3 === 0 && Math.abs(f.positions[i + 2] - 20) < 1e-6 ? [...a, f.displacements[0].values[i + 2]] : a), []);
+    return uz.reduce((s, v) => s + v, 0) / uz.length;
+  };
+  const props = [
+    { id: "lin", name: "Linear", kind: "contact" as const, normal: { kind: "linear" as const, k: K }, tangent: { kind: "frictionless" as const } },
+    { id: "tab", name: "Tabelada", kind: "contact" as const, normal: { kind: "tabular" as const, table: [[0, 0], [1000, 1000 / K]] as [number, number][] }, tangent: { kind: "frictionless" as const } },
+  ];
+  const bonded = await topUz({ mode: "bonded" });
+  const s2s = await topUz({ mode: "bonded", properties: props, default: "lin" });
+  const n2s = await topUz({ mode: "bonded", properties: props, default: "lin", pairs: { [key]: { formulation: "n2s" } } });
+  const tab = await topUz({ mode: "bonded", properties: props, default: "tab" });
+  console.log(`penalidade linear K = ${K}: p/K = ${p / K}; colado ${bonded}; face a face ${bonded - s2s}; nó a face ${bonded - n2s}; tabelada ${bonded - tab}`);
+  near(bonded - s2s, p / K, 0.02);
+  // Nó a face: o CalculiX reparte a área pelos nós escravos de forma aproximada —
+  // dá +26 % aqui (igual com ordem 2; +19 % com mestra/escrava trocadas). Só se exige a ordem de grandeza.
+  near(bonded - n2s, p / K, 0.3);
+  near(bonded - tab, p / K, 0.02);
+});
+
 test("contacto plano: folga procurada (searchDistance) apanha faces afastadas, sem ela o resultado é o de antes (sem solver)", async () => {
   const k = new KernelService();
   const contacts = async (pr: CadProject, contact?: FemStudy["contact"]) => {
@@ -173,6 +207,46 @@ test("contacto plano: folga procurada (searchDistance) apanha faces afastadas, s
   assert.equal((await contacts(apart, { mode: "bonded", searchDistance: 0.1 })).length, 0);
   const [g] = await contacts(apart, { mode: "bonded", searchDistance: 0.5 });
   assert.ok(g && !g.curved && Math.abs(g.gap - 0.2) < 1e-6, JSON.stringify(g));
+});
+
+test("contacto por par: propriedade própria, troca mestre/escravo, nó a face e «sem contacto» chegam ao caso (sem solver)", async () => {
+  // duas barras empilhadas: um par (topo de A, base de B), de áreas iguais
+  const pr = project([0, 0, 5], [[100, 10, 5], [100, 10, 5]]);
+  const key = contactKey(`c1/${F.z1}`, `c2/${F.z0}`);
+  const fix = [{ kind: "fixed" as const, faces: [{ kind: "face" as const, name: `c1/${F.x0}` }, { kind: "face" as const, name: `c2/${F.x0}` }] }];
+  const caseOf = async (contact: FemStudy["contact"]) => {
+    const { r } = await solve(pr, fem({ contact, loads: fix }));
+    return { c: r.case as FemCase, r };
+  };
+  const base = await caseOf(undefined);
+  const s0 = base.c.faces.find((f) => f.tag === base.c.groups.T1_S[0])!.name, m0 = base.c.faces.find((f) => f.tag === base.c.groups.T1_M[0])!.name;
+  const props = [{ id: "p1", name: "Aço-aço", kind: "contact" as const, normal: { kind: "tabular" as const, table: [[0, 0], [400, 0.04]] as [number, number][] }, tangent: { kind: "friction" as const, mu: 0.15, stick: 2000 } }];
+  // propriedade própria + afinação do par
+  const { c } = await caseOf({ mode: "bonded", properties: props, pairs: { [key]: { property: "p1", swap: true, formulation: "n2s", smallSliding: true, adjust: 0.02, clearance: 0.01 } } });
+  assert.equal(c.ties!.length, 1);
+  const t = c.ties![0];
+  assert.deepEqual([t.kind, t.mu, t.stick, t.normal, t.formulation, t.smallSliding, t.adjust, t.gap, t.interaction],
+    ["contact", 0.15, 2000, props[0].normal, "n2s", true, 0.02, 0.01, "SI_P1"]);
+  // troca: o escravo passa a ser o antigo mestre
+  assert.deepEqual([c.faces.find((f) => f.tag === c.groups.T1_S[0])!.name, c.faces.find((f) => f.tag === c.groups.T1_M[0])!.name], [m0, s0]);
+  assert.ok(c.hypotheses.some((h) => /«Aço-aço» \(tabelada \(2 pontos\), atrito μ = 0.15\) em 1 par/.test(h)), c.hypotheses.join("\n"));
+  assert.ok(c.hypotheses.some((h) => /folga imposta \(\*CLEARANCE\)/.test(h)));
+  // o texto do deck para estes campos do caso é verificado opção a opção em tests/sanitize-solvers.test.ts
+  // propriedade de origem no par: colado com ADJUST=NO
+  const tied = await caseOf({ mode: "friction", pairs: { [key]: { property: "bonded", adjust: false } } });
+  assert.deepEqual(tied.c.ties!.map((x) => [x.kind, x.adjust]), [[undefined, false]]);
+  // «sem contacto» por omissão e o par sem propriedade: nenhum par no caso; a deteção lista-o sem nome (sem cor)
+  const off = await caseOf({ mode: "none" });
+  assert.equal(off.c.ties!.length, 0);
+  pr.assemblies[0].studies = [fem({ contact: { mode: "none" } })];
+  assert.deepEqual((await new KernelService().assemblyContacts(pr, pr.assemblies[0].id, "s1")).pairs.map((x) => [x.name, x.key]), [["", key]]);
+  const onlyPair = await caseOf({ mode: "none", pairs: { [key]: { property: "friction" } } });
+  assert.deepEqual(onlyPair.c.ties!.map((x) => [x.kind, x.mu]), [["contact", 0.3]]);
+  pr.assemblies[0].studies = [fem({ contact: { mode: "none", pairs: { [key]: { property: "friction" } } } })];
+  assert.deepEqual((await new KernelService().assemblyContacts(pr, pr.assemblies[0].id, "s1")).pairs.map((x) => x.name), ["T1"]);
+  // excluído vence a afinação
+  const ex = await caseOf({ mode: "bonded", excluded: [key], properties: props, pairs: { [key]: { property: "p1" } } });
+  assert.equal(ex.c.ties!.length, 0);
 });
 
 // Pino de raio R num furo de raio 5 (bloco 40 × 20 × 10 com o furo em (20, 10)); R = 5 encaixa sem folga.

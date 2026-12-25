@@ -416,6 +416,16 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .modal.convergence .checklist { max-height: none; overflow: visible; }
 .modal.convergence .row > * { min-width: 0; }
 .modal.convergence .row input { min-width: 0; width: 100%; }
+.modal.contact { width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; display: grid; gap: 8px; align-content: start; }
+.modal.contact p { margin: 0; }
+.modal.contact .info-table td { vertical-align: top; }
+.contact-prop { display: grid; gap: 6px; margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.contact-prop legend { padding: 0 4px; font-weight: 600; }
+.contact-prop textarea { width: 100%; box-sizing: border-box; font-family: inherit; resize: vertical; }
+.contact-prop > button { justify-self: start; }
+.contact-default { display: flex; gap: 6px; align-items: end; }
+.contact-default > :first-child { flex: 1; min-width: 0; }
+.contact-tuned { display: block; font-size: 11px; }
 .modal.new-study .study-types { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); margin: 8px 0 0; }
 .sim-empty { display: grid; gap: 8px; justify-items: start; margin: 4px 0 10px; }
 .modal.family h3 { margin: 10px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }

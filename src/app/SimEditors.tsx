@@ -20,6 +20,8 @@ import { conditionName, conditionOption } from "../sim/terms.ts";
 import { pl } from "../doc/plural.ts";
 import type { ContactPair } from "../kernel/sim.ts";
 import { contactColors } from "./contact-colors.ts";
+import { contactActive, contactDefault, contactProperty, type StudyContact } from "../doc/contact.ts";
+import { ContactPairDialog, ContactPropertiesDialog } from "./ContactEditors.tsx";
 
 const STRUCT = STRUCT_LOADS;
 /** Condições que aceitam arestas (apoios, força total e molas). */
@@ -68,6 +70,7 @@ function DetectedContacts({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>) =
   const [open, setOpen] = useState(false);
   const [pairs, setPairs] = useState<ContactPair[] | null>(null);
   const [error, setError] = useState("");
+  const [edit, setEdit] = useState<ContactPair | null>(null);
   const asm = store.activeAssembly();
   useEffect(() => {
     if (!open || !asm) return;
@@ -76,7 +79,7 @@ function DetectedContacts({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>) =
       .then((r) => { if (live) { setPairs(r.pairs); setError(""); } })
       .catch((e: unknown) => { if (live) { setPairs(null); setError(e instanceof Error ? e.message : String(e)); } });
     return () => { live = false; };
-  }, [open, st.project, asm?.id, s.id]);
+  }, [open, st.project, asm?.id, s.id, s.contact]);
   const names = new Map((st.asmResult?.instances ?? []).map((i) => [i.path, i.name]));
   const face = (ref: string) => { const k = ref.lastIndexOf("/"); return `${names.get(ref.slice(0, k)) ?? ref.slice(0, k)} · ${ref.slice(k + 1)}`; };
   const excluded = s.contact?.excluded ?? [];
@@ -93,21 +96,25 @@ function DetectedContacts({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>) =
       {!pairs && !error && <p class="muted">A detetar…</p>}
       {pairs && !pairs.length && <p class="muted">Nenhum par de faces em contacto{s.contact?.searchDistance ? "" : "; aumente a folga procurada se houver folgas"}.</p>}
       {pairs && !!pairs.length && (
-        <table class="info-table contact-pairs"><colgroup><col style={{ width: "24px" }} /><col style={{ width: "52px" }} /><col /><col style={{ width: "92px" }} /></colgroup><tbody>
+        <table class="info-table contact-pairs"><colgroup><col style={{ width: "24px" }} /><col style={{ width: "52px" }} /><col /><col style={{ width: "92px" }} /><col style={{ width: "32px" }} /></colgroup><tbody>
           {pairs.map((p) => {
             const c = colors.get(p.name);
+            const tuned = s.contact?.pairs?.[p.key];
+            const prop = tuned?.property ? contactProperty(s.contact, tuned.property) : undefined;
             return (
               <tr key={p.key} data-contact-key={p.key} class={p.excluded ? "muted" : undefined}>
                 <td><input type="checkbox" checked={!p.excluded} aria-label={`Incluir o par ${face(p.master)} com ${face(p.slave)}`} onChange={(e) => setIncluded(p.key, (e.target as HTMLInputElement).checked)} /></td>
-                <td>{c ? <><i class="swatch" style={{ background: hex(c.masterColor) }} aria-hidden="true" /><i class="swatch" style={{ background: hex(c.slaveColor) }} aria-hidden="true" /> {p.name}</> : "excluído"}</td>
-                <td title={`${p.master} ↔ ${p.slave}`}>{face(p.master)} ↔ {face(p.slave)}</td>
+                <td>{c ? <><i class="swatch" style={{ background: hex(c.masterColor) }} aria-hidden="true" /><i class="swatch" style={{ background: hex(c.slaveColor) }} aria-hidden="true" /> {p.name}</> : p.excluded ? "excluído" : "sem ligação"}</td>
+                <td title={`${p.master} ↔ ${p.slave}`}>{face(p.master)} ↔ {face(p.slave)}{tuned && <span class="muted contact-tuned">{prop?.name ?? "afinado"}{prop && Object.keys(tuned).length > 1 ? ", afinado" : ""}</span>}</td>
                 <td>{p.curved ? "curvo" : "plano"}{p.gap > 1e-6 ? `, folga ${fmtMm(p.gap)} mm` : ""}</td>
+                <td><button class="small icon" aria-label={`Afinar o par ${face(p.master)} com ${face(p.slave)}`} title="Propriedade, mestre/escravo, formulação" onClick={() => setEdit(p)}>⚙</button></td>
               </tr>
             );
           })}
         </tbody></table>
       )}
-      <p class="field-hint">Desmarque um par para o deixar fora do cálculo; fica guardado no estudo.</p>
+      <p class="field-hint">Desmarque um par para o deixar fora do cálculo; ⚙ escolhe a propriedade e afina o par. Fica guardado no estudo.</p>
+      {edit && <ContactPairDialog c={s.contact ?? { mode: "bonded" }} pairKey={edit.key} master={face(edit.master)} slave={face(edit.slave)} set={(contact) => up({ contact })} onClose={() => setEdit(null)} />}
     </fieldset>
   );
 }
@@ -117,18 +124,33 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
   const st = useStoreKeys("asmResult");
   const inst = st.asmResult?.instances ?? [];
   const mats = s.bodyMaterials ?? {};
+  const [showProps, setShowProps] = useState(false);
+  const c: StudyContact = s.contact ?? { mode: "bonded" };
+  const def = contactDefault(c);
+  const setDefault = (id: string) => {
+    const p = c.properties?.find((x) => x.id === id);
+    up({ contact: p ? { ...c, default: id, mode: p.kind === "tied" ? "bonded" : "friction" } : { ...c, mode: id as StudyContact["mode"], default: undefined } });
+  };
+  const usesFriction = def === "friction" || Object.values(c.pairs ?? {}).some((p) => p.property === "friction");
+  const active = contactActive(c);
+  const separating = [def, ...Object.values(c.pairs ?? {}).map((p) => p.property ?? "")].some((id) => id && id !== "none" && contactProperty(c, id)?.kind === "contact");
   return (
     <>
       <h3>Corpos e contacto</h3>
-      <Select label="Contacto entre corpos" value={s.contact?.mode ?? "bonded"} options={[["bonded", "Colado nas faces em contacto"], ["friction", "Com atrito e separação (Coulomb)"], ["none", "Sem ligação (corpos independentes)"]]} onChange={(mode) => up({ contact: { ...s.contact, mode } })} />
-      {s.contact?.mode === "friction" && (
+      <div class="contact-default">
+        <Select label="Contacto entre corpos" value={def} options={[["bonded", "Colado nas faces em contacto"], ["friction", "Com atrito e separação (Coulomb)"], ...(c.properties ?? []).map((p): [string, string] => [p.id, p.name]), ["none", "Sem ligação (corpos independentes)"]]} onChange={setDefault}
+          title="Propriedade por omissão dos pares; cada par pode usar outra (⚙ nos pares detetados)." />
+        <button class="small" onClick={() => setShowProps(true)}>Propriedades…</button>
+      </div>
+      {showProps && <ContactPropertiesDialog c={c} set={(contact) => up({ contact })} onClose={() => setShowProps(false)} />}
+      {usesFriction && (
         <Field label="Coeficiente de atrito μ" hint="Penalidade face a face no CalculiX, carga em incrementos; aço/aço seco ≈ 0,15–0,3">
-          <NumInput value={s.contact.mu ?? 0.3} onValue={(v) => up({ contact: { ...s.contact!, mu: v } })} />
+          <NumInput value={c.mu ?? 0.3} onValue={(v) => up({ contact: { ...c, mu: v } })} />
         </Field>
       )}
-      {s.contact?.mode !== "none" && (
-        <Field label="Folga inicial procurada (mm)" hint={s.contact?.mode === "friction" ? "Pares até esta distância entram; a folga medida fica no contacto (*CLEARANCE) e fecha com a carga." : "Pares até esta distância entram e ficam colados como se tocassem. 0 = só faces que já se tocam."}>
-          <NumInput value={s.contact?.searchDistance ?? 0} onValue={(v) => up({ contact: { ...(s.contact ?? { mode: "bonded" }), searchDistance: v > 0 ? v : undefined } })} />
+      {active && (
+        <Field label="Folga inicial procurada (mm)" hint={separating ? "Pares até esta distância entram; a folga medida fica no contacto (*CLEARANCE) e fecha com a carga." : "Pares até esta distância entram e ficam colados como se tocassem. 0 = só faces que já se tocam."}>
+          <NumInput value={c.searchDistance ?? 0} onValue={(v) => up({ contact: { ...c, searchDistance: v > 0 ? v : undefined } })} />
         </Field>
       )}
       <table class="info-table"><tbody>
@@ -141,7 +163,7 @@ export function AssemblyBodies({ s, up }: { s: FemStudy; up: (p: Partial<FemStud
         ))}
       </tbody></table>
       {!inst.length && <p class="muted">Sem instâncias resolvidas.</p>}
-      {s.contact?.mode !== "none" && <DetectedContacts s={s} up={up} />}
+      <DetectedContacts s={s} up={up} />
       <p class="field-hint">Faces planas e curvas (pinos em furos, veios, esferas) que se tocam ou estão dentro da folga procurada.</p>
     </>
   );

@@ -6,6 +6,7 @@
 // implementam e estão verificados, não do que o solver em geral sabe fazer.
 import { type CfdStudy, type FemStudy, type Study, loadEdges, loadFaces, plasticCurveErrors, setKind, staticIncrements } from "../doc/study.ts";
 import { conditionName } from "./terms.ts";
+import { contactKinds } from "../doc/contact.ts";
 import type { TopoRef } from "../doc/types-base.ts";
 
 export type CheckLevel = "erro" | "aviso" | "info";
@@ -72,8 +73,9 @@ export function usedFeatures(s: FemStudy): string[] {
     used.push(l.kind === "fixed" ? "Encastramento" : l.kind === "symmetry" ? "Simetria (plano)" : l.kind === "displacement" ? "Deslocamento imposto" : l.kind === "force" ? "Força nas faces" : l.kind === "pointForce" ? "Força pontual (nó mais próximo)" : l.kind === "pressure" ? "Pressão" : l.kind === "gravity" ? "Gravidade" : l.kind === "spring" ? "Molas à terra" : l.kind === "mass" ? "Massas pontuais" : l.kind === "coupling" ? "Acoplamentos rígidos/distribuídos (RBE2/RBE3)" : "Temperatura, convecção, fluxo de calor");
   }
   if (s.probes?.length) used.push("Sondas e histórias no tempo");
-  if (s.contact?.mode === "bonded") used.push("Contacto colado entre corpos");
-  if (s.contact?.mode === "friction") used.push("Contacto com atrito e separação");
+  const kinds = s.contact ? contactKinds(s.contact) : new Set();
+  if (kinds.has("tied")) used.push("Contacto colado entre corpos");
+  if (kinds.has("contact")) used.push("Contacto com atrito e separação");
   return [...new Set(used)];
 }
 
@@ -209,8 +211,8 @@ function checkFem(s: FemStudy, assembly: boolean, names?: TopoNames): CheckItem[
   if (!(s.probes ?? []).length && s.analysis !== "modal") add("info", "probes", "Sem sondas: o estudo de convergência segue o deslocamento máximo, que depende pouco da malha mas esconde singularidades");
 
   // montagens
-  if (assembly && s.contact?.mode === "friction" && solver === "code_aster") add("erro", "contact", "code_aster: contacto com atrito ainda sem adaptador (use o CalculiX)");
-  if (assembly && s.contact?.mode === "none") add("aviso", "contact", "Contacto «sem ligação»: os corpos movem-se independentes e precisam de apoios próprios");
+  if (assembly && s.contact && contactKinds(s.contact).has("contact") && solver === "code_aster") add("erro", "contact", "code_aster: contacto com separação ainda sem adaptador (use o CalculiX)");
+  if (assembly && s.contact && !contactKinds(s.contact).size) add("aviso", "contact", "Contacto «sem ligação»: os corpos movem-se independentes e precisam de apoios próprios");
   return out;
 }
 

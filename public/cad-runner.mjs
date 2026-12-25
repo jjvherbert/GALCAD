@@ -3736,6 +3736,7 @@ function calculixDeck(c, m) {
 		L.push("*SOLID SECTION, ELSET=EALL, MATERIAL=MAT");
 	}
 	const Emax = c.bodies?.length ? Math.max(...c.bodies.map((b) => b.material.E)) : c.material.E;
+	const interactions = /* @__PURE__ */ new Set();
 	for (const t of c.ties ?? []) {
 		const master = tris[t.master].filter((x) => x.face);
 		if (!tris[t.slave]?.length || !master.length) {
@@ -3744,18 +3745,27 @@ function calculixDeck(c, m) {
 		}
 		if (t.kind === "contact") {
 			const slave = tris[t.slave].filter((x) => x.face);
-			const K = 20 * Emax;
 			L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=ELEMENT`, ...slave.map((x) => `${x.face[0]}, S${x.face[1]}`));
 			L.push(`*SURFACE, NAME=S_${t.master}, TYPE=ELEMENT`, ...master.map((x) => `${x.face[0]}, S${x.face[1]}`));
-			L.push(`*SURFACE INTERACTION, NAME=SI_${t.name}`, "*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR", `${fmt$1(K)}`);
-			if ((t.mu ?? 0) > 0) L.push("*FRICTION", `${fmt$1(t.mu)}, ${fmt$1(K / 100)}`);
-			L.push(`*CONTACT PAIR, INTERACTION=SI_${t.name}, TYPE=SURFACE TO SURFACE`, `S_${t.slave}, S_${t.master}`);
+			const si = t.interaction ?? `SI_${t.name}`;
+			if (!interactions.has(si)) {
+				interactions.add(si);
+				const n = t.normal ?? { kind: "linear" };
+				const K = n.kind === "linear" ? n.k ?? 20 * Emax : n.kind === "hard" ? n.k ?? 100 * Emax : 20 * Emax;
+				L.push(`*SURFACE INTERACTION, NAME=${si}`);
+				if (n.kind === "exponential") L.push("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=EXPONENTIAL", `${fmt$1(n.c0)}, ${fmt$1(n.p0)}`);
+				else if (n.kind === "tabular") L.push("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=TABULAR", ...n.table.map(([p, d]) => `${fmt$1(p)}, ${fmt$1(d)}`));
+				else L.push("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR", `${fmt$1(K)}`);
+				if ((t.mu ?? 0) > 0) L.push("*FRICTION", `${fmt$1(t.mu)}, ${fmt$1(t.stick ?? K / 100)}`);
+			}
+			const opts = `${t.smallSliding && t.formulation === "n2s" ? ", SMALL SLIDING" : ""}${t.adjust ? `, ADJUST=${fmt$1(t.adjust)}` : ""}`;
+			L.push(`*CONTACT PAIR, INTERACTION=${si}, TYPE=${t.formulation === "n2s" ? "NODE TO SURFACE" : "SURFACE TO SURFACE"}${opts}`, `S_${t.slave}, S_${t.master}`);
 			if (t.gap !== void 0) L.push(`*CLEARANCE, MASTER=S_${t.master}, SLAVE=S_${t.slave}, VALUE=${fmt$1(t.gap)}`);
 			continue;
 		}
 		L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=NODE`, `N_${t.slave}`);
 		L.push(`*SURFACE, NAME=S_${t.master}, TYPE=ELEMENT`, ...master.map((x) => `${x.face[0]}, S${x.face[1]}`));
-		L.push(`*TIE, NAME=${t.name}, POSITION TOLERANCE=${fmt$1(t.tolerance)}`, `S_${t.slave}, S_${t.master}`);
+		L.push(`*TIE, NAME=${t.name}, POSITION TOLERANCE=${fmt$1(t.tolerance)}${t.adjust === false ? ", ADJUST=NO" : ""}`, `S_${t.slave}, S_${t.master}`);
 	}
 	let eid = elems.length;
 	c.loads.forEach((ld, j) => {
@@ -4076,7 +4086,7 @@ function calculixDeck(c, m) {
 		const ld0 = cards[0].loads;
 		for (let i = 0; i < ld0.length; i++) if (/^\*(CLOAD|DLOAD|DFLUX|FILM)$/.test(ld0[i])) ld0[i] += ", AMPLITUDE=A1";
 	}
-	if (contact && c.analysis !== "static") throw new Error("Contacto com atrito: só em análises estáticas (use contacto colado nas modais/encurvadura/térmicas)");
+	if (contact && c.analysis !== "static") throw new Error("Contacto com separação: só em análises estáticas (use contacto colado nas modais/encurvadura/térmicas)");
 	const cardsOf = (cd, k) => {
 		if (k === 0) {
 			if (cd.bcs.length) L.push("*BOUNDARY", ...cd.bcs);
@@ -5729,7 +5739,7 @@ function asterMesh(c, m) {
 function asterCase(c, m) {
 	if (c.solidLaminate) throw new Error("code_aster: o laminado sólido ainda não está neste adaptador (use o CalculiX)");
 	if (c.analysis !== "static" && c.analysis !== "modal" && c.analysis !== "dynamic") throw new Error(`code_aster: análise "${c.analysis}" ainda não suportada neste adaptador (use o CalculiX)`);
-	if ((c.ties ?? []).some((t) => t.kind === "contact")) throw new Error("code_aster: o contacto com atrito ainda não está neste adaptador (use o CalculiX ou contacto colado)");
+	if ((c.ties ?? []).some((t) => t.kind === "contact")) throw new Error("code_aster: o contacto com separação ainda não está neste adaptador (use o CalculiX ou contacto colado)");
 	if (c.loads.some((l) => l.kind === "coupling")) throw new Error("code_aster: os acoplamentos (RBE2/RBE3) ainda não estão neste adaptador (use o CalculiX)");
 	if (c.loads.some((l) => (l.kind === "displacement" || l.kind === "spring") && l.csys)) throw new Error("code_aster: os referenciais locais (deslocamentos e molas) ainda não estão neste adaptador (use o CalculiX)");
 	if (c.analysis === "static" && (c.steps?.length ?? 0) > 1) throw new Error("code_aster: os passos de carga múltiplos ainda não estão neste adaptador (use o CalculiX)");

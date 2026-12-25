@@ -16,6 +16,7 @@ import { checkSummary } from "../sim/modelcheck.ts";
 import { conditionName } from "../sim/terms.ts";
 import { loadEdges, loadTargetSummary } from "../doc/study.ts";
 import { pl } from "../doc/plural.ts";
+import { contactSummary } from "../doc/contact.ts";
 import { type StepInfo, type StepState, blockingCheck } from "./workflow.ts";
 import { activeStepStates } from "./workflow-actions.ts";
 import { openSimSection } from "./workspaces.ts";
@@ -45,7 +46,7 @@ function femNodes(s: FemStudy, asm: boolean, hasResult: boolean, doc: Pick<CadDo
       state: structural && !supports && s.analysis !== "modal" ? (tried ? "warn" : "todo") : loads.length ? "ok" : "todo",
       children: loads.map((l) => ({ label: conditionName(l.kind), detail: loadTargetSummary(s, l), color: CONDITION_COLORS[l.kind], edges: loadEdges(s, l).length > 0 })),
     },
-    ...(asm ? [{ section: "contact" as const, icon: "⧉", label: "Contacto", detail: ({ bonded: "colado", friction: `atrito μ = ${String(s.contact?.mu ?? 0.3).replace(".", ",")}`, none: "sem ligação" } as Record<string, string>)[s.contact?.mode ?? "bonded"], state: "ok" as const }] : []),
+    ...(asm ? [{ section: "contact" as const, icon: "⧉", label: "Contacto", detail: contactSummary(s.contact), state: "ok" as const }] : []),
     { section: "mesh", icon: "▦", label: "Malha", detail: `${m.element === "hex" ? "hexaedros" : "tetraedros"} ${m.order === 2 ? "quadráticos" : "lineares"} · ${String(m.size).replace(".", ",")} mm${seeds ? ` · ${pl(seeds, "divisão", "divisões")}` : ""}${parts ? ` · ${parts}` : ""}`, state: "ok",
       seeds: (m.seeds ?? []).map(seedLeaf),
       children: (m.partitions ?? []).map((c, i) => ({ label: partitionLabel(c, doc), partition: i, off: !!c.suppressed, detail: c.suppressed ? "suprimida" : "" })),

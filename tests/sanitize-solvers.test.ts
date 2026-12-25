@@ -166,6 +166,94 @@ test("contacto da montagem: modo, folga procurada e exclusões saneados ao abrir
   assert.equal(n(undefined), undefined);
 });
 
+test("CalculiX: propriedades de contacto por par — texto exato de cada opção", () => {
+  type Tie = NonNullable<FemCase["ties"]>[number];
+  const deck = (...ts: Partial<Tie>[]) =>
+    calculixDeck({ ...fem, title: "t", hypotheses: [], ties: ts.map((t, i) => ({ name: `T${i + 1}`, slave: "L1_FIXED", master: "L2_FORCE", tolerance: 0.3, ...t })) }, parseMsh(MSH)).inp;
+  const E = SIM_MATERIALS[0].E;
+  const si = (body: string) => new RegExp(`\\*SURFACE INTERACTION, NAME=SI_T1\n${body.replace(/[*.]/g, (m) => `\\${m}`)}\n`);
+  // linear sem K: 20·E; sem atrito não há *FRICTION
+  const lin = deck({ kind: "contact" });
+  assert.match(lin, si(`*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n${20 * E}`));
+  assert.doesNotMatch(lin, /FRICTION|HARD/);
+  assert.match(deck({ kind: "contact", normal: { kind: "linear", k: 1e4 } }), si("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n10000"));
+  // "rígido": penalidade linear com 100·E (nunca HARD)
+  const hard = deck({ kind: "contact", normal: { kind: "hard" } });
+  assert.match(hard, si(`*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n${100 * E}`));
+  assert.doesNotMatch(hard, /HARD/);
+  assert.match(deck({ kind: "contact", normal: { kind: "hard", k: 5e6 } }), si("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n5000000"));
+  assert.match(deck({ kind: "contact", normal: { kind: "exponential", c0: 0.05, p0: 100 } }), si("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=EXPONENTIAL\n0.05, 100"));
+  assert.match(deck({ kind: "contact", normal: { kind: "tabular", table: [[0, 0], [400, 0.04], [4000, 0.1]] } }),
+    si("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=TABULAR\n0, 0\n400, 0.04\n4000, 0.1"));
+  // atrito: μ com declive de aderência K/100 ou o dado; sem deslizamento = μ 1000
+  assert.match(deck({ kind: "contact", mu: 0.3, normal: { kind: "linear", k: 1e4 } }), si("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n10000\n*FRICTION\n0.3, 100"));
+  assert.match(deck({ kind: "contact", mu: 0.3, stick: 2500, normal: { kind: "linear", k: 1e4 } }), /\*FRICTION\n0\.3, 2500\n/);
+  assert.match(deck({ kind: "contact", mu: 1000, normal: { kind: "linear", k: 1e4 } }), /\*FRICTION\n1000, 100\n/);
+  // formulação, pequeno deslizamento (só nó a face), ADJUST, folga
+  assert.match(deck({ kind: "contact", formulation: "n2s" }), /\*CONTACT PAIR, INTERACTION=SI_T1, TYPE=NODE TO SURFACE\nS_L1_FIXED, S_L2_FORCE\n/);
+  assert.match(deck({ kind: "contact", formulation: "n2s", smallSliding: true }), /\*CONTACT PAIR, INTERACTION=SI_T1, TYPE=NODE TO SURFACE, SMALL SLIDING\n/);
+  assert.match(deck({ kind: "contact", smallSliding: true }), /\*CONTACT PAIR, INTERACTION=SI_T1, TYPE=SURFACE TO SURFACE\n/);
+  assert.match(deck({ kind: "contact", adjust: 0.02 }), /\*CONTACT PAIR, INTERACTION=SI_T1, TYPE=SURFACE TO SURFACE, ADJUST=0\.02\n/);
+  assert.match(deck({ kind: "contact", formulation: "n2s", smallSliding: true, adjust: 0.02, gap: 0.01 }),
+    /\*CONTACT PAIR, INTERACTION=SI_T1, TYPE=NODE TO SURFACE, SMALL SLIDING, ADJUST=0\.02\nS_L1_FIXED, S_L2_FORCE\n\*CLEARANCE, MASTER=S_L2_FORCE, SLAVE=S_L1_FIXED, VALUE=0\.01\n/);
+  // colado: ADJUST=NO deixa os nós onde estão; ADJUST numérico não se aplica ao *TIE
+  assert.match(deck({ adjust: false }), /\*TIE, NAME=T1, POSITION TOLERANCE=0\.3, ADJUST=NO\nS_L1_FIXED, S_L2_FORCE\n/);
+  assert.match(deck({ adjust: 0.02 }), /\*TIE, NAME=T1, POSITION TOLERANCE=0\.3\nS_L1_FIXED, S_L2_FORCE\n/);
+  // pares da mesma propriedade partilham a interação (uma só definição)
+  const shared = deck({ kind: "contact", interaction: "SI_P1", mu: 0.2 }, { kind: "contact", interaction: "SI_P1", mu: 0.2, formulation: "n2s" });
+  assert.equal(shared.match(/\*SURFACE INTERACTION, NAME=SI_P1\n/g)?.length, 1);
+  assert.match(shared, /\*CONTACT PAIR, INTERACTION=SI_P1, TYPE=SURFACE TO SURFACE\n[\s\S]*\*CONTACT PAIR, INTERACTION=SI_P1, TYPE=NODE TO SURFACE\n/);
+  // nunca opções que o CalculiX 2.23 não corre
+  for (const d of [lin, hard, shared]) assert.doesNotMatch(d, /MORTAR|PRESSURE-OVERCLOSURE=TIED|PRESSURE-OVERCLOSURE=HARD/);
+});
+
+test("contacto: propriedades e afinação por par saneadas ao abrir; o modo antigo fica como estava", () => {
+  const n = (contact: unknown) => (normalizeStudy({ physics: "fem", id: "s1", contact }) as FemStudy).contact;
+  // o modo antigo não ganha campos novos (deck igual)
+  assert.deepEqual(n({ mode: "friction", mu: 0.3 }), { mode: "friction", mu: 0.3 });
+  assert.deepEqual(n({ mode: "bonded", tolerance: 0.2 }), { mode: "bonded", tolerance: 0.2 });
+  const ok = { id: "p1", name: "Aço-aço", kind: "contact", normal: { kind: "linear", k: 1e5 }, tangent: { kind: "friction", mu: 0.2, stick: 500 } };
+  const c = n({
+    mode: "bonded", default: "p1",
+    properties: [
+      ok,
+      { ...ok, name: "repetida" },
+      { id: "bonded", name: "reservado", kind: "tied" },
+      { id: "t", kind: "tied" },
+      { id: "e", name: "Exp", kind: "contact", normal: { kind: "exponential", c0: 0.05, p0: 100 }, tangent: { kind: "rough" } },
+      { id: "e0", name: "Exp mau", kind: "contact", normal: { kind: "exponential", c0: 0, p0: 100 }, tangent: { kind: "rough" } },
+      { id: "tb", name: "Tab", kind: "contact", normal: { kind: "tabular", table: [[0, 0], [400, 0.04]] }, tangent: { kind: "frictionless" } },
+      { id: "tb1", name: "Tab sem zero", kind: "contact", normal: { kind: "tabular", table: [[10, 0], [400, 0.04]] }, tangent: { kind: "frictionless" } },
+      { id: "tb2", name: "Tab decrescente", kind: "contact", normal: { kind: "tabular", table: [[0, 0], [400, 0.04], [300, 0.05]] }, tangent: { kind: "frictionless" } },
+      { id: "h", name: "Rígido", kind: "contact", normal: { kind: "hard", k: -1 }, tangent: { kind: "friction", mu: -0.1 } },
+      { id: "h2", name: "Rígido", kind: "contact", normal: { kind: "hard", k: -1 }, tangent: { kind: "friction", mu: 0.1, stick: 0 } },
+      { id: "x", kind: "glue" },
+    ],
+    pairs: {
+      "c1/a | c2/b": { property: "e", swap: true, formulation: "n2s", smallSliding: true, adjust: 0.02, clearance: 0.01, extra: 1 },
+      "c1/a | c3/b": { property: "nada", formulation: "s2s", smallSliding: true, adjust: -1, clearance: -1 },
+      "c1/a | c4/b": { property: "none", adjust: false },
+      "": { swap: true },
+    },
+  })!;
+  assert.deepEqual(c.properties!.map((p) => p.id), ["p1", "t", "e", "tb", "h2"]);
+  assert.deepEqual(c.properties![0], ok);
+  assert.deepEqual(c.properties![1], { id: "t", name: "t", kind: "tied" });
+  assert.deepEqual(c.properties![4], { id: "h2", name: "Rígido", kind: "contact", normal: { kind: "hard" }, tangent: { kind: "friction", mu: 0.1 } });
+  // a propriedade por omissão própria arrasta o modo (leitores antigos veem atrito)
+  assert.equal(c.default, "p1");
+  assert.equal(c.mode, "friction");
+  assert.deepEqual(c.pairs, {
+    "c1/a | c2/b": { property: "e", swap: true, formulation: "n2s", smallSliding: true, adjust: 0.02, clearance: 0.01 },
+    "c1/a | c4/b": { adjust: false },
+  });
+  // omissão inexistente ou de origem: cai (o modo diz tudo)
+  assert.deepEqual(n({ mode: "bonded", default: "zz" }), { mode: "bonded" });
+  assert.deepEqual(n({ mode: "bonded", default: "friction" }), { mode: "friction" });
+  assert.deepEqual(n({ mode: "none", default: "t", properties: [{ id: "t", name: "Colado 2", kind: "tied" }] }),
+    { mode: "bonded", default: "t", properties: [{ id: "t", name: "Colado 2", kind: "tied" }] });
+});
+
 test("estudos válidos dos fixtures passam iguais", () => {
   for (const f of ["simulacao", "galkeel", "script"]) {
     const text = readFileSync(new URL(`./e2e/fixtures/${f}.cadp.json`, import.meta.url), "utf8");

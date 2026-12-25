@@ -423,6 +423,27 @@ async function main() {
       check("montagem: par desmarcado fica excluído", /excluído/.test(await row.first().textContent()));
       await row.first().locator("input[type=checkbox]").click();
       await p.waitForFunction(() => /T1/.test(document.querySelector(".sim-panel tr[data-contact-key]")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
+      // ⚙ abre o diálogo do par (propriedade, mestre/escravo, formulação); Esc fecha
+      await row.first().locator("button[aria-label^='Afinar o par']").click();
+      const pd = p.locator("[role=dialog][aria-label='Par de contacto']");
+      await pd.waitFor({ timeout: 10000 });
+      const pdt = (await pd.textContent()).replace(/\s+/g, " ");
+      check("montagem: ⚙ abre o par com mestra/escrava e formulação", /Mestra:/.test(pdt) && /Escrava:/.test(pdt) && /Formulação/.test(pdt), pdt.slice(0, 160));
+      await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao-contacto-par.png") });
+      await p.keyboard.press("Escape");
+      check("montagem: Esc fecha o diálogo do par", (await pd.count()) === 0);
+      // «Propriedades…»: biblioteca de propriedades nomeadas, com o que o CalculiX 2.23 não tem dito às claras
+      await p.click(`${P} button:has-text('Propriedades…')`);
+      const cd = p.locator("[role=dialog][aria-label='Propriedades de contacto']");
+      await cd.waitFor({ timeout: 10000 });
+      await cd.locator("button:has-text('Nova propriedade')").click();
+      const card = cd.locator("fieldset.contact-prop");
+      check("montagem: «Nova propriedade» cria um cartão editável", (await card.count()) === 1 && /Não disponível no CalculiX 2\.23/.test(await cd.textContent()));
+      await p.screenshot({ path: path.join(__dirname, "../../dist/e2e-simulacao-contacto-props.png") });
+      await card.locator("button[aria-label^='Apagar a propriedade']").click();
+      check("montagem: apagar a propriedade remove o cartão", (await card.count()) === 0);
+      await cd.locator("button[aria-label='Fechar']").click();
+      check("montagem: diálogo das propriedades fecha", (await cd.count()) === 0);
       await calc();
       await p.waitForFunction(() => /CalculiX/.test(document.querySelector(".sim-panel .kw-item.ok")?.textContent ?? ""), null, { timeout: 240000 });
       const at = (await p.textContent(`${P} .kw-item.ok`)).replace(/\s+/g, " ");

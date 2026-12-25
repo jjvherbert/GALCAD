@@ -310,30 +310,45 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
     L.push("*SOLID SECTION, ELSET=EALL, MATERIAL=MAT");
   }
   // contacto colado: nós da face escrava presos (por MPC) às faces dos elementos da face mestra; os
-  // que estão dentro da tolerância de posição são movidos para a face mestra (fecha a folga sem tensão).
-  // Contacto com atrito: penalidade face a face (pressão linear com a interpenetração, rigidez
-  // K = 20·E por mm, como recomenda o manual do CalculiX) e Coulomb com declive de aderência K/100.
+  // que estão dentro da tolerância de posição são movidos para a face mestra (fecha a folga sem tensão;
+  // ADJUST=NO deixa-os onde estão).
+  // Contacto com separação: penalidade (face a face ou nó a face). Lei normal linear (rigidez
+  // K = 20·E por mm, como recomenda o manual do CalculiX, ou a dada), "rígida" (a mesma lei com
+  // K = 100·E: o HARD do CalculiX 2.23 é penalidade linear, por isso não se escreve), exponencial
+  // (c0, p0) ou tabelada (pressão, interpenetração); Coulomb com declive de aderência K/100 ou o dado;
+  // sem deslizamento = μ 1000 (o CalculiX ignora *FRICTION, ROUGH). Os pares da mesma propriedade
+  // partilham a *SURFACE INTERACTION.
   // numa montagem cada corpo tem o seu material (o do estudo só conta sem corpos)
   const Emax = c.bodies?.length ? Math.max(...c.bodies.map((b) => b.material.E)) : c.material.E;
+  const interactions = new Set<string>();
   for (const t of c.ties ?? []) {
     const master = tris[t.master].filter((x) => x.face);
     if (!tris[t.slave]?.length || !master.length) { warnings.push(`Contacto ${t.name}: faces sem malha`); continue; }
     if (t.kind === "contact") {
       const slave = tris[t.slave].filter((x) => x.face);
-      const K = 20 * Emax;
       L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=ELEMENT`, ...slave.map((x) => `${x.face![0]}, S${x.face![1]}`));
       L.push(`*SURFACE, NAME=S_${t.master}, TYPE=ELEMENT`, ...master.map((x) => `${x.face![0]}, S${x.face![1]}`));
-      L.push(`*SURFACE INTERACTION, NAME=SI_${t.name}`, "*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR", `${fmt(K)}`);
-      if ((t.mu ?? 0) > 0) L.push("*FRICTION", `${fmt(t.mu!)}, ${fmt(K / 100)}`);
-      L.push(`*CONTACT PAIR, INTERACTION=SI_${t.name}, TYPE=SURFACE TO SURFACE`, `S_${t.slave}, S_${t.master}`);
-      // folga inicial medida na geometria (com contact.searchDistance): substitui a das coordenadas
-      // dos nós, que nas faces curvas apanha o erro das facetas
+      const si = t.interaction ?? `SI_${t.name}`;
+      if (!interactions.has(si)) {
+        interactions.add(si);
+        const n = t.normal ?? { kind: "linear" as const };
+        const K = n.kind === "linear" ? n.k ?? 20 * Emax : n.kind === "hard" ? n.k ?? 100 * Emax : 20 * Emax;
+        L.push(`*SURFACE INTERACTION, NAME=${si}`);
+        if (n.kind === "exponential") L.push("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=EXPONENTIAL", `${fmt(n.c0)}, ${fmt(n.p0)}`);
+        else if (n.kind === "tabular") L.push("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=TABULAR", ...n.table.map(([p, d]) => `${fmt(p)}, ${fmt(d)}`));
+        else L.push("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR", `${fmt(K)}`);
+        if ((t.mu ?? 0) > 0) L.push("*FRICTION", `${fmt(t.mu!)}, ${fmt(t.stick ?? K / 100)}`);
+      }
+      const opts = `${t.smallSliding && t.formulation === "n2s" ? ", SMALL SLIDING" : ""}${t.adjust ? `, ADJUST=${fmt(t.adjust)}` : ""}`;
+      L.push(`*CONTACT PAIR, INTERACTION=${si}, TYPE=${t.formulation === "n2s" ? "NODE TO SURFACE" : "SURFACE TO SURFACE"}${opts}`, `S_${t.slave}, S_${t.master}`);
+      // folga inicial medida na geometria (com contact.searchDistance) ou imposta no par: substitui a
+      // das coordenadas dos nós, que nas faces curvas apanha o erro das facetas
       if (t.gap !== undefined) L.push(`*CLEARANCE, MASTER=S_${t.master}, SLAVE=S_${t.slave}, VALUE=${fmt(t.gap)}`);
       continue;
     }
     L.push(`*SURFACE, NAME=S_${t.slave}, TYPE=NODE`, `N_${t.slave}`);
     L.push(`*SURFACE, NAME=S_${t.master}, TYPE=ELEMENT`, ...master.map((x) => `${x.face![0]}, S${x.face![1]}`));
-    L.push(`*TIE, NAME=${t.name}, POSITION TOLERANCE=${fmt(t.tolerance)}`, `S_${t.slave}, S_${t.master}`);
+    L.push(`*TIE, NAME=${t.name}, POSITION TOLERANCE=${fmt(t.tolerance)}${t.adjust === false ? ", ADJUST=NO" : ""}`, `S_${t.slave}, S_${t.master}`);
   }
   // molas à terra: um SPRING1 por nó e direção (fora do EALL), rigidez k·w com os pesos nodais
   // normalizados do grupo (os negativos dos cantos do quad8 contam 0); as de igual rigidez partilham o *SPRING
@@ -560,7 +575,7 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
     const ld0 = cards[0].loads;
     for (let i = 0; i < ld0.length; i++) if (/^\*(CLOAD|DLOAD|DFLUX|FILM)$/.test(ld0[i])) ld0[i] += ", AMPLITUDE=A1";
   }
-  if (contact && c.analysis !== "static") throw new Error("Contacto com atrito: só em análises estáticas (use contacto colado nas modais/encurvadura/térmicas)");
+  if (contact && c.analysis !== "static") throw new Error("Contacto com separação: só em análises estáticas (use contacto colado nas modais/encurvadura/térmicas)");
   // passos seguintes: OP=NEW substitui os apoios e as cargas do passo anterior (o estado de partida é
   // o final do anterior; os cartões vazios retiram o que deixou de estar ativo)
   const cardsOf = (cd: (typeof cards)[number], k: number) => {
