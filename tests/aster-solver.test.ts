@@ -95,31 +95,46 @@ test("code_aster: pressão (reação = p·A) e frequências próprias da consola
   assert.equal(m.fem!.displacements.length, 4);
 });
 
-test("code_aster: plasticidade bilinear em tração uniaxial (VMIS_ISOT_LINE)", { skip: !has && "code_aster não instalado", timeout: 600000 }, async () => {
+// Plasticidade em code_aster corre sempre em GDEF_LOG (grandes deformações, como no CalculiX): controlo por
+// deslocamento (u = 3 mm em L = 100 mm) e expectativas em deformação logarítmica ε = ln(1 + u/L). A reação
+// total dos apoios do code_aster soma as duas faces com deslocamento imposto (anula-se em x), por isso o
+// equilíbrio verifica-se pela tensão (von Mises uniforme = σ verdadeira) e pela deformação plástica.
+async function uniaxialPlastic(material: FemStudy["material"], u: number, sigmaOf: (eps: number) => number, epOf: (s: number) => number) {
   const { doc, face } = await bar();
   const sym: FemStudy["loads"] = [{ kind: "displacement", faces: [face(0, 0)], ux: 0 }, { kind: "displacement", faces: [face(1, 0)], uy: 0 }, { kind: "displacement", faces: [face(2, 0)], uz: 0 }];
-  const E = 210000, sy = 235, Et = 2100, Hp = (E * Et) / (E - Et), sigma = 300;
-  const r = await run(doc, fem({ mesh: { size: 5, order: 2, curvature: 0 }, nonlinear: { plasticity: true, increments: 6 }, loads: [...sym, { kind: "force", faces: [face(0, 100)], f: [sigma * 100, 0, 0] }] }));
-  near(tipMean(r.fem!, 0), (sigma / E + (sigma - sy) / Hp) * 100, 0.005);
-  const peeq = r.fem!.fields.find((x) => /plástica/.test(x.name))!.values;
-  near(peeq.reduce((a, b) => a + b, 0) / peeq.length, (sigma - sy) / Hp, 0.01);
-  assert.equal(r.fem!.history.length, 6);
-  near(-r.fem!.history.at(-1)!.reaction![0], sigma * 100, 1e-3);
+  const r = await run(doc, fem({ material, mesh: { size: 5, order: 2, curvature: 0 }, nonlinear: { plasticity: true, increments: 6 }, loads: [...sym, { kind: "displacement", faces: [face(0, 100)], ux: u }] }));
+  assert.equal(r.solver, "code_aster");
+  const f = r.fem!;
+  const sigma = sigmaOf(Math.log(1 + u / 100));
+  const mean = (v: ArrayLike<number>) => Array.from(v).reduce((a, b) => a + b, 0) / v.length;
+  const peeq = f.fields.find((x) => /plástica/.test(x.name))!.values;
+  const mises = f.fields.find((x) => /von Mises/.test(x.name))!.values;
+  return { f, sigma, ep: epOf(sigma), peeqMean: mean(peeq), misesMean: mean(mises) };
+}
+
+test("code_aster: plasticidade bilinear em tração uniaxial (VMIS_ISOT_LINE, GDEF_LOG)", { skip: !has && "code_aster não instalado", timeout: 600000 }, async () => {
+  const material = { ...SIM_MATERIALS[0] };
+  const E = material.E, sy = 235, Et = 2100, Hp = (E * Et) / (E - Et);
+  const { f, sigma, ep, peeqMean, misesMean } = await uniaxialPlastic(material, 3, (eps) => (eps <= sy / E ? E * eps : (eps + sy / Hp) / (1 / E + 1 / Hp)), (s) => Math.max(0, (s - sy) / Hp));
+  near(peeqMean, ep, 0.01);
+  near(misesMean, sigma, 0.005);
+  assert.equal(f.history.length, 6);
+  near(f.history.at(-1)!.time, 1, 1e-9);
+  for (const h of f.history) assert.ok(h.umax >= 3 * h.time * 0.999 && h.umax < 3 * h.time * 1.01, `umax ${h.umax} @ t=${h.time}`);
 });
 
-test("code_aster: plasticidade multilinear em tração uniaxial (VMIS_ISOT_TRAC)", { skip: !has && "code_aster não instalado", timeout: 600000 }, async () => {
-  const { doc, face } = await bar();
-  const sym: FemStudy["loads"] = [{ kind: "displacement", faces: [face(0, 0)], ux: 0 }, { kind: "displacement", faces: [face(1, 0)], uy: 0 }, { kind: "displacement", faces: [face(2, 0)], uz: 0 }];
-  const E = 210000, sigma = 300;
+test("code_aster: plasticidade multilinear em tração uniaxial (VMIS_ISOT_TRAC, GDEF_LOG)", { skip: !has && "code_aster não instalado", timeout: 600000 }, async () => {
   const material = { ...SIM_MATERIALS[0], tangent: undefined, plasticCurve: [[235, 0], [270, 0.01], [320, 0.05]] as [number, number][] };
-  // εp(σ) por interpolação linear entre os pontos da curva
-  const ep = (s: number) => (s <= 270 ? ((s - 235) / 35) * 0.01 : 0.01 + ((s - 270) / 50) * 0.04);
-  const r = await run(doc, fem({ material, mesh: { size: 5, order: 2, curvature: 0 }, nonlinear: { plasticity: true, increments: 6 }, loads: [...sym, { kind: "force", faces: [face(0, 100)], f: [sigma * 100, 0, 0] }] }));
-  near(tipMean(r.fem!, 0), (sigma / E + ep(sigma)) * 100, 0.005);
-  const peeq = r.fem!.fields.find((x) => /plástica/.test(x.name))!.values;
-  near(peeq.reduce((a, b) => a + b, 0) / peeq.length, ep(sigma), 0.01);
-  assert.equal(r.fem!.history.length, 6);
-  near(r.fem!.history[4].umax, (250 / E + ep(250)) * 100, 0.02);
+  const E = material.E;
+  // εp(σ) por interpolação linear entre os pontos da curva (extrapolada para lá do último)
+  const epOf = (s: number) => (s <= 235 ? 0 : s <= 270 ? ((s - 235) / 35) * 0.01 : 0.01 + ((s - 270) / 50) * 0.04);
+  const sigmaOf = (eps: number) => { let lo = 0, hi = 1000; for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (m / E + epOf(m) < eps) lo = m; else hi = m; } return (lo + hi) / 2; };
+  const { f, sigma, ep, peeqMean, misesMean } = await uniaxialPlastic(material, 3, sigmaOf, epOf);
+  assert.ok(sigma > 270 && sigma < 320, `σ = ${sigma}`);
+  near(peeqMean, ep, 0.01);
+  near(misesMean, sigma, 0.005);
+  assert.equal(f.history.length, 6);
+  near(f.history.at(-1)!.time, 1, 1e-9);
 });
 
 test("code_aster: grandes deslocamentos (GREEN_LAGRANGE) — elástica de Bisshopp–Drucker, PL²/EI = 1", { skip: !has && "code_aster não instalado", timeout: 600000 }, async () => {
