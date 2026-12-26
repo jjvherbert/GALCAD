@@ -85,6 +85,13 @@ test("code_aster: comandos da estática linear, não linear e modal", () => {
   assert.match(nl, /_F\(CHARGE=CH, FONC_MULT=RAMPE\)/);
   assert.match(nl, /VARI_INTERNE=\('VARI_NOEU',\)/);
   assert.match(asterCase({ ...base, nonlinear: { geometry: true, plasticity: false, increments: 4 } }, m).files["job.comm"], /RELATION='ELAS', DEFORMATION='GREEN_LAGRANGE'/);
+  // deslocamento imposto não nulo sobe em rampa (BCA × RAMPE); os apoios nulos ficam fixos em BC
+  const du = asterCase({ ...base, nonlinear: { geometry: true, plasticity: true, increments: 6 }, loads: [{ kind: "fixed", group: "L1_FIXED" }, { kind: "displacement", group: "L2_FORCE", u: [0, null, 0.5] }] }, m).files["job.comm"];
+  assert.match(du, /BCA = AFFE_CHAR_MECA\([^)]*DDL_IMPO=\(_F\(GROUP_NO='L2_FORCE', DX=0\., DZ=0\.5\),\)/);
+  assert.match(du, /_F\(CHARGE=BCA, FONC_MULT=RAMPE\)/);
+  assert.match(du, /BC = AFFE_CHAR_MECA\([^)]*GROUP_NO='L1_FIXED'/);
+  // na estática linear continua tudo em BC
+  assert.ok(!/BCA =/.test(asterCase({ ...base, loads: [{ kind: "fixed", group: "L1_FIXED" }, { kind: "displacement", group: "L2_FORCE", u: [0, null, 0.5] }] }, m).files["job.comm"]));
   const modal = asterCase({ ...base, analysis: "modal" }, m);
   assert.match(modal.files["job.comm"], /CALC_MODES\(MATR_RIGI=K, MATR_MASS=M, OPTION='PLUS_PETITE', CALC_FREQ=_F\(NMAX_FREQ=7\), VERI_MODE=_F\(STURM='NON'\)\)/);
   assert.match(modal.files["job.comm"], /INFO_MODE\(MATR_RIGI=K, MATR_MASS=M, TYPE_MODE='DYNAMIQUE', FREQ=_BAND\)/);
