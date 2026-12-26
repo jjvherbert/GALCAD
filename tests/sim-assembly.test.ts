@@ -193,6 +193,44 @@ test("CalculiX: propriedade de contacto com penalidade linear — a interpenetra
   near(bonded - tab, p / K, 0.02);
 });
 
+test("CalculiX: pares manuais — faces, escravo de nós (nó a face e *TIE) e folga imposta face a face dão o mesmo que os detetados", { skip: !hasFem && "Gmsh/CalculiX não instalados", timeout: 600000 }, async () => {
+  // o mesmo bloco premido do teste anterior, agora com «sem contacto» e o par definido à mão
+  const pr = project([10, 10, 10], [[40, 40, 10], [20, 20, 10]]);
+  const p = 10, K = 100;
+  const face = (c: string, n: string) => ({ kind: "face" as const, name: `${c}/${n}` });
+  const loads = [
+    { kind: "fixed" as const, faces: [face("c1", F.z0)] },
+    { kind: "pressure" as const, faces: [face("c2", F.z1)], p },
+    { kind: "displacement" as const, faces: [face("c2", F.z1)], ux: 0, uy: 0 },
+  ];
+  const props = [{ id: "lin", name: "Linear", kind: "contact" as const, normal: { kind: "linear" as const, k: K }, tangent: { kind: "frictionless" as const } }];
+  const topUz = async (contact: FemStudy["contact"]) => {
+    const { r, run } = await solve(pr, fem({ mesh: { size: 4, order: 1, curvature: 0 }, contact, loads }));
+    assert.equal((r.case as FemCase).ties!.length, 1, r.warnings.join("|"));
+    const f = (await run()).fem!;
+    const uz = f.positions.reduce<number[]>((a, _, i) => (i % 3 === 0 && Math.abs(f.positions[i + 2] - 20) < 1e-6 ? [...a, f.displacements[0].values[i + 2]] : a), []);
+    return uz.reduce((s, v) => s + v, 0) / uz.length;
+  };
+  const slaveFaces = { kind: "faces" as const, faces: [face("c2", F.z0)] };
+  const slaveNodes = { kind: "nodes" as const, faces: [face("c2", F.z0)] };
+  const master = { kind: "faces" as const, faces: [face("c1", F.z1)] };
+  const manual = (m: Partial<NonNullable<NonNullable<FemStudy["contact"]>["manual"]>[number]>): FemStudy["contact"] =>
+    ({ mode: "none", properties: props, manual: [{ id: "m1", slave: slaveFaces, master, ...m }] });
+  const bonded = await topUz({ mode: "bonded" });
+  const tieNodes = await topUz(manual({ slave: slaveNodes, property: "bonded" }));
+  const s2s = await topUz(manual({ property: "lin" }));
+  const n2s = await topUz(manual({ slave: slaveNodes, property: "lin" }));
+  const gap = 0.05;
+  const s2sGap = await topUz(manual({ property: "lin", clearance: gap }));
+  console.log(`pares manuais K = ${K}: p/K = ${p / K}; colado ${bonded}; *TIE escravo de nós ${tieNodes}; face a face ${bonded - s2s}; nó a face (nós) ${bonded - n2s}; face a face com folga ${gap}: ${bonded - s2sGap}`);
+  near(tieNodes, bonded, 0.02);
+  near(bonded - s2s, p / K, 0.02);
+  // escravo de nós: um nó por ponto, sem a repartição de área da face — fica perto (+1,3 % aqui)
+  near(bonded - n2s, p / K, 0.05);
+  // folga imposta (só face a face; nó a face o ccx ignora-a e o caso nem a escreve — ver o teste sem solver)
+  near(bonded - s2sGap, gap + p / K, 0.02);
+});
+
 test("contacto plano: folga procurada (searchDistance) apanha faces afastadas, sem ela o resultado é o de antes (sem solver)", async () => {
   const k = new KernelService();
   const contacts = async (pr: CadProject, contact?: FemStudy["contact"]) => {
@@ -256,6 +294,82 @@ test("contacto por par: propriedade própria, troca mestre/escravo, nó a face e
   // excluído vence a afinação
   const ex = await caseOf({ mode: "bonded", excluded: [key], properties: props, pairs: { [key]: { property: "p1" } } });
   assert.equal(ex.c.ties!.length, 0);
+});
+
+test("pares manuais: faces, corpo, conjunto e escravo de nós chegam ao caso e ao deck; os inválidos ficam de fora (sem CalculiX)", async () => {
+  const { Engine } = await import("../src/kernel/rebuild.ts");
+  const { namedEdges } = await import("../src/kernel/naming.ts");
+  const { edgeProps } = await import("../src/kernel/occ.ts");
+  // duas barras empilhadas, contacto na face z = 5; com «sem contacto» só os pares manuais entram
+  const pr = project([0, 0, 5], [[100, 10, 5], [100, 10, 5]]);
+  const face = (c: string, n: string) => ({ kind: "face" as const, name: `${c}/${n}` });
+  const fix = [{ kind: "fixed" as const, faces: [face("c1", F.x0), face("c2", F.x0)] }];
+  const ctx = (await new Engine().rebuild(pr.parts[1])).ctx;
+  // aresta da base de B ao longo de x (y = 0, z = 0 local → z = 5 na montagem)
+  const baseEdge = namedEdges(ctx.body!).find((x) => { const p = edgeProps(x.edge); return Math.abs(p.mid[1]) < 1e-6 && Math.abs(p.mid[2]) < 1e-6 && Math.abs(p.end[0] - p.start[0]) > 1; })!;
+  const sets = [
+    { id: "top", name: "Topo de A", kind: "face" as const, faces: [face("c1", F.z1)] },
+    { id: "ed", name: "Aresta", kind: "edge" as const, faces: [], edges: [{ kind: "edge" as const, name: `c2/${baseEdge.name}` }] },
+  ];
+  const caseOf = async (manual: NonNullable<FemStudy["contact"]>["manual"], extra: Partial<NonNullable<FemStudy["contact"]>> = {}) => {
+    const { r, dir } = await solve(pr, fem({ sets, contact: { mode: "none", manual, ...extra }, loads: fix }));
+    return { c: r.case as FemCase, w: r.warnings, dir };
+  };
+  // o deck precisa da malha (Gmsh); sem Gmsh as asserções do deck ficam por fazer
+  const deckOf = (x: { c: FemCase; dir: string }) => {
+    if (!T.gmsh) return undefined;
+    spawnSync(T.gmsh.path, ["mesh.geo", "-3", "-o", "mesh.msh", "-nt", "1"], { cwd: x.dir, shell: /\.(cmd|bat)$/i.test(T.gmsh.path) });
+    return calculixDeck(x.c, parseMsh(readFileSync(join(x.dir, "mesh.msh"), "utf8"))).inp;
+  };
+  const faceNames = (c: FemCase, g: string) => c.groups[g].map((t) => c.faces.find((f) => f.tag === t)!.name).sort();
+  // faces ↔ corpo inteiro, colado
+  const a = await caseOf([{ id: "m1", slave: { kind: "faces", faces: [face("c2", F.z0)] }, master: { kind: "body", body: "c1" }, property: "bonded" }]);
+  assert.equal(a.c.ties!.length, 1);
+  assert.deepEqual([a.c.ties![0].kind, a.c.ties![0].slaveBody, a.c.ties![0].masterBody], [undefined, "B2", "B1"]);
+  assert.deepEqual(faceNames(a.c, "T1_S"), [`c2/${F.z0}`]);
+  assert.equal(a.c.groups.T1_M.length, 6);
+  assert.ok(a.c.hypotheses.some((h) => /1 par manual definidos pelo utilizador/.test(h)), a.c.hypotheses.join("\n"));
+  // conjunto de faces como mestre, atrito, face a face
+  const b = await caseOf([{ id: "m1", name: "Apoio", slave: { kind: "faces", faces: [face("c2", F.z0)] }, master: { kind: "set", set: "top" }, property: "friction", clearance: 0.01 }]);
+  const tb = b.c.ties![0];
+  assert.deepEqual([tb.kind, tb.mu, tb.formulation, tb.gap, tb.slaveNodes], ["contact", 0.3, undefined, 0.01, undefined]);
+  assert.deepEqual(faceNames(b.c, "T1_M"), [`c1/${F.z1}`]);
+  // escravo de nós (faces): nó a face forçado e *SURFACE TYPE=NODE no deck
+  const n = await caseOf([{ id: "m1", slave: { kind: "nodes", faces: [face("c2", F.z0)] }, master: { kind: "set", set: "top" }, property: "friction", formulation: "n2s" }]);
+  const tn = n.c.ties![0];
+  assert.deepEqual([tn.slaveNodes, tn.formulation], [true, "n2s"]);
+  const deck = deckOf(n);
+  if (deck) {
+    assert.match(deck, /\*SURFACE, NAME=S_T1_S, TYPE=NODE\s+N_T1_S/i);
+    assert.match(deck, /\*NSET, NSET=N_T1_S/i);
+    assert.match(deck, /\*CONTACT PAIR, INTERACTION=[^,\n]+, TYPE=NODE TO SURFACE/i);
+  }
+  assert.ok(n.c.hypotheses.some((h) => /1 com escravo de nós/.test(h)));
+  // folga imposta nó a face (escravo de nós ou formulação n2s): o ccx ignora-a — não se escreve e fica um aviso
+  for (const slave of [{ kind: "nodes" as const, faces: [face("c2", F.z0)] }, { kind: "faces" as const, faces: [face("c2", F.z0)] }]) {
+    const g = await caseOf([{ id: "m1", slave, master: { kind: "set", set: "top" }, property: "friction", formulation: "n2s", clearance: 0.01 }]);
+    assert.deepEqual([g.c.ties!.length, g.c.ties![0].gap, g.c.ties![0].formulation], [1, undefined, "n2s"]);
+    assert.ok(g.w.some((x) => /folga imposta ignorada/.test(x)), g.w.join("\n"));
+  }
+  assert.ok(!b.w.some((x) => /folga imposta ignorada/.test(x)), b.w.join("\n"));
+  // escravo de nós num conjunto de arestas: vai para os grupos de arestas
+  const e = await caseOf([{ id: "m1", slave: { kind: "nodes", set: "ed" }, master: { kind: "faces", faces: [face("c1", F.z1)] }, property: "bonded" }]);
+  assert.deepEqual([e.c.ties!.length, e.c.ties![0].slaveNodes, e.c.groups.T1_S, e.c.edgeGroups?.T1_S?.length], [1, true, undefined, 1]);
+  const de = deckOf(e);
+  if (de) assert.match(de, /\*SURFACE, NAME=S_T1_S, TYPE=NODE\s+N_T1_S[\s\S]*\*TIE[^\n]*\n\s*S_T1_S\s*,\s*S_T1_M/i);
+  // inválidos: mestre de nós, escravo de nós face a face, conjunto apagado, conjunto de arestas como lado normal
+  const bad = await caseOf([
+    { id: "x1", slave: { kind: "faces", faces: [face("c2", F.z0)] }, master: { kind: "nodes", faces: [face("c1", F.z1)] }, property: "bonded" },
+    { id: "x2", slave: { kind: "nodes", faces: [face("c2", F.z0)] }, master: { kind: "set", set: "top" }, property: "friction", formulation: "s2s" },
+    { id: "x3", slave: { kind: "set", set: "apagado" }, master: { kind: "set", set: "top" }, property: "bonded" },
+    { id: "x4", slave: { kind: "set", set: "ed" }, master: { kind: "set", set: "top" }, property: "bonded" },
+    { id: "x5", slave: { kind: "body", body: "c1" }, master: { kind: "set", set: "top" }, property: "bonded" },
+  ]);
+  assert.equal(bad.c.ties!.length, 0, JSON.stringify(bad.c.ties));
+  assert.equal(bad.w.filter((x) => /ficou de fora/.test(x)).length, 5, bad.w.join("\n"));
+  // os pares manuais somam-se aos detetados (colado por omissão)
+  const both = await caseOf([{ id: "m1", slave: { kind: "faces", faces: [face("c2", F.x1)] }, master: { kind: "faces", faces: [face("c1", F.x1)] }, property: "bonded" }], { mode: "bonded" });
+  assert.deepEqual(both.c.ties!.map((t) => t.name), ["T1", "T2"]);
 });
 
 // Pino de raio R num furo de raio 5 (bloco 40 × 20 × 10 com o furo em (20, 10)); R = 5 encaixa sem folga.

@@ -133,10 +133,12 @@ export interface FemCase {
    * omissa = face a face), `smallSliding` (só n2s), `adjust` (mm, ADJUST do par) e `interaction`
    * (nome da *SURFACE INTERACTION partilhada pelos pares da mesma propriedade; omisso = SI_<nome>).
    * No `tie`, `adjust: false` = ADJUST=NO (os nós escravos não são movidos).
+   * `slaveNodes`: o escravo são os nós do grupo (de faces em `groups` ou de arestas em `edgeGroups`),
+   * escritos como *SURFACE, TYPE=NODE; no `contact` força o nó a face (o único que o ccx aceita).
    */
   ties?: {
     name: string; slave: string; master: string; tolerance: number; slaveBody?: string; masterBody?: string; kind?: "tie" | "contact"; mu?: number; gap?: number;
-    normal?: ContactNormal; stick?: number; formulation?: "n2s"; smallSliding?: boolean; adjust?: number | false; interaction?: string;
+    normal?: ContactNormal; stick?: number; formulation?: "n2s"; smallSliding?: boolean; adjust?: number | false; interaction?: string; slaveNodes?: true;
   }[];
   /**
    * Casca: o modelo é uma superfície (superfície média) malhada a 2D, com elementos S3/S6 de espessura

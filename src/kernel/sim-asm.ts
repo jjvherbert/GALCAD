@@ -1,6 +1,6 @@
 // Estudos: caso FEM de uma montagem (um volume por corpo; contacto por par: colado, com separação e atrito, ou nenhum).
 import { compoundConflicts } from "../sim/virtual-topology.ts";
-import { type FemStudy, bodyMaterial } from "../doc/study.ts";
+import { type FemStudy, bodyMaterial, setKind } from "../doc/study.ts";
 import { type TopoRef, type Vec3 } from "../doc/types.ts";
 import { type Ctx, type StepReport, edges as resolveEdges, faces as resolveFaces } from "./context.ts";
 import { T, type TopoDS_Shape, bbox, closestPoints, explore, faceProps, gpVec, makeCompound, normalOnFace, oc, projectOnFace, v3, vertexAt } from "./occ.ts";
@@ -9,7 +9,7 @@ import { femGeo } from "../sim/gmsh.ts";
 import { type SimFiles, type MeshGeo, bodyOf, readme } from "./sim-common.ts";
 import { buildFemCase } from "./sim-fem.ts";
 import { pl } from "../doc/plural.ts";
-import { type ContactProperty, contactActive, contactLegacy, describeContactProperty, resolveContactPair } from "../doc/contact.ts";
+import { BUILTIN_CONTACT, type ContactProperty, type ContactSide, contactActive, contactLegacy, describeContactProperty, manualPairProblem, manualPairProperty, resolveContactPair } from "../doc/contact.ts";
 
 /** Corpo de uma montagem para um estudo: instância, peça reconstruída e sólido já posicionado. */
 export interface AsmBody { path: string; name: string; ctx: Ctx; solid: TopoDS_Shape; placed: TopoDS_Shape }
@@ -238,15 +238,15 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
   const c = buildFemCase(s, scope, faces, tags, box, report, geo);
   c.title = title;
   c.bodies = bodies.map((b, k) => ({ group: `B${k + 1}`, path: b.path, name: b.name, material: bodyMaterial(s, b.path), bbox: { min: boxes[k].min as V3, max: boxes[k].max as V3 } }));
-  c.ties = [];
+  const ties: NonNullable<typeof c.ties> = (c.ties = []);
   const mode = s.contact?.mode ?? "bonded";
   const mu = Math.max(0, s.contact?.mu ?? 0.3);
   const search = s.contact?.searchDistance ?? 0;
   const legacy = contactLegacy(s.contact);
   let excluded = 0, curved = 0, points = 0, off = 0, imposed = 0;
   const used = new Map<string, { property: ContactProperty; n: number }>();
+  const k = { n: 0 };
   if (contactActive(s.contact)) {
-    const k = { n: 0 };
     for (const p of detectPairs(bodies, faces, s)) {
       if (p.excluded) { excluded++; continue; }
       const r = resolveContactPair(s.contact, p.key);
@@ -283,15 +283,92 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
       });
     }
   }
+  // pares manuais (como *CONTACT PAIR / *TIE do Abaqus): somam-se aos detetados, com «sem contacto»
+  // por omissão também. Cada lado vira um grupo de faces (ou de arestas, no escravo de nós). O `swap`
+  // não se aplica aqui: a interface troca os lados diretamente.
+  const bodyFaces = (path: string, what: string) => {
+    const b = bodies.findIndex((x) => x.path === path);
+    if (b < 0) throw new Error(`${what}: o corpo já não está na montagem`);
+    const end = offset[b + 1] ?? faces.length;
+    return Array.from({ length: end - offset[b] }, (_, i) => offset[b] + i + 1);
+  };
+  const setTags = (id: string, what: string) => {
+    const g = s.sets?.find((x) => x.id === id);
+    if (!g) throw new Error(`${what}: o conjunto já não existe`);
+    const kind = setKind(g), w = `${what} (conjunto «${g.name}»)`;
+    if (kind === "edge") return { faces: [] as number[], edges: edgeTags(g.edges ?? [], w) };
+    if (kind === "body") {
+      if (!g.bodies?.length) throw new Error(`${w}: escolha os corpos`);
+      return { faces: g.bodies.flatMap((p) => bodyFaces(p, w)), edges: [] as number[] };
+    }
+    return { faces: tags(g.faces, w), edges: [] as number[] };
+  };
+  const sideTags = (sd: ContactSide, what: string): { faces: number[]; edges: number[] } => {
+    if (sd.kind === "faces") return { faces: tags(sd.faces, what), edges: [] };
+    if (sd.kind === "body") return { faces: bodyFaces(sd.body, what), edges: [] };
+    if (sd.kind === "set") {
+      const r = setTags(sd.set, what);
+      if (r.edges.length) throw new Error(`${what}: um conjunto de arestas só serve como escravo de nós`);
+      return r;
+    }
+    const r = sd.set ? setTags(sd.set, what) : { faces: [], edges: [] };
+    return {
+      faces: [...new Set([...(sd.faces?.length ? tags(sd.faces, what) : []), ...r.faces])],
+      edges: [...new Set([...(sd.edges?.length ? edgeTags(sd.edges, what) : []), ...r.edges])],
+    };
+  };
+  const bodyOfEdge = (t: number) => { let b = 0; while (b + 1 < edgeOffset.length && edgeOffset[b + 1] < t) b++; return b; };
+  const shapesOf = (sd: { faces: number[]; edges: number[] }) => makeCompound([...sd.faces.map((t) => geo.faces[t - 1]), ...sd.edges.map((t) => allEdges[t - 1])]);
+  let manual = 0, nodeSlaves = 0;
+  (s.contact?.manual ?? []).forEach((m, i) => {
+    const what = `Par manual ${m.name || i + 1}`;
+    const problem = manualPairProblem(s.contact, m);
+    if (problem) { report.warnings.push(`${what}: ${problem} — ficou de fora`); return; }
+    let sl: { faces: number[]; edges: number[] }, ms: { faces: number[]; edges: number[] };
+    try { sl = sideTags(m.slave, `${what}, escravo`); ms = sideTags(m.master, `${what}, mestre`); } catch (e) { report.warnings.push(`${(e as Error).message} — ficou de fora`); return; }
+    if (!sl.faces.length && !sl.edges.length) { report.warnings.push(`${what}: o escravo ficou vazio — ficou de fora`); return; }
+    if (sl.faces.some((t) => ms.faces.includes(t))) { report.warnings.push(`${what}: o escravo e o mestre partilham faces — ficou de fora`); return; }
+    const pr = manualPairProperty(s.contact, m);
+    const nodes = m.slave.kind === "nodes";
+    const nm = `T${++k.n}`;
+    manual++;
+    if (nodes) nodeSlaves++;
+    used.set(pr.id, { property: pr, n: (used.get(pr.id)?.n ?? 0) + 1 });
+    if (sl.faces.length) c.groups[`${nm}_S`] = sl.faces;
+    else (c.edgeGroups ??= {})[`${nm}_S`] = sl.edges;
+    c.groups[`${nm}_M`] = ms.faces;
+    // tolerância: a dada (ou 5 % do elemento) mais a distância mínima entre os dois lados
+    const d = closestPoints(shapesOf(sl), shapesOf(ms))?.d ?? 0;
+    const tolerance = (s.contact?.tolerance ?? Math.max(0.01, 0.05 * c.mesh.size)) + Math.max(0, d);
+    const slaveBody = sl.faces.length ? bodyOfTag(sl.faces[0]) : bodyOfEdge(sl.edges[0]);
+    const tie = { name: nm, slave: `${nm}_S`, master: `${nm}_M`, tolerance, slaveBody: `B${slaveBody + 1}`, masterBody: `B${bodyOfTag(ms.faces[0]) + 1}`, ...(nodes ? { slaveNodes: true as const } : {}) };
+    if (pr.kind === "tied") { ties.push({ ...tie, ...(m.adjust === false ? { adjust: false as const } : {}) }); return; }
+    const t = pr.tangent;
+    const plain = pr.normal.kind === "linear" && pr.normal.k === undefined;
+    const idx = (BUILTIN_CONTACT as readonly string[]).includes(pr.id) ? -1 : (s.contact?.properties ?? []).findIndex((q) => q.id === pr.id);
+    const n2s = m.formulation === "n2s" || nodes;
+    // o CalculiX 2.23 ignora CLEARANCE sem aviso na formulação nó a face (escravo de faces ou de nós)
+    if (m.clearance !== undefined && n2s) report.warnings.push(`${what}: folga imposta ignorada — o CalculiX só a aplica face a face`);
+    ties.push({
+      ...tie, kind: "contact", mu: t.kind === "friction" ? t.mu : t.kind === "rough" ? 1000 : 0,
+      ...(m.clearance !== undefined && !n2s ? (imposed++, { gap: m.clearance }) : {}),
+      ...(plain ? {} : { normal: pr.normal }),
+      ...(t.kind === "friction" && t.stick !== undefined ? { stick: t.stick } : {}),
+      ...(n2s ? { formulation: "n2s" as const, ...(m.smallSliding ? { smallSliding: true } : {}) } : {}),
+      ...(typeof m.adjust === "number" && m.adjust > 0 ? { adjust: m.adjust } : {}),
+      ...(idx >= 0 ? { interaction: `SI_P${idx + 1}` } : {}),
+    });
+  });
   const cmp = c.mesh.compound;
   if (cmp) {
-    const err = compoundConflicts({ surfaces: cmp.surfaces ?? [], curves: cmp.curves ?? [], internalEdges: cmp.internal ?? [] }, Object.fromEntries(Object.entries(c.groups).filter(([g]) => /^T\d+_/.test(g))));
+    const contactGroups = (g: Record<string, number[]> | undefined) => Object.fromEntries(Object.entries(g ?? {}).filter(([n]) => /^T\d+_/.test(n)));
+    const err = compoundConflicts({ surfaces: cmp.surfaces ?? [], curves: cmp.curves ?? [], internalEdges: cmp.internal ?? [] }, contactGroups(c.groups), contactGroups(c.edgeGroups));
     if (err) throw new Error(`${err} — o contacto é detetado face a face: não junte faces que tocam noutro corpo`);
   }
   // corpos soltos: sem apoio e sem contacto colado
   const supported = new Set<number>();
   for (const ld of c.loads) if (ld.kind === "fixed" || ld.kind === "displacement") for (const t of c.groups[ld.group]) supported.add(bodyOfTag(t));
-  for (const t of c.ties) { supported.add(bodyOfTag(c.groups[t.slave][0])); supported.add(bodyOfTag(c.groups[t.master][0])); }
+  for (const t of c.ties) for (const b of [t.slaveBody, t.masterBody]) if (b) supported.add(Number(b.slice(1)) - 1);
   function bodyOfTag(t: number) { let k = 0; while (k + 1 < offset.length && offset[k + 1] < t) k++; return k; }
   bodies.forEach((b, k) => { if (!supported.has(k) && s.analysis !== "modal") report.warnings.push(`${b.name}: sem apoio nem contacto colado (movimento de corpo rígido)`); });
   const mats = [...new Set(c.bodies.map((b) => b.material.name))];
@@ -311,6 +388,7 @@ export function assemblyStudyCase(bodies: AsmBody[], s: FemStudy, scope: Ctx["sc
     const list = [...used.values()].map((u) => `«${u.property.name}» (${describeContactProperty(u.property)}) em ${pl(u.n, "par", "pares")}`).join("; ");
     c.hypotheses.push(`Montagem: ${bodies.length} corpos; ${c.ties.length ? `contacto ${where}: ${list}${sliding.length ? "; penalidade (CalculiX), carga em incrementos" : ""}` : "sem ligação entre corpos"}; sem pré-esforço`);
     if (search > 0) c.hypotheses.push(`Folga inicial procurada até ${search} mm: nos pares com separação entra como folga (*CLEARANCE) e só transmite força depois de fechada; nos colados fecha-se sem tensão`);
+    if (manual) c.hypotheses.push(`${pl(manual, "par manual", "pares manuais")} definidos pelo utilizador${nodeSlaves ? ` (${nodeSlaves} com escravo de nós: nó a face, *SURFACE TYPE=NODE)` : ""}`);
     if (imposed) c.hypotheses.push(`${pl(imposed, "par com folga imposta", "pares com folga imposta")} (*CLEARANCE): substitui a folga medida na geometria`);
     if (off) c.hypotheses.push(`${pl(off, "par de faces", "pares de faces")} sem contacto (propriedade «sem contacto»)`);
     if (sliding.some((t) => t.normal?.kind === "exponential")) report.warnings.push("Contacto exponencial: converge pior do que o linear (nos testes só convergiu nó a face) — se falhar, use linear ou tabelado");

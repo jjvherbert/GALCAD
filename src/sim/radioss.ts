@@ -33,7 +33,8 @@ const ids = (list: number[]) => { const out: string[] = []; for (let k = 0; k < 
 export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
   if (c.solidLaminate) throw new Error("OpenRadioss: o laminado sólido ainda não está neste adaptador (use o CalculiX)");
   if (c.analysis !== "dynamic" || c.dynamic?.scheme !== "explicit") throw new Error("OpenRadioss: só dinâmica explícita (escolha «Dinâmica transitória» e «Explícita»)");
-  if (Object.keys(c.edgeGroups ?? {}).length) throw new Error("OpenRadioss: condições em arestas ainda não estão neste adaptador (escolha faces)");
+  // os grupos T<n>_ são escravos de nós de pares manuais: tratados (e avisados) no ciclo dos contactos
+  if (Object.keys(c.edgeGroups ?? {}).some((g) => !/^T\d+_/.test(g))) throw new Error("OpenRadioss: condições em arestas ainda não estão neste adaptador (escolha faces)");
   const warnings: string[] = [];
   const D = c.dynamic;
   const name = "galcad";
@@ -134,6 +135,7 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
     return id;
   };
   for (const t of c.ties ?? []) {
+    if (t.slaveNodes && c.edgeGroups?.[t.slave]) { warnings.push(`Contacto ${t.name}: escravo de nós em arestas ainda não está neste adaptador — ficou de fora`); continue; }
     const segs = [...elementsOf(faceBlocks(m, t.master))];
     const sSegs = [...elementsOf(faceBlocks(m, t.slave))];
     if (!segs.length || !sSegs.length) { warnings.push(`Contacto ${t.name}: faces sem malha`); continue; }

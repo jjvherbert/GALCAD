@@ -264,6 +264,24 @@ Ensaios à parte com dois cubos C3D8 de 1 mm e o ccx diretamente: linear K = 1e4
 - Não verificado: exponencial face a face (o ccx 2.23 termina com rc = 201 no caso dos cubos, e o diálogo avisa); valor da força de atrito com a rigidez de aderência escolhida; ADJUST só comparado com o caso em contacto (nó a face −4,3725e-2, face a face −4,3430e-2, contra −4,3707e-2).
 - Fora do CalculiX 2.23 e não oferecidos: MORTAR (fica pendurado), LINEAR MORTAR e PRESSURE-OVERCLOSURE=TIED (rc = 201), contacto geral (`*CONTACT INCLUSIONS`), amortecimento/estabilização, coesão e dano.
 
+## Pares de contacto manuais (Gmsh + CalculiX)
+
+**O que mudou.** Além dos pares detetados, o estudo aceita pares escolhidos à mão, como o `*CONTACT PAIR`/`*TIE` do Abaqus. Cada lado pode ser faces, um corpo inteiro, um conjunto (de faces ou de corpos) ou nós. Os nós vêm de faces, arestas e/ou um conjunto e são escritos como `*SURFACE, TYPE=NODE`. Os nós só servem de escravo: o ccx 2.23 recusa mestre de nós e escravo de nós face a face (rc = 201), por isso um escravo de nós força nó a face. Cada par manual tem as mesmas afinações dos detetados (propriedade, formulação, SMALL SLIDING, ADJUST, CLEARANCE só face a face). Os pares manuais continuam com «Sem ligação» e quando se volta a detetar. Um par incompleto, ou com uma face nos dois lados, fica de fora com aviso.
+
+**Caso.** O mesmo bloco premido da secção anterior (base 40 × 40 × 10 encastrada; bloco 20 × 20 × 10 por cima; p = 10 MPa; K = 100 MPa/mm; malha 4 mm, ordem 1), agora com «Sem ligação» e um só par definido à mão. A referência analítica é a mesma: interpenetração p/K = 0,1 mm a somar ao colado. Gmsh 4.15.2 e ccx 2.23 locais, 2026-12-25 (`tests/sim-assembly.test.ts`, «pares manuais»).
+
+| Par manual | uz no topo − uz colado (mm) | vs analítico | Tolerância do teste |
+|---|---|---|---|
+| Colado (`*TIE`), escravo de nós (faces do bloco) | uz = −6,3728e-4, igual ao colado detetado | 0 % | ±2 % |
+| Linear, face a face, faces | 0,100054 | p/K = 0,1: +0,05 % | ±2 % |
+| Linear, nó a face, escravo de nós | 0,101258 | p/K = 0,1: +1,3 % | ±5 % |
+| Linear, face a face, CLEARANCE 0,05 | 0,150054 | folga + p/K = 0,15: +0,04 % | ±2 % |
+
+- O escravo de nós (um nó por ponto) dá +1,3 %. O par detetado nó a face, com escravo em faces, dá +26 % (secção anterior): com escravo em faces o ccx reparte a área pelos nós de forma aproximada.
+- Sem CalculiX: faces, corpo, conjunto de faces, conjunto de corpos e nós (faces + aresta + conjunto) chegam ao caso e ao deck (`TYPE=NODE`, um nó por linha). Ficam de fora com aviso: conjunto de arestas como superfície, mestre de nós, escravo de nós face a face, lado vazio e face partilhada. CLEARANCE nó a face não é escrito.
+- Não verificado: par manual entre corpos sem faces coincidentes (só se verificou que o deck é gerado); escravo de nós a partir de arestas com o solver (só o deck); atrito num par manual.
+- Fora do CalculiX 2.23 e não oferecidos (dito na interface): contacto geral, mortar, amortecimento/estabilização, coesivo/dano.
+
 ## O que falta para "uso profissional"
 
 - Casca e filetes em peças reais (ver a secção anterior).
