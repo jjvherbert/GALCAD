@@ -19,6 +19,9 @@ function property(key: string, rule: (v: number) => boolean, ruleMsg: string) {
     value: z.number({ error: `${label}: tem de ser um número.` }).refine(rule, { error: ruleMsg }),
     unit: z.literal(unit, { error: `${label}: a unidade tem de ser ${unit ? `«${unit}»` : "vazia (adimensional)"}.` }),
     source: z.string({ error: `${label}: a fonte tem de ser texto (pode ficar vazia).` }),
+    kind: z.enum(["minimo-normativo", "tipico"], { error: `${label}: tipo = minimo-normativo ou tipico.` }).optional(),
+    range: z.tuple([z.number(), z.number()], { error: `${label}: gama de dispersão = [mín, máx].` })
+      .refine(([a, b]) => a <= b, { error: `${label}: a gama de dispersão tem de ter mín ≤ máx.` }).optional(),
     tempRange: z.tuple([z.number(), z.number()], { error: `${label}: gama de temperatura = [mín, máx] em °C.` })
       .refine(([a, b]) => a < b, { error: `${label}: a gama de temperatura tem de ter mín < máx.` }).optional(),
     table: z.array(pair(`${label} (tabela)`)).min(2, { error: `${label}: a tabela precisa de pelo menos 2 temperaturas.` })
@@ -96,6 +99,7 @@ export const MATERIAL_RECORD_SCHEMA = z.strictObject({
   name: z.string({ error: "O nome tem de ser texto." }),
   category: z.string({ error: "A categoria tem de ser texto." }),
   source: z.string({ error: "A fonte tem de ser texto (pode ficar vazia)." }),
+  gaps: z.array(z.string()).optional(),
   behaviours: z.strictObject({
     elastic: ELASTIC_SCHEMA,
     density: DENSITY_SCHEMA,

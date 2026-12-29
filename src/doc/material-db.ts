@@ -19,6 +19,10 @@ export interface MaterialProperty {
   unit: string;
   /** Norma, ficha ou ensaio de onde vem o valor; vazio se desconhecido (nunca inventado). */
   source: string;
+  /** «minimo-normativo» (valor mínimo de norma) ou «tipico» (valor típico de ficha). */
+  kind?: "minimo-normativo" | "tipico";
+  /** Dispersão entre fontes ou na norma: [mín, máx], na mesma unidade; `value` é o nominal. */
+  range?: [number, number];
   /** Gama de temperatura (°C) em que o valor é válido. */
   tempRange?: [number, number];
   /** Valor em função da temperatura: pontos (T °C, valor), T crescente. Opcional. */
@@ -60,6 +64,8 @@ export interface MaterialRecord {
   category: string;
   /** Nota de origem do material no seu todo. */
   source: string;
+  /** Campos (chaves de `FIELD_SPECS`) sem fonte encontrada: ficam vazios, «sem fonte». */
+  gaps?: string[];
   behaviours: MaterialBehaviours;
 }
 
