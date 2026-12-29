@@ -1,5 +1,5 @@
 // Resultados do CalculiX: leitura do `.frd` e do `.dat` e montagem do resultado para o visualizador.
-import { type FemCase, amplitudeAt, csysAxes, csysToLocal, shellLayerCount } from "./case.ts";
+import { type FemCase, amplitudeAt, csysAxes, csysToLocal, fmtTime, shellLayerCount } from "./case.ts";
 import { type Msh, NODES_PER, elementsOf, faceBlocks, shellBlocks, solidBlocks } from "./msh.ts";
 import { FACES, SOLIDS, faceIntegrals } from "./elements.ts";
 import { FAILURE_MODES, plyDirections, plyStressFailure, splitPlies } from "./laminate.ts";
@@ -121,8 +121,11 @@ export interface FemResult {
   summary: [string, string][];
   /** Grandezas escalares (para a convergência da malha e comparações). */
   metrics: Metric[];
-  /** Estática não linear: por incremento, fração da carga, deslocamento máx. (mm) e reação total (N). */
+  /** Estática não linear: por incremento, fração da carga, deslocamento máx. (mm) e reação total (N).
+   *  Com fluência, o tempo passa de 1 (carga toda) para 1 + t, com t (s) o tempo com a carga mantida. */
   history: { time: number; umax: number; reaction: [number, number, number] | null }[];
+  /** Fluência: tempo (s) com a carga mantida pedido no estudo (o «time» do histórico vai até 1 + creepTime). */
+  creepTime?: number;
   /** Dinâmica: instantes (s) e séries (deslocamento máx. e sondas) para as curvas no tempo. */
   timeHistory?: { times: number[]; series: { key: string; label: string; unit: string; values: number[] }[] };
   /** Balanço de energia do explícito OpenRadioss (J) ao longo do tempo (s): interna, cinética, trabalho externo, contacto, hourglass. */
@@ -482,14 +485,18 @@ export function femResultFrom(c: FemCase, m: Msh, blocks: FrdBlock[], d: ReturnT
   let timeHistory: FemResult["timeHistory"];
   let steps: FemResult["steps"];
   // deformação plástica equivalente no último instante (não decresce, por isso é também a máxima no tempo)
+  // com fluência o CalculiX junta no PEEQ a deformação de fluência e a plástica (deformação inelástica equivalente)
+  const creep = c.analysis === "static" ? c.nonlinear?.creep : undefined;
   const plasticOut = () => {
     const pe = lastOf("PE");
     if (!pe) return;
     const peeq = field(pe, (v) => v[0]);
-    fields.push({ name: "Deformação plástica equivalente", unit: "—", values: peeq });
-    summary.push(["Deformação plástica equiv. máx.", `${(100 * max(peeq)).toFixed(3)} %`]);
-    metrics.push({ key: "peeq", label: "Deformação plástica equiv. máx.", unit: "", value: max(peeq) });
-    if (max(peeq) > 0) summary.push(["Zona plastificada", "sim — ver o campo da deformação plástica"]);
+    const name = creep ? (c.nonlinear?.plasticity ? "Deformação inelástica equiv. (fluência + plástica)" : "Deformação de fluência equivalente") : "Deformação plástica equivalente";
+    const short = creep ? (c.nonlinear?.plasticity ? "Deformação inelástica equiv. máx." : "Deformação de fluência equiv. máx.") : "Deformação plástica equiv. máx.";
+    fields.push({ name, unit: "—", values: peeq });
+    summary.push([short, `${(100 * max(peeq)).toFixed(3)} %`]);
+    metrics.push({ key: creep ? "ceeq" : "peeq", label: short, unit: "", value: max(peeq) });
+    if (!creep && max(peeq) > 0) summary.push(["Zona plastificada", "sim — ver o campo da deformação plástica"]);
   };
   if (c.analysis === "dynamic") {
     const plastic = !!c.nonlinear?.plasticity;
@@ -645,8 +652,11 @@ export function femResultFrom(c: FemCase, m: Msh, blocks: FrdBlock[], d: ReturnT
     // o .frd escreve o tempo com 6 algarismos e o .dat com 7
     reaction: d.reactionHistory.find((h) => Math.abs(h.time - b.value) < 1e-5 * Math.max(1, Math.abs(b.value)))?.f ?? null,
   })) : [];
-  if (history.length) summary.push(["Incrementos", `${history.length} (até ${(100 * history.at(-1)!.time).toFixed(0)} % da carga)`]);
-  if (c.nonlinear && history.length && history.at(-1)!.time < 1 - 1e-6) summary.push(["Aviso", "O cálculo parou antes de aplicar toda a carga"]);
+  const tEnd = history.at(-1)?.time ?? 0;
+  if (history.length && creep && tEnd > 1 + 1e-9) summary.push(["Incrementos", `${history.length} (carga toda + ${fmtTime(tEnd - 1)} de fluência)`]);
+  else if (history.length) summary.push(["Incrementos", `${history.length} (até ${(100 * Math.min(tEnd, 1)).toFixed(0)} % da carga)`]);
+  if (c.nonlinear && history.length && tEnd < 1 - 1e-6) summary.push(["Aviso", "O cálculo parou antes de aplicar toda a carga"]);
+  else if (creep && history.length && tEnd < 1 + creep.time * (1 - 1e-5)) summary.push(["Aviso", `A fluência parou aos ${fmtTime(tEnd - 1)} de ${fmtTime(creep.time)} — o CalculiX não convergiu até ao fim`]);
   if (d.reactions.length) {
     const R = d.reactions.reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]] as [number, number, number], [0, 0, 0] as [number, number, number]);
     summary.push([c.dynamic ? "Reações no último instante (N)" : "Reações totais (N)", R.map((x) => x.toFixed(2)).join(" · ")]);
@@ -681,5 +691,5 @@ export function femResultFrom(c: FemCase, m: Msh, blocks: FrdBlock[], d: ReturnT
     const elems = [...elementsOf(solidBlocks(m, c.bodies))].map((e) => ({ type: e.type, nodes: e.nodes.map((t) => vol.vindex.get(t)!) }));
     volume = volumePayload(coords, elems, fields.map((f) => full.get(f.values) ?? (vorder === order ? f.values : null)), displacements.map((u) => full.get(u.values) ?? (vorder === order ? u.values : null)));
   }
-  return { analysis: c.analysis, positions, triangles, fields, displacements, frequencies: d.frequencies, buckling: d.buckling, reactions: d.reactions, groupReactions, summary, metrics, history, timeHistory, ...(steps ? { steps } : {}), hypotheses: c.hypotheses, ...(volume ? { volume } : {}) };
+  return { analysis: c.analysis, positions, triangles, fields, displacements, frequencies: d.frequencies, buckling: d.buckling, reactions: d.reactions, groupReactions, summary, metrics, history, ...(creep ? { creepTime: creep.time } : {}), timeHistory, ...(steps ? { steps } : {}), hypotheses: c.hypotheses, ...(volume ? { volume } : {}) };
 }

@@ -1,5 +1,5 @@
 // Estudos: caso FEM de uma peça (apoios, cargas, malha e hipóteses).
-import { type FemStudy, type LoadCsys, loadEdges, loadFaces, plasticCurveErrors, staticIncrements } from "../doc/study.ts";
+import { type FemStudy, type LoadCsys, loadEdges, loadFaces, plasticCurveErrors, staticIncrements, hasCreep, creepIncrements } from "../doc/study.ts";
 import { evalParam } from "../doc/variables.ts";
 import { modelsSummary, validateModels } from "../doc/material-model.ts";
 import { exprIdentifiers } from "../doc/expr.ts";
@@ -14,7 +14,7 @@ import { chainsOf, one, shiftFrame } from "./features/surface-common.ts";
 import { type PlanInput, meshPlan } from "./meshplan.ts";
 import { T, type TopoDS_Shape, bbox, explore, gpAx2, gpVec, oc, sampleEdge, v3 } from "./occ.ts";
 import { edgeProps, faceProps } from "./occ-props.ts";
-import { type CaseCsys, type CaseFace, type FemCase, type FemCaseLoad, type V3, amplitudeTable, csysAxes, csysToGlobal, loadGroup, thermalFieldAt } from "../sim/case.ts";
+import { type CaseCsys, type CaseFace, type FemCase, type FemCaseLoad, type V3, amplitudeTable, csysAxes, csysToGlobal, fmtTime, loadGroup, thermalFieldAt } from "../sim/case.ts";
 import { type MeshGeo, bodyOf, caseFaces, shellOf, tagsOf, n3 } from "./sim-common.ts";
 import { orthoPlyError } from "../sim/laminate.ts";
 import { compoundConflicts, planCompounds } from "../sim/virtual-topology.ts";
@@ -248,7 +248,7 @@ function shellCheck(s: FemStudy, sc: Ctx["scope"], tags: (refs: TopoRef[], what:
   if (sv === "code_aster" && plies) throw new Error("Casca: o laminado ainda não está no code_aster (use o CalculiX)");
   if (sv === "code_aster" && s.analysis === "buckling") no("a encurvadura em casca no code_aster");
   if (s.analysis !== "static" && s.analysis !== "modal" && s.analysis !== "buckling") no(`a análise ${s.analysis}`);
-  if (s.nonlinear?.geometry || s.nonlinear?.plasticity) no("a análise não linear");
+  if (s.nonlinear?.geometry || s.nonlinear?.plasticity || hasCreep(s)) no("a análise não linear");
   if (s.mesh.element === "hex" || s.mesh.seeds?.length || s.mesh.mapped?.length || (s.mesh.layers ?? 0) > 1 || s.mesh.partitions?.some((c) => !c.suppressed) || s.mesh.virtualTopology?.faces?.length || s.mesh.virtualTopology?.edges?.length) no("a malha manual (hexaedros, seeds, faces mapeadas, partições ou topologia virtual)");
   if (s.contact && contactUsed(s.contact)) no("o contacto");
   for (const l of s.loads) if (!SHELL_LOADS.has(l.kind)) no(`a condição «${l.kind}»`);
@@ -433,10 +433,15 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
   if (!thermal && s.analysis !== "modal" && !s.loads.some((l) => l.kind === "fixed" || l.kind === "displacement" || l.kind === "symmetry" || l.kind === "spring")) report.warnings.push("Sem apoios: movimento de corpo rígido");
   // na dinâmica só a plasticidade (a não linearidade geométrica fica para a estática). Na estática a
   // plasticidade liga sempre a geometria não linear: a curva é de tensão e deformação verdadeiras.
-  const inc = s.analysis === "static" && (s.nonlinear?.geometry || s.nonlinear?.plasticity) ? staticIncrements(s.nonlinear) : undefined;
+  const creep = hasCreep(s) ? creepIncrements(s.nonlinear!.creep!) : undefined;
+  if (creep?.errors.length) throw new Error(`Fluência: ${creep.errors[0]}`);
+  if (creep && (s.solver ?? "calculix") !== "calculix") throw new Error("Fluência: só o CalculiX a calcula (passo *VISCO) — mude o solver");
+  if (creep && (s.steps?.length ?? 0) > 1) throw new Error("Fluência: ainda não se combina com vários passos de carga");
+  const inc = s.analysis === "static" && (s.nonlinear?.geometry || s.nonlinear?.plasticity || creep) ? staticIncrements(s.nonlinear!) : undefined;
   if (inc?.errors.length) throw new Error(`Não linear: ${inc.errors[0]}`);
-  const nl = inc
-    ? { geometry: !!s.nonlinear!.geometry || !!s.nonlinear!.plasticity, plasticity: !!s.nonlinear!.plasticity, increments: inc.increments, incMin: inc.min, incMax: inc.max }
+  const nl: FemCase["nonlinear"] = inc
+    ? { geometry: !!s.nonlinear!.geometry || !!s.nonlinear!.plasticity, plasticity: !!s.nonlinear!.plasticity, increments: inc.increments, incMin: inc.min, incMax: inc.max,
+      ...(creep ? { creep: { time: creep.time, dt0: creep.dt0, dtMin: creep.dtMin, dtMax: creep.dtMax, cetol: creep.cetol } } : {}) }
     : s.analysis === "dynamic" && s.nonlinear?.plasticity ? { geometry: false, plasticity: true, increments: 1 } : undefined;
   const m = s.material;
   const modelErr = validateModels(m.models)[0];
@@ -479,7 +484,7 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
   const analysisHyp = dynamic
     ? `${nl?.plasticity ? FEM_HYP.dynamic.replace("Dinâmica transitória linear", "Dinâmica transitória").replace("material elástico linear", `material elastoplástico (von Mises, encruamento isotrópico ${curve?.length ? "multilinear" : "bilinear"})`) : FEM_HYP.dynamic}; ${dynamic.scheme === "implicit" ? "integração implícita (CalculiX: α-HHT, α = −0,05; code_aster: Newmark, aceleração média)" : "integração explícita (diferenças centrais, massa diagonal, passo abaixo do limite de estabilidade)"}; ${dynamic.duration} s${dynamic.dt ? `, passo ${dynamic.dt} s` : ", passo estável da malha"}; carga em ${LOAD_NAME[s.dynamic?.load ?? "step"]}; ${dynamic.alpha || dynamic.beta ? `amortecimento de Rayleigh α = ${dynamic.alpha} 1/s, β = ${dynamic.beta} s` : "sem amortecimento físico"}`
     : !nl ? FEM_HYP[s.analysis]
-    : `Estática não linear (${[nl.geometry && `grandes deslocamentos e rotações${nl.plasticity && !s.nonlinear?.geometry ? " (sempre ligados com plasticidade)" : ""}`, nl.plasticity && `plasticidade de von Mises com encruamento isotrópico ${curve?.length ? "multilinear" : "bilinear"}, curva em tensão e deformação plástica verdadeiras`].filter(Boolean).join("; ")}), carga aplicada em ${nl.increments}+ incrementos, cargas de direção fixa, sem contacto`;
+    : `Estática não linear (${[nl.geometry && `grandes deslocamentos e rotações${nl.plasticity && !s.nonlinear?.geometry ? " (sempre ligados com plasticidade)" : ""}`, nl.plasticity && `plasticidade de von Mises com encruamento isotrópico ${curve?.length ? "multilinear" : "bilinear"}, curva em tensão e deformação plástica verdadeiras`, nl.creep && `fluência de Norton (ε̇ = A·σⁿ·tᵐ) com a carga mantida ${fmtTime(nl.creep.time)} num 2.º passo *VISCO (CETOL ${nl.creep.cetol})`].filter(Boolean).join("; ")}), carga aplicada em ${nl.increments}+ incrementos, cargas de direção fixa, sem contacto`;
   return {
     format: "cadp-sim-case", version: 1, physics: "fem", solver: s.solver ?? "calculix", title: s.name, analysis: s.analysis, modes: s.modes ?? 6, nonlinear: nl, dynamic, ...(stepIdx.size ? { steps: s.steps!.map((st, k) => st.name || `Passo ${k + 1}`) } : {}), probes: probes.length ? probes : undefined,
     ...(shell ? { shell } : {}), ...(solidLaminate ? { solidLaminate } : {}), material: s.material, groups, ...(Object.keys(edgeGroups).length ? { edgeGroups, edgeLength } : {}), faces, loads, bbox: box,

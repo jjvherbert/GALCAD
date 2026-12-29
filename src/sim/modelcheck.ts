@@ -5,7 +5,8 @@
 // `aviso` não; os rótulos do que cada solver faz vêm do que os adaptadores deste repositório
 // implementam e estão verificados, não do que o solver em geral sabe fazer.
 import { FAILURE_LABEL, failureExported, validateModels } from "../doc/material-model.ts";
-import { type CfdStudy, type FemStudy, type Study, loadEdges, loadFaces, plasticCurveErrors, setKind, staticIncrements } from "../doc/study.ts";
+import { type CfdStudy, type FemStudy, type Study, loadEdges, loadFaces, plasticCurveErrors, setKind, staticIncrements, hasCreep, creepIncrements } from "../doc/study.ts";
+import { creepBlocker } from "./material-deck.ts";
 import { conditionName } from "./terms.ts";
 import { contactKinds } from "../doc/contact.ts";
 import type { TopoRef } from "../doc/types-base.ts";
@@ -34,6 +35,7 @@ export const CAPABILITIES: Capability[] = [
   { group: "Não linear", feature: "Grandes deslocamentos", calculix: "sim", code_aster: "sim", openradioss: "nao" },
   { group: "Análise", feature: "Passos de carga múltiplos", calculix: "sim", code_aster: "nao", openradioss: "nao", note: "só na estática; code_aster ainda sem adaptador de passos" },
   { group: "Não linear", feature: "Plasticidade (von Mises bilinear)", calculix: "sim", code_aster: "sim", openradioss: "sim", note: "também curva multilinear; na estática não linear e na dinâmica (OpenRadioss: LAW2/LAW36)" },
+  { group: "Não linear", feature: "Fluência (Norton)", calculix: "sim", code_aster: "nao", openradioss: "nao", note: "estática com a carga mantida num 2.º passo *VISCO; sem cascas nem passos múltiplos" },
   { group: "Elementos", feature: "Tetraedros lineares (4 nós)", calculix: "sim", code_aster: "sim", openradioss: "sim" },
   { group: "Elementos", feature: "Tetraedros quadráticos (10 nós)", calculix: "sim", code_aster: "sim", openradioss: "nao", note: "o explícito do OpenRadioss usa elementos lineares" },
   { group: "Elementos", feature: "Hexaedros lineares (8 nós)", calculix: "sim", code_aster: "sim", openradioss: "sim", note: "CalculiX: C3D8I por omissão; code_aster: 3D_SI; OpenRadioss: Isolid 24" },
@@ -65,6 +67,7 @@ export function usedFeatures(s: FemStudy): string[] {
   // a plasticidade estática liga sempre os grandes deslocamentos (curva em tensão/deformação verdadeiras)
   if (s.analysis === "static" && (s.nonlinear?.geometry || s.nonlinear?.plasticity)) used.push("Grandes deslocamentos");
   if ((s.analysis === "static" || s.analysis === "dynamic") && s.nonlinear?.plasticity) used.push("Plasticidade (von Mises bilinear)");
+  if (hasCreep(s)) used.push("Fluência (Norton)");
   if (s.analysis === "static" && (s.steps?.length ?? 0) > 1) used.push("Passos de carga múltiplos");
   const hex = s.mesh.element === "hex";
   used.push(hex ? (s.mesh.order === 1 ? "Hexaedros lineares (8 nós)" : "Hexaedros quadráticos (20 nós)") : (s.mesh.order === 1 ? "Tetraedros lineares (4 nós)" : "Tetraedros quadráticos (10 nós)"));
@@ -137,7 +140,16 @@ function checkFem(s: FemStudy, assembly: boolean, names?: TopoNames): CheckItem[
     else if (m.plasticCurve?.length) add("aviso", "material", "O material tem curva plástica, mas o estudo é linear: a curva é ignorada — ligue «Plasticidade» em Não linear");
     else if (m.yield! > 0 && num(m.tangent) !== undefined) add("info", "material", "O material tem plasticidade bilinear, mas o estudo é linear: tensões acima da cedência não são reais");
   }
-  if (s.analysis === "static" && (s.nonlinear?.geometry || s.nonlinear?.plasticity)) for (const e of staticIncrements(s.nonlinear).errors) add("erro", "study", `Não linear: ${e}`);
+  if (s.analysis === "static" && (s.nonlinear?.geometry || s.nonlinear?.plasticity || s.nonlinear?.creep)) for (const e of staticIncrements(s.nonlinear).errors) add("erro", "study", `Não linear: ${e}`);
+  // fluência: precisa de tempo e de pelo menos um material com lei de Norton compatível
+  if (hasCreep(s)) {
+    for (const e of creepIncrements(s.nonlinear!.creep!).errors) add("erro", "study", `Fluência: ${e}`);
+    if (!mats.some((x) => x.models?.creep)) add("erro", "material", "Fluência: nenhum material tem lei de Norton — defina-a em Material… → Fluência");
+    for (const x of new Set(mats.filter((x) => x.models?.creep))) { const why = creepBlocker(x.models!); if (why) add("erro", "material", `Fluência: o material ${x.name} ${why}`); }
+    if (s.shell) add("erro", "study", "Fluência: só em sólidos — as cascas ainda não têm o passo *VISCO");
+    if ((s.steps?.length ?? 0) > 1) add("erro", "study", "Fluência: ainda não se combina com vários passos de carga — deixe um só");
+  } else if (s.nonlinear?.creep) add("info", "study", "A fluência só entra na estática: nesta análise fica desligada");
+  else if (s.analysis === "static" && mats.some((x) => x.models?.creep)) add("info", "material", "O material tem lei de fluência, mas o estudo não a calcula — ligue «Fluência» em Não linear");
 
   // condições
   s.loads.forEach((l, i) => {

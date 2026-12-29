@@ -373,7 +373,7 @@ export function studyTypeDefaults(type: StudyTypeId): string {
 
 export function typeOf(s: Pick<FemStudy, "analysis" | "dynamic" | "nonlinear">): StudyTypeId {
   if (s.analysis === "dynamic") return s.dynamic?.scheme === "explicit" ? "explicit" : "dynamic";
-  if (s.analysis === "static" && (s.nonlinear?.geometry || s.nonlinear?.plasticity)) return "nonlinear";
+  if (s.analysis === "static" && (s.nonlinear?.geometry || s.nonlinear?.plasticity || s.nonlinear?.creep)) return "nonlinear";
   return s.analysis;
 }
 

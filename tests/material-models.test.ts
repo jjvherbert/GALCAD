@@ -112,7 +112,7 @@ test("térmico e outros: dilatação ZERO=, condutividade ortotrópica, calor es
   assert.ok(deck({ damping: { alpha: 0.1, beta: 1e-4 } }).warnings.some((w) => /dinâmicas/.test(w)));
 });
 
-test("fluência: guardada mas não escrita (sem passo viscoso), com aviso", () => {
+test("fluência: sem «Fluência» ligada no estudo não é escrita, com aviso", () => {
   const d = deck({ creep: { rows: [[1e-20, 5, 0]] } });
   assert.doesNotMatch(d.inp, /\*CREEP/);
   assert.ok(d.warnings.some((w) => /fluência/.test(w)));

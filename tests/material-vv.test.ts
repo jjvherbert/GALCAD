@@ -46,10 +46,10 @@ Z0,3,3`;
 const base: SimMaterial = { name: "VV", E: 200000, nu: 0.3, density: 7.85, alpha: 12e-6, k: 50, yield: 200 };
 
 /** Cubo com o material `models`; `steps` = cartões dos passos. Devolve o .dat. */
-function solve(models: MaterialModels, steps: string, opts: { plasticity?: boolean; pre?: string } = {}): string {
+function solve(models: MaterialModels, steps: string, opts: { plasticity?: boolean; creep?: boolean; pre?: string } = {}): string {
   const warnings: string[] = [];
   const fmt = (x: number) => (Number.isInteger(x) ? String(x) : String(Number(x.toPrecision(10))));
-  const out = materialModelCards("M", { ...base, models }, { thermal: false, plasticity: !!opts.plasticity, shell: false, fmt, warnings });
+  const out = materialModelCards("M", { ...base, models }, { thermal: false, plasticity: !!opts.plasticity, creep: !!opts.creep, shell: false, fmt, warnings });
   const inp = [MESH, ...out.pre, "*MATERIAL, NAME=M", ...out.lines, `*SOLID SECTION, ELSET=EALL, MATERIAL=M${out.section}`, opts.pre ?? "", steps].filter(Boolean).join("\n") + "\n";
   const dir = mkdtempSync(join(tmpdir(), "cad-matvv-"));
   writeFileSync(join(dir, "c.inp"), inp);
@@ -143,4 +143,34 @@ S
   const d = solve({ expansion: { type: "iso", zero: 20, temperature: true, rows: [[10, 20], [14, 220]] } }, step);
   near(ux(d), 2.8e-3, 1e-3, "u na face x = 1");
   assert.ok(Math.abs(s11(d)) < 1e-3, "cubo livre: sem tensão");
+});
+
+test("V&V fluência de Norton: cubo com 100 MPa mantidos 1000 s (*VISCO) vs. εcr = A·σⁿ·∫tᵐ dt", { skip, timeout: 120000 }, () => {
+  // Força em X1 (4 nós × 25 N = 100 MPa); passo 1 elástico de duração t0, passo 2 *VISCO de 1000 s.
+  const sigma = 100, T = 1000;
+  const creep = (A: number, n: number, m: number, t0: number) => solve({ creep: { rows: [[A, n, m]] } }, `*STEP
+*STATIC
+${t0}.,${t0}.
+*CLOAD
+X1,1,25.
+*END STEP
+*STEP, INC=1000
+*VISCO, CETOL=1.E-4
+1., ${T}., 1.E-3, 20.
+*NODE PRINT, NSET=NALL
+U
+*EL PRINT, ELSET=EALL
+S
+*END STEP`, { creep: true });
+  const el = sigma / base.E;
+  // m = 0 (fluência secundária): εcr = A·σⁿ·t
+  const d0 = creep(1e-15, 5, 0, 1);
+  near(s11(d0), sigma, 1e-3, "Norton m = 0: σ11 mantida");
+  near(ux(d0) - el, 1e-15 * sigma ** 5 * T, 5e-3, "Norton m = 0: εcr(1000 s)");
+  assert.ok(ux(d0) > 10 * el, "a deformação de fluência cresce muito acima da elástica");
+  // m = −0,5 (primária): o t de tᵐ é o tempo TOTAL — com um passo 1 de 1000 s, εcr = A·σⁿ·(√2000 − √1000)/0,5
+  // (se fosse o tempo do passo seria ·√1000/0,5, 2,4× mais).
+  const A = 1e-14, n = 4, m = -0.5, tt = (t: number) => t ** (m + 1) / (m + 1);
+  const dm = creep(A, n, m, 1000);
+  near(ux(dm) - el, A * sigma ** n * (tt(1000 + T) - tt(1000)), 1e-2, "Norton m = −0,5: εcr(1000 s), tempo total");
 });

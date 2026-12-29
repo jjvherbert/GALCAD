@@ -99,7 +99,11 @@ export interface FemCase {
    * Estática não linear: geometria (grandes deslocamentos; sempre ligada com plasticidade na estática),
    * plasticidade, n.º de incrementos e incrementos mínimo/máximo em fração do passo (só estática).
    */
-  nonlinear?: { geometry: boolean; plasticity: boolean; increments: number; incMin?: number; incMax?: number };
+  nonlinear?: {
+    geometry: boolean; plasticity: boolean; increments: number; incMin?: number; incMax?: number;
+    /** fluência de Norton: 2.º passo *VISCO que mantém a carga `time` s (incrementos em s) */
+    creep?: { time: number; dt0: number; dtMin: number; dtMax: number; cetol: number };
+  };
   /** Estática com vários passos de carga (nomes); omitido = um só passo. */
   steps?: string[];
   modes: number;
@@ -260,6 +264,9 @@ export const csysToLocal = (ax: [V3, V3, V3], v: V3): V3 => ax.map((e) => dot(e,
 export const loadGroup = (i: number, kind: string) => `L${i + 1}_${kind.toUpperCase()}`;
 
 /** Fator da amplitude no instante t (interpolação linear; constante fora da tabela). Sem dinâmica: 1. */
+/** Tempo em segundos para o texto (com horas a partir de 1 h): «7200 s (2 h)». */
+export const fmtTime = (t: number): string => `${+t.toPrecision(4)} s${t >= 3600 ? ` (${+(t / 3600).toPrecision(3)} h)` : ""}`;
+
 export function amplitudeAt(c: FemCase, t: number): number {
   const a = c.dynamic?.amplitude;
   if (!a?.length) return 1;

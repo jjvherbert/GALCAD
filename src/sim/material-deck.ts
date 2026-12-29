@@ -9,6 +9,8 @@ export interface MaterialDeckContext {
   thermal: boolean;
   /** «Plasticidade» ligada no estudo (estático não linear) */
   plasticity: boolean;
+  /** «Fluência» ligada no estudo (estático com 2.º passo *VISCO) */
+  creep?: boolean;
   /** Rayleigh do estudo (só nas dinâmicas); o do material substitui-o */
   dynamic?: { alpha: number; beta: number };
   /** temperatura de referência do campo térmico (ZERO= do *EXPANSION) */
@@ -66,7 +68,7 @@ export function materialModelCards(name: string, mat: SimMaterial, ctx: Material
     if (m.density) L.push("*DENSITY", ...table("density", m.density, ctx));
     else L.push("*DENSITY", fmt(mat.density * 1e-9));
   };
-  if (m.creep) warnings.push(`${who}: a fluência (Norton) fica guardada, mas o GALCAD não tem passo viscoso (*VISCO) — não entra no cálculo`);
+  if (m.creep && !ctx.creep) warnings.push(`${who}: a fluência (Norton) só entra numa estática com «Fluência» ligada — ignorada`);
 
   if (ctx.thermal) {
     if (m.conductivity) L.push(m.conductivity.type === "ortho" ? "*CONDUCTIVITY, TYPE=ORTHO" : "*CONDUCTIVITY", ...table("conductivity", m.conductivity, ctx, m.conductivity.type));
@@ -128,7 +130,22 @@ export function materialModelCards(name: string, mat: SimMaterial, ctx: Material
       }
     }
   }
+  if (ctx.creep && m.creep) {
+    // Norton ε̇ = A·σⁿ·tᵐ (verificado no ccx: cubo à tração = A·σⁿ·t exato); só com elástico isotrópico
+    const why = creepBlocker(m);
+    if (why) throw new Error(`Fluência: o material ${mat.name} ${why}`);
+    L.push("*CREEP, LAW=NORTON", ...table("creep", m.creep, ctx));
+  }
   return { pre, lines: L, section };
+}
+
+/** Porque é que a fluência de Norton não se combina com as leis do material (ou undefined se combina). */
+export function creepBlocker(m: MaterialModels): string | undefined {
+  if (m.hyperelastic) return "é hiperelástico (a fluência de Norton só se combina com o elástico isotrópico)";
+  if (m.deformation) return "usa plasticidade por deformação (Ramberg-Osgood), que não se combina com a fluência";
+  if (m.elastic && m.elastic.type !== "iso") return "tem elástico não isotrópico (a fluência de Norton só se combina com o elástico isotrópico)";
+  if (m.expansion?.type === "ortho") return "tem dilatação ortotrópica (escrita como elástico não isotrópico, incompatível com a fluência)";
+  return undefined;
 }
 
 /** O material (ou algum dos corpos) é hiperelástico? */
