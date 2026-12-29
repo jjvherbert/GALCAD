@@ -89,6 +89,10 @@ export const MODELS_SCHEMA = z.strictObject({
   specificHeat: table("Calor específico").optional(),
   density: table("Massa volúmica").optional(),
   damping: z.strictObject({ alpha: z.number(), beta: z.number() }, { error: "Amortecimento: α e β numéricos." }).optional(),
+  failure: table("Rotura", {
+    type: z.enum(["johnson", "tab", "biquad", "maxStress", "hashin", "puck"], { error: "Rotura: critério desconhecido." }),
+    lc: z.number().optional(), erode: z.boolean().optional(), dcrit: z.number().optional(), fade: z.number().optional(),
+  }).optional(),
 }, { error: "Leis do material mal formadas." });
 
 export const MATERIAL_RECORD_SCHEMA = z.strictObject({

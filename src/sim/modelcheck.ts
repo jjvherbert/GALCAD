@@ -4,7 +4,7 @@
 // análise que o solver não faz, material impossível, apoios em falta). `erro` bloqueia o cálculo,
 // `aviso` não; os rótulos do que cada solver faz vêm do que os adaptadores deste repositório
 // implementam e estão verificados, não do que o solver em geral sabe fazer.
-import { validateModels } from "../doc/material-model.ts";
+import { FAILURE_LABEL, failureExported, validateModels } from "../doc/material-model.ts";
 import { type CfdStudy, type FemStudy, type Study, loadEdges, loadFaces, plasticCurveErrors, setKind, staticIncrements } from "../doc/study.ts";
 import { conditionName } from "./terms.ts";
 import { contactKinds } from "../doc/contact.ts";
@@ -50,8 +50,8 @@ export const CAPABILITIES: Capability[] = [
   { group: "Condições", feature: "Massas pontuais", calculix: "sim", code_aster: "parcial", openradioss: "nao", note: "code_aster: só linear (estática, modal e dinâmica implícita); ignoradas na térmica" },
   { group: "Condições", feature: "Campo de temperatura (tensões térmicas)", calculix: "sim", code_aster: "sim", openradioss: "nao", note: "só na estática; T(x, y, z) calculada em cada nó" },
   { group: "Condições", feature: "Temperatura, convecção, fluxo de calor", calculix: "sim", code_aster: "nao", openradioss: "nao" },
-  { group: "Montagens", feature: "Contacto colado entre corpos", calculix: "sim", code_aster: "sim", openradioss: "nao" },
-  { group: "Montagens", feature: "Contacto com atrito e separação", calculix: "sim", code_aster: "nao", openradioss: "nao" },
+  { group: "Montagens", feature: "Contacto colado entre corpos", calculix: "sim", code_aster: "sim", openradioss: "parcial", note: "OpenRadioss: /INTER/TYPE2, sem caso de referência corrido" },
+  { group: "Montagens", feature: "Contacto com atrito e separação", calculix: "sim", code_aster: "nao", openradioss: "parcial", note: "OpenRadioss: /INTER/TYPE24 (TYPE7 com «Impacto»), sem caso de referência corrido" },
   { group: "Resultados", feature: "Sondas e histórias no tempo", calculix: "sim", code_aster: "sim", openradioss: "sim" },
 ];
 
@@ -117,8 +117,8 @@ function checkFem(s: FemStudy, assembly: boolean, names?: TopoNames): CheckItem[
   if (!(m.nu > -1 && m.nu < 0.5)) add("erro", "material", "Coeficiente de Poisson fora de (−1; 0,5): o material seria instável ou incompressível");
   const needsDensity = s.analysis === "modal" || s.analysis === "dynamic" || s.loads.some((l) => l.kind === "gravity");
   if (needsDensity && !(m.density > 0)) add("erro", "material", "A massa volúmica tem de ser positiva (modal, dinâmica e gravidade usam a massa)");
+  const mats = [m, ...(assembly ? [...Object.values(s.bodyMaterials ?? {}), ...(s.sets ?? []).filter((g) => setKind(g) === "body" && g.material).map((g) => g.material!)] : [])];
   if (thermal) {
-    const mats = [m, ...(assembly ? [...Object.values(s.bodyMaterials ?? {}), ...(s.sets ?? []).filter((g) => setKind(g) === "body" && g.material).map((g) => g.material!)] : [])];
     for (const x of new Set(mats.filter((x) => !(num(x.k) && x.k! > 0) && !x.models?.conductivity).map((x) => x.name))) add("erro", "material", `Falta a condutividade térmica k do material ${x}`);
   }
   // leis avançadas (Material…): a tabela própria substitui cedência/tangente
@@ -209,8 +209,23 @@ function checkFem(s: FemStudy, assembly: boolean, names?: TopoNames): CheckItem[
     if (layers < 2) add("aviso", "mesh", "C3D8R com menos de 2 camadas na espessura: risco de hourglass (modos de energia nula) — use ≥ 4 camadas, C3D8I ou C3D20R");
     else if (layers < 4) add("info", "mesh", `C3D8R com ${layers} camadas: a flexão sai mole de mais (≈ +18 % com 2 camadas na consola de teste) — use ≥ 4 camadas, C3D8I ou C3D20R`);
   }
+  // rotura: só o OpenRadioss a exporta; a deformação de rotura depende do tamanho do elemento (regularização)
+  const seen = new Set<string>();
+  for (const x of mats) {
+    const f = x.models?.failure;
+    if (!f || seen.has(x.name)) continue;
+    seen.add(x.name);
+    const lbl = FAILURE_LABEL[f.type] ?? f.type;
+    if (solver !== "openradioss") add("aviso", "material", `Material ${x.name}: rotura ${lbl} ignorada — o ${SOLVER} não tem dano dúctil nem eliminação de elementos; use o OpenRadioss (dinâmica explícita)`);
+    else if (!failureExported(f.type)) add("aviso", "material", `Material ${x.name}: rotura ${lbl} só guardada — aqui o OpenRadioss só tem sólidos isótropos, sem laminado`);
+    else if (!f.lc) add("info", "material", `Material ${x.name}: rotura sem tamanho de calibração lc — não dá para confirmar que a malha é comparável à da calibração`);
+    else if (size && (size / f.lc > 2 || size / f.lc < 0.5)) add("aviso", "material", `Material ${x.name}: elemento ≈ ${size} mm e rotura calibrada com lc = ${f.lc} mm — a deformação de rotura depende do tamanho do elemento; aproxime a malha de lc ou recalibre`);
+  }
   virtualChecks(s, add, names);
   const dt = s.dynamic;
+  if (solver === "openradioss" && dt?.impact && !(assembly && s.contact && contactKinds(s.contact).has("contact"))) add("info", "study", "Impacto: sem contacto com atrito entre corpos, o /INTER/TYPE7 não é escrito — só entra a velocidade inicial");
+  // a expressão pode ser um parâmetro (texto): avisa sempre que o campo está preenchido
+  if (solver === "openradioss" && dt?.massScaling !== undefined && dt.massScaling !== "") add("aviso", "study", `Escala de massa (passo mínimo ${dt.massScaling} s): acrescenta massa aos elementos pequenos — confirme a massa acrescentada no resumo do cálculo`);
   if (s.analysis === "dynamic" && dt && num(dt.duration) !== undefined && !(num(dt.duration)! > 0)) add("erro", "study", "Dinâmica: a duração tem de ser positiva");
   if (s.analysis === "dynamic" && (dt?.load === "halfsine" || dt?.load === "sine") && (dt.period === undefined || dt.period === "")) add("erro", "study", "Dinâmica: indique o período (ou a duração do meio seno)");
 

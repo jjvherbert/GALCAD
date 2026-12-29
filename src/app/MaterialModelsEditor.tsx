@@ -4,22 +4,22 @@
 // As linhas ficam nas unidades mostradas; o deck aplica ColumnSpec.scale.
 import { useState } from "preact/hooks";
 import {
-  ANISO_KEYS, HYPER_LABELS, hyperHasN, tableColumns,
-  type ElasticType, type HyperModel, type MaterialModels, type ModelKind, type TableBlock, type V3t,
+  ANISO_KEYS, FAILURE_LABEL, HYPER_LABELS, failureExported, hyperHasN, tableColumns,
+  type ElasticType, type FailureType, type HyperModel, type MaterialModels, type ModelKind, type TableBlock, type V3t,
 } from "../doc/material-model.ts";
 
 /** Valores do formulário básico (unidades mostradas) para pré-preencher tabelas novas. */
 export interface ModelSeed { E: number; nu: number; rho: number; alpha: number; k: number; cp: number; yield: number }
 
-type Section = "elastic" | "plastic" | "hyperelastic" | "creep" | "expansion" | "conductivity" | "specificHeat" | "density" | "damping";
+type Section = "elastic" | "plastic" | "hyperelastic" | "creep" | "expansion" | "conductivity" | "specificHeat" | "density" | "damping" | "failure";
 
 const SECTION_LABEL: Record<Section, string> = {
   elastic: "Elástico", plastic: "Plástico", hyperelastic: "Hiperelástico", creep: "Fluência",
   expansion: "Expansão térmica", conductivity: "Condutividade", specificHeat: "Calor específico",
-  density: "Densidade (tabela)", damping: "Amortecimento",
+  density: "Densidade (tabela)", damping: "Amortecimento", failure: "Rotura e dano",
 };
 const GROUPS: [string, Section[]][] = [
-  ["Mecânico", ["elastic", "plastic", "hyperelastic", "creep"]],
+  ["Mecânico", ["elastic", "plastic", "hyperelastic", "creep", "failure"]],
   ["Térmico", ["expansion", "conductivity", "specificHeat"]],
   ["Outros", ["density", "damping"]],
 ];
@@ -81,6 +81,18 @@ export function defaultRows(kind: ModelKind, s: ModelSeed, type?: string, n = 1)
     case "conductivity": { const k = fin(s.k, 50); return type === "ortho" ? [[k, k, k]] : [[k]]; }
     case "specificHeat": return [[fin(s.cp, 460)]];
     case "density": return [[fin(s.rho, 7.85)]];
+    case "failure": return failureRows((type as FailureType) ?? "johnson", sy);
+  }
+}
+
+/** Valores de exemplo para começar (não são dados de um material: substituir pelos calibrados). */
+function failureRows(t: FailureType, sy: number): number[][] {
+  switch (t) {
+    case "johnson": return [[0.05, 3.44, -2.12, 0.002, 0.61, 1]]; // aço 4340 (Johnson e Cook, 1985)
+    case "tab": return [[-0.333, 0.6], [0, 0.3], [0.333, 0.2], [0.667, 0.15]];
+    case "biquad": return [[0.6, 0.3, 0.2, 0.15, 0.2]];
+    case "maxStress": return [[r1(sy * 1.5)]];
+    case "hashin": case "puck": return [[1500, 1200, 50, 200, 70]];
   }
 }
 
@@ -91,9 +103,9 @@ export function parsePaste(text: string): number[][] {
 
 // ---------- tabela ----------
 
-interface TableProps { kind: ModelKind; block: TableBlock; type?: string; n?: number; label: string; onChange: (b: TableBlock) => void }
+interface TableProps { kind: ModelKind; block: TableBlock; type?: string; n?: number; label: string; onChange: (b: TableBlock) => void; oneRow?: boolean; noTemp?: boolean }
 
-function ModelTable({ kind, block, type, n, label, onChange }: TableProps) {
+function ModelTable({ kind, block, type, n, label, onChange, oneRow, noTemp }: TableProps) {
   const cols = tableColumns(kind, block, type, n);
   const [ver, setVer] = useState(0);
   const structural = (b: TableBlock) => { setVer((v) => v + 1); onChange(b); };
@@ -148,8 +160,8 @@ function ModelTable({ kind, block, type, n, label, onChange }: TableProps) {
         </table>
       </div>
       <div class="mat-table-tools">
-        <button onClick={addRow}>+ Linha</button>
-        <label class="check"><input type="checkbox" checked={!!block.temperature} onChange={(e) => toggleT((e.target as HTMLInputElement).checked)} /> Usar temperatura</label>
+        {!oneRow && <button onClick={addRow}>+ Linha</button>}
+        {!noTemp && <label class="check"><input type="checkbox" checked={!!block.temperature} onChange={(e) => toggleT((e.target as HTMLInputElement).checked)} /> Usar temperatura</label>}
         <small class="muted">Pode colar do Excel (Ctrl+V numa célula). Passe o rato no cabeçalho para ver a ajuda.</small>
       </div>
     </div>
@@ -225,6 +237,7 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
       case "specificHeat": return put({ specificHeat: { rows: defaultRows("specificHeat", seed) } });
       case "density": return put({ density: { rows: defaultRows("density", seed) } });
       case "damping": return put({ damping: { alpha: 0, beta: 0 } });
+      case "failure": return put({ failure: { type: "johnson", rows: defaultRows("failure", seed, "johnson") } });
     }
   };
   const remove = (s: Section) => put(s === "plastic" ? { plastic: undefined, deformation: undefined }
@@ -236,6 +249,7 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
   const shown = GROUPS.flatMap(([, ss]) => ss).filter(has);
   const num = (v: string) => parseCell(v);
 
+  const fa = models.failure;
   const el = models.elastic, pl = models.plastic, dp = models.deformation, hy = models.hyperelastic, ori = models.orientation;
   const plType: PlType = dp ? "deformation" : pl?.hardening ?? "isotropic";
   const setPlType = (t: PlType) => {
@@ -253,13 +267,12 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
   return (
     <div class="mat-models">
       <div class="row mat-add">
-        <span>Leis avançadas<small>Como no «Edit Material» do Abaqus; só o que o CalculiX aceita.</small></span>
+        <span>Leis avançadas<small>Como no «Edit Material» do Abaqus; só o que os solvers aceitam.</small></span>
         <select aria-label="Acrescentar comportamento" value="" onChange={(e) => { const v = (e.target as HTMLSelectElement).value as Section; if (v) add(v); }}>
           <option value="">+ Comportamento</option>
           {GROUPS.map(([g, ss]) => (
             <optgroup key={g} label={g}>{ss.map((s) => <option key={s} value={s} disabled={has(s)}>{SECTION_LABEL[s]}</option>)}</optgroup>
           ))}
-          <optgroup label="Não suportado"><option value="" disabled>Dano (não suportado no CalculiX)</option></optgroup>
         </select>
       </div>
       {!shown.length && <p class="muted">Sem leis avançadas: os estudos usam os campos acima (isotrópico linear, plasticidade bilinear ou curva).</p>}
@@ -340,6 +353,36 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
         <fieldset class="mat-section">{head("creep")}
           <ModelTable kind="creep" block={models.creep} label="Fluência de Norton" onChange={(b) => put({ creep: b })} />
           <p class="muted">Lei de Norton. Fica guardada, mas o CalculiX só a usa num passo viscoso, que o GALCAD ainda não tem: os estudos avisam e ignoram-na.</p>
+        </fieldset>
+      )}
+
+      {fa && (
+        <fieldset class="mat-section">{head("failure")}
+          <label class="row"><span>Critério</span>
+            <select value={fa.type} onChange={(e) => { const t = (e.target as HTMLSelectElement).value as FailureType; put({ failure: { type: t, lc: fa.lc, erode: fa.erode, rows: defaultRows("failure", seed, t) } }); }}>
+              {(Object.keys(FAILURE_LABEL) as FailureType[]).map((t) => <option key={t} value={t}>{FAILURE_LABEL[t][0].toUpperCase() + FAILURE_LABEL[t].slice(1)}{failureExported(t) ? "" : " (compósitos)"}</option>)}
+            </select>
+          </label>
+          <ModelTable key={`fa:${fa.type}`} kind="failure" type={fa.type} block={fa} label="Parâmetros de rotura" oneRow={fa.type !== "tab"} noTemp onChange={(b) => put({ failure: { ...fa, ...b } })} />
+          {fa.type === "tab" && <Preview pts={fa.rows.map((r) => [r[0], r[1]])} xl="η" yl="εf" />}
+          <label class="row"><span>Tamanho de calibração lc<small>mm; tamanho de elemento com que εf foi calibrado</small></span>
+            <input inputMode="decimal" defaultValue={showCell(fa.lc ?? NaN)} placeholder="não indicado"
+              onInput={(e) => { const v = num((e.target as HTMLInputElement).value); put({ failure: { ...fa, lc: Number.isFinite(v) ? v : undefined } }); }} />
+          </label>
+          {fa.type === "tab" && (<>
+            <label class="row"><span>Dano crítico<small>0 a 1; a tensão começa a cair a partir daqui (omisso 1)</small></span>
+              <input inputMode="decimal" defaultValue={showCell(fa.dcrit ?? NaN)} placeholder="1"
+                onInput={(e) => { const v = num((e.target as HTMLInputElement).value); put({ failure: { ...fa, dcrit: Number.isFinite(v) ? v : undefined } }); }} />
+            </label>
+            <label class="row"><span>Expoente de amolecimento<small>≥ 1; queda da tensão entre o dano crítico e 1</small></span>
+              <input inputMode="decimal" defaultValue={showCell(fa.fade ?? NaN)} placeholder="1"
+                onInput={(e) => { const v = num((e.target as HTMLInputElement).value); put({ failure: { ...fa, fade: Number.isFinite(v) ? v : undefined } }); }} />
+            </label>
+          </>)}
+          <label class="check"><input type="checkbox" checked={!!fa.erode} onChange={(e) => put({ failure: { ...fa, erode: (e.target as HTMLInputElement).checked || undefined } })} /> Erosão: retirar os elementos rompidos</label>
+          <p class="muted">{failureExported(fa.type)
+            ? "Só no OpenRadioss (explícito, /FAIL). O CalculiX não tem dano: avisa e ignora. Sem erosão, o elemento rompido perde só a tensão desviadora. A energia de rotura depende do tamanho do elemento: use malha próxima de lc."
+            : "Critério de compósitos laminados. O GALCAD ainda não exporta cascas compósitas para nenhum solver: fica só guardado."}</p>
         </fieldset>
       )}
 

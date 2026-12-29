@@ -482,6 +482,7 @@ button.mat-pick { border: 0; background: none; }
 .mat-models > .muted, .mat-section > .muted { font-size: 12px; margin: 4px 0; }
 .mat-form .row > span small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
 .mat-form .row > select { width: 100%; min-width: 0; }
+.mat-section { min-width: 0; } /* fieldset: min-content por omissão — sem isto, tabelas largas alargam o modal em vez de fazer scroll */
 .mat-section legend { display: flex; align-items: center; gap: 4px; }
 .mat-section .check { margin: 4px 0; }
 .mat-table-wrap { margin: 6px 0; }

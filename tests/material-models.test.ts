@@ -168,3 +168,33 @@ test("modelsSummary: uma frase curta por comportamento", () => {
   assert.match(s, /fluência Norton \(guardada/);
   assert.match(s, /Rayleigh/);
 });
+
+test("rotura: validação dos critérios (Johnson-Cook, tabelado, valores, lc, Dcrit, amolecimento)", () => {
+  const ok = (failure: MaterialModels["failure"]) => assert.deepEqual(validateModels({ failure }), []);
+  const has = (failure: MaterialModels["failure"], re: RegExp) => assert.ok(validateModels({ failure }).some((e) => re.test(e)), JSON.stringify(validateModels({ failure })));
+  ok({ type: "johnson", rows: [[0.05, 3.44, -2.12, 0.002, 0.61, 1]], erode: true, lc: 2 });
+  ok({ type: "tab", rows: [[-0.33, 0.8], [0, 0.4], [0.33, 0.25]], dcrit: 0.9, fade: 2 });
+  ok({ type: "maxStress", rows: [[500]] });
+  has({ type: "johnson", rows: [[-1, 0.5, 0, 0, 0, 1]] }, /D1 \+ D2 tem de ser positivo/);
+  has({ type: "johnson", rows: [[0.05, 3.44, -2.12, 0.01, 0, 0]] }, /ε̇0 tem de ser positivo/);
+  has({ type: "tab", rows: [[0, 0.4]] }, /pelo menos 2 pontos/);
+  has({ type: "tab", rows: [[0.3, 0.4], [0, 0.3]] }, /linha 2: η tem de ser crescente/);
+  has({ type: "maxStress", rows: [[0]] }, /tensão máxima: os valores têm de ser positivos/);
+  has({ type: "hashin", rows: [[1500, 1200, 50, -1, 70]] }, /Hashin: os valores têm de ser positivos/);
+  has({ type: "johnson", rows: [[0.05, 3.44, -2.12, 0, 0, 1]], lc: 0 }, /lc tem de ser positivo/);
+  has({ type: "tab", rows: [[0, 0.4], [1, 0.2]], dcrit: 1.5 }, /dano crítico/);
+  has({ type: "tab", rows: [[0, 0.4], [1, 0.2]], fade: 0.5 }, /amolecimento/);
+  has({ type: "maxStress", rows: [[500]], temperature: true }, /não depende da temperatura/);
+  has({ type: "xx" as "johnson", rows: [[1]] }, /critério desconhecido/);
+});
+
+test("rotura: o CalculiX não a exporta (sem dano nem erosão) e avisa; o resumo diz «só guardado»", () => {
+  const failure = { type: "johnson" as const, rows: [[0.05, 3.44, -2.12, 0, 0, 1]], erode: true, lc: 2 };
+  const d = deck({ failure }, { nonlinear: plastic });
+  assert.doesNotMatch(d.inp, /DAMAGE|FAIL|EROS/i);
+  assert.ok(d.warnings.some((w) => /rotura Johnson-Cook do material Teste não é exportado.*OpenRadioss/.test(w)), d.warnings.join("\n"));
+  assert.ok(!d.warnings.some((w) => /modelos avançados|não são exportados/.test(w)), "a rotura não conta como lei avançada não exportada");
+  assert.ok(hasModels({ failure }));
+  assert.match(modelsSummary({ failure }), /rotura Johnson-Cook com erosão, lc = 2 mm$/);
+  assert.match(modelsSummary({ failure: { type: "hashin", rows: [[1500, 1200, 50, 200, 70]] } }), /rotura Hashin \(só guardado\)$/);
+});

@@ -150,3 +150,25 @@ test("Verificação: curva plástica num estudo linear é aviso; bilinear é inf
   s.nonlinear = { plasticity: true, increments: 4 };
   assert.ok(!issues().some((i) => i.text.startsWith("Não linear:")));
 });
+
+test("Verificação: rotura ignorada fora do OpenRadioss, regularização pelo lc, impacto e escala de massa", () => {
+  const s = newFemStudy("s1", 1);
+  const jc = { type: "johnson" as const, rows: [[0.05, 3.44, -2.12, 0.002, 0.61, 1]], erode: true };
+  s.material = curveMat([[235, 0], [270, 0.01]], { models: { failure: jc } });
+  s.mesh.size = 2;
+  s.mesh.order = 1;
+  const msg = () => checkStudy(s).map((i) => `${i.level}: ${i.text}`);
+  assert.ok(msg().some((t) => /^aviso: Material .*rotura Johnson-Cook ignorada — o CalculiX/.test(t)));
+  s.solver = "openradioss";
+  s.analysis = "dynamic";
+  s.dynamic = { ...s.dynamic, scheme: "explicit", duration: "1e-3" } as typeof s.dynamic;
+  assert.ok(msg().some((t) => /^info: .*rotura sem tamanho de calibração lc/.test(t)));
+  s.material = curveMat([[235, 0], [270, 0.01]], { models: { failure: { ...jc, lc: 8 } } });
+  assert.ok(msg().some((t) => /^aviso: .*elemento ≈ 2 mm e rotura calibrada com lc = 8 mm/.test(t)));
+  s.material = curveMat([[235, 0], [270, 0.01]], { models: { failure: { ...jc, lc: 2 } } });
+  assert.ok(!msg().some((t) => /rotura/.test(t)), "malha comparável ao lc: nada a dizer");
+  s.dynamic = { ...s.dynamic!, impact: true, massScaling: 1e-7 };
+  assert.ok(msg().some((t) => t.startsWith("info: Impacto: sem contacto com atrito")));
+  assert.ok(!msg().some((t) => /^erro: .*Rotura/.test(t)), "parâmetros Johnson-Cook válidos");
+  assert.ok(msg().some((t) => t.startsWith("aviso: Escala de massa (passo mínimo 1e-7 s)")));
+});

@@ -16,7 +16,8 @@ import { type FemStudy, SIM_MATERIALS, newFemStudy } from "../src/doc/study.ts";
 import { studyCase } from "../src/kernel/sim.ts";
 import type { FemCase } from "../src/sim/case.ts";
 import { parseMsh } from "../src/sim/msh.ts";
-import { parseVtk, radiossBlocks, radiossDeck } from "../src/sim/radioss.ts";
+import { listingEnergies, parseRadiossListing, parseThCsv, parseVtk, radiossBlocks, radiossDeck, radiossEnergyChecks } from "../src/sim/radioss.ts";
+import type { FailureModel } from "../src/doc/material-model.ts";
 import { runCase, tools } from "../tools/cad-runner.ts";
 
 before(initKernel);
@@ -223,4 +224,114 @@ test("OpenRadioss real: barra puxada a 1 m/s durante 1 ms (ε ≈ 1 %) plastific
   near(r.metrics.find((x) => x.key === "probe1")!.value, 1, 0.02);
   const peeq = r.metrics.find((x) => x.key === "peeq")!.value;
   assert.ok(peeq > 0.004 && peeq < 0.05, `PEEQ ${peeq}`);
+});
+
+test("OpenRadioss: rotura /FAIL ligada à lei, erosão, compósitos só guardados, escala de massa", { skip: !T.gmsh && "Gmsh não instalado" }, async () => {
+  const { doc, face } = await bar();
+  const { dir, c } = await solve(doc, study(face, { nonlinear: { plasticity: true } }));
+  spawnSync(T.gmsh!.path, ["mesh.geo", "-3", "-o", "mesh.msh", "-nt", "1"], { cwd: dir, shell: /\.(cmd|bat)$/i.test(T.gmsh!.path) });
+  const m = parseMsh(readFileSync(join(dir, "mesh.msh"), "utf8"));
+  const withFail = (failure: FailureModel, cc: FemCase = c) => {
+    const mat = { ...SIM_MATERIALS[0], models: { failure } };
+    return radiossDeck({ ...cc, material: mat, bodies: cc.bodies?.map((b) => ({ ...b, material: mat })) }, m);
+  };
+  const jc = withFail({ type: "johnson", rows: [[0.05, 3.44, -2.12, 0.002, 0.61, 1]], erode: true, lc: 2.5 });
+  const S = jc.starter.split("\n");
+  const j = S.indexOf("/FAIL/JOHNSON/1");
+  assert.ok(j > 0 && S.some((l) => /^\/MAT\/PLAS_(JOHNS|TAB)\/1$/.test(l)));
+  assert.equal(Number(S[j + 2].slice(0, 20)), 0.05);
+  assert.equal(Number(S[j + 2].slice(40, 60)), -2.12);
+  // ε̇0 em 1/ms; Ifail_so = 1 (erosão)
+  assert.equal(Number(S[j + 4].slice(0, 20)), 1e-3);
+  assert.equal(Number(S[j + 4].slice(30, 40)), 1);
+  assert.ok(jc.engine.includes("/ANIM/ELEM/FAIL") && jc.engine.includes("/TFILE/4"));
+  assert.ok(!jc.warnings.some((w) => /leis avançadas/.test(w)), "a rotura sozinha não é «lei avançada»");
+
+  const tab = withFail({ type: "tab", rows: [[-0.33, 0.8], [0, 0.4], [0.33, 0.25]], lc: 2.5, dcrit: 0.9, fade: 2 });
+  assert.match(tab.starter, /\/FAIL\/TAB1\/1/);
+  assert.match(tab.starter, /\/FUNCT\/200\r?\nrotura ef\(eta\)/);
+  const T1 = tab.starter.split("\n"), t = T1.indexOf("/FAIL/TAB1/1");
+  assert.equal(Number(T1[t + 2].slice(10, 20)), 2, "sem erosão: Ifail_so = 2 (só anula a tensão)");
+  assert.equal(Number(T1[t + 4].slice(0, 20)), 0.9);
+
+  const bq = withFail({ type: "biquad", rows: [[0.6, 0.2, 0.5, 0.3, 0.4]] });
+  assert.match(bq.starter, /\/FAIL\/BIQUAD\/1/);
+  assert.ok(bq.warnings.some((w) => /retira sempre/.test(w)));
+
+  const ms = withFail({ type: "maxStress", rows: [[500]], erode: true });
+  const M = ms.starter.split("\n"), k = M.indexOf("/FAIL/TBUTCHER/1");
+  assert.ok(k > 0);
+  assert.equal(Number(M[k + 2].slice(40, 60)), 0.5);
+
+  const hs = withFail({ type: "hashin", rows: [[1500, 1200, 50, 200, 70]] });
+  assert.ok(!/\/FAIL\//.test(hs.starter) && !hs.engine.includes("/ANIM/ELEM/FAIL"));
+  assert.ok(hs.warnings.some((w) => /fica só guardado/.test(w)));
+
+  const el = withFail({ type: "johnson", rows: [[0.05, 3.44, -2.12, 0, 0, 1]] }, { ...c, nonlinear: undefined });
+  assert.ok(el.warnings.some((w) => /nunca rompe/.test(w)));
+
+  const sc = radiossDeck({ ...c, dynamic: { ...c.dynamic!, massScaling: 1e-7 } }, m);
+  const Eg = sc.engine.split("\n"), d = Eg.indexOf("/DT/NODA/CST/0");
+  assert.ok(d > 0);
+  near(Number(Eg[d + 2].slice(20, 40)), 1e-4, 1e-9);
+  assert.ok(sc.warnings.some((w) => /escala de massa ativa/.test(w)));
+});
+
+const LISTING = [
+  "     CYCLE    TIME      TIME-STEP  ELEMENT          ERROR  I-ENERGY    K-ENERGY T  K-ENERGY R  EXT-WORK",
+  "      0   0.000      0.1200E-03   BRICK      12   0.0%   0.000       1.000      0.000      0.000",
+  "    100  0.1200E-01  0.1150E-03   BRICK      37  -0.4%  0.2000      0.7960      0.000      0.000",
+  "    200  0.2350E-01  0.1100E-03   BRICK      37  -6.2%  0.4000      0.5380      0.000      0.000",
+].join("\r\n");
+
+test("OpenRadioss: listing do Engine — passo crítico, elemento, erro de energia (> 5 %)", () => {
+  const rows = parseRadiossListing(LISTING);
+  assert.equal(rows.length, 3);
+  assert.deepEqual([rows[2].cycle, rows[2].elType, rows[2].elId, rows[2].error], [200, "BRICK", 37, -6.2]);
+  assert.equal(rows[0].totalMass, undefined);
+  const e = listingEnergies(rows)!;
+  [0, 1.2e-5, 2.35e-5].forEach((t, i) => near(e.times[i], t, 1e-12));
+  assert.deepEqual(e.series.map((s) => s.key), ["ie", "ke", "ext"]);
+  assert.equal(listingEnergies(rows.slice(0, 1)), undefined);
+  const { summary, warnings } = radiossEnergyChecks(rows);
+  const row = (k: string) => summary.find(([a]) => a === k)?.[1] ?? "";
+  assert.match(row("Passo crítico"), /^1\.100e-7 s \(mínimo; inicial 1\.200e-7 s\), controlado pelo elemento BRICK 37/);
+  assert.match(row("Erro de energia"), /^6\.2 %/);
+  assert.match(row("Energia de hourglass"), /não disponível/);
+  assert.ok(warnings.some((w) => /erro de energia de 6\.2 %/.test(w)));
+  assert.equal(warnings.length, 1, "sem escala de massa nem T01: só o aviso do erro");
+});
+
+test("OpenRadioss: listing com escala de massa — massa acrescentada > 5 % avisa", () => {
+  const rows = parseRadiossListing([
+    "      0   0.000      0.1000E-03   BRICK      12   0.0%   0.000       1.000      0.000      0.000   0.0%   0.0800      0.000",
+    "     50  0.5000E-02  0.1000E-03   BRICK      12   0.1%   0.100       0.900      0.000      0.000   0.000  0.0840      0.0060",
+  ].join("\n"));
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].addedMass, 0.006);
+  const { summary, warnings } = radiossEnergyChecks(rows);
+  assert.match(summary.find(([a]) => a === "Massa acrescentada")![1], /7\.14 %/);
+  assert.ok(warnings.some((w) => /acrescentou 7\.1 %/.test(w)));
+});
+
+test("OpenRadioss: T01 em CSV (th_to_csv) — energias globais, hourglass > 10 % avisa", () => {
+  const csv = [
+    `"time","INTERNAL ENERGY","KINETIC ENERGY","EXTERNAL WORK","HOURGLASS ENERGY","CONTACT ENERGY"`,
+    "0,0,1,0,0,0",
+    "0.5,0.4,0.55,0,0.05,0.01",
+    "1,0.6,0.3,0,0.08,0.02",
+  ].join("\n");
+  const e = parseThCsv(csv)!;
+  assert.deepEqual(e.times, [0, 0.0005, 0.001]);
+  assert.deepEqual(e.series.map((s) => s.key), ["ie", "ke", "ext", "contact", "hg"]);
+  assert.deepEqual(e.series.find((s) => s.key === "hg")!.values, [0, 0.05, 0.08]);
+  const { summary, warnings } = radiossEnergyChecks([], e);
+  assert.match(summary.find(([a]) => a === "Energia de hourglass")![1], /13\.3 % da interna/);
+  assert.match(summary.find(([a]) => a === "Energia de contacto")![1], /0\.0200 J/);
+  assert.ok(warnings.some((w) => /hourglass 13\.3 %/.test(w)));
+  // abaixo de 10 %: sem aviso
+  assert.ok(!radiossEnergyChecks([], parseThCsv(csv.replace("0.08,0.02", "0.05,0.02"))).warnings.length);
+  assert.equal(parseThCsv(`"time","INTERNAL ENERGY"`), undefined);
+  assert.equal(parseThCsv(`"t","X"\n0,1\n1,2`), undefined);
+  assert.equal(parseThCsv(`"time","X"\n0,1\n1,2`), undefined);
 });

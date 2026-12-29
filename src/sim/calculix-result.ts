@@ -125,6 +125,8 @@ export interface FemResult {
   history: { time: number; umax: number; reaction: [number, number, number] | null }[];
   /** Dinâmica: instantes (s) e séries (deslocamento máx. e sondas) para as curvas no tempo. */
   timeHistory?: { times: number[]; series: { key: string; label: string; unit: string; values: number[] }[] };
+  /** Balanço de energia do explícito OpenRadioss (J) ao longo do tempo (s): interna, cinética, trabalho externo, contacto, hourglass. */
+  energies?: { times: number[]; series: { key: string; label: string; unit: string; values: number[] }[] };
   /** Vários passos de carga: o deslocamento máx. (mm) e a tensão máx. na superfície (MPa) no fim de cada passo calculado. */
   steps?: { name: string; maxU: number; vmMax?: number }[];
   hypotheses: string[];

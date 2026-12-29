@@ -55,9 +55,9 @@ export function JobProgress() {
   );
 }
 
-/** Histórias no tempo da dinâmica (deslocamento máx. e sondas). */
-export function TimePlot({ h }: { h: NonNullable<NonNullable<RunResult["fem"]>["timeHistory"]> }) {
-  const [k, setK] = useState(h.series.length > 1 ? 1 : 0);
+/** Histórias no tempo da dinâmica (deslocamento máx. e sondas) ou balanço de energia do explícito. */
+export function TimePlot({ h, title = "Resposta no tempo", first }: { h: NonNullable<NonNullable<RunResult["fem"]>["timeHistory"]>; title?: string; first?: number }) {
+  const [k, setK] = useState(first ?? (h.series.length > 1 ? 1 : 0));
   const s = h.series[Math.min(k, h.series.length - 1)];
   const pts = h.times.map((t, i) => [t, s.values[i]] as const).filter(([, v]) => Number.isFinite(v));
   if (!pts.length) return null;
@@ -66,9 +66,9 @@ export function TimePlot({ h }: { h: NonNullable<NonNullable<RunResult["fem"]>["
   const X = (t: number) => P + (t / t1) * (W - P - 6), Y = (v: number) => H - 18 - ((v - v0) / (v1 - v0 || 1)) * (H - 30);
   return (
     <details open class="history">
-      <summary>Resposta no tempo</summary>
+      <summary>{title}</summary>
       {h.series.length > 1 && <Select label="Série" value={String(k)} options={h.series.map((x, i) => [String(i), `${x.label} (${x.unit})`])} onChange={(x) => setK(Number(x))} />}
-      <svg class="conv-plot time-plot" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Resposta no tempo">
+      <svg class="conv-plot time-plot" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title}: ${s.label}`}>
         <line x1={P} y1={Y(0)} x2={W - 4} y2={Y(0)} class="axis" />
         <line x1={P} y1={6} x2={P} y2={H - 18} class="axis" />
         <polyline points={pts.map(([t, v]) => `${X(t)},${Y(v)}`).join(" ")} class="curve" />

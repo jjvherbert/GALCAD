@@ -8,7 +8,7 @@ import { type Algo3D, femGeo, type GeoOpts, su2Geo } from "../src/sim/gmsh.ts";
 import { edgeBlocks, elementsOf, faceBlocks, parseMsh, physicalBlocks, solidBlocks, type Msh } from "../src/sim/msh.ts";
 import { applyMeshEdits } from "../src/sim/mshedit.ts";
 import { faceIntegrals, lineIntegrals } from "../src/sim/elements.ts";
-import { type VtkFrame, parseVtk, radiossBlocks, radiossDeck } from "../src/sim/radioss.ts";
+import { type VtkFrame, listingEnergies, parseRadiossListing, parseThCsv, parseVtk, radiossBlocks, radiossDeck, radiossEnergyChecks } from "../src/sim/radioss.ts";
 import { calculixDeck, femResult, femResultFrom } from "../src/sim/calculix.ts";
 import { asterCase, asterResult } from "../src/sim/aster.ts";
 import { femView } from "../src/sim/result.ts";
@@ -280,9 +280,20 @@ async function runRadioss(c: FemCase, dir: string, log: Log, regenerate: boolean
     frames.push(parseVtk(res.stdout));
   }
   const fem = femResultFrom(c, msh, radiossBlocks(frames), { frequencies: [], buckling: [], reactions: [], reactionHistory: [] });
-  // passo das linhas de ciclo do Engine («CYCLE TIME TIME-STEP ELEMENT …»), o primeiro (estável inicial)
-  const dtm = /^\s*\d+\s+[\d.]+(?:E[+-]?\d+)?\s+(\d*\.\d+E[+-]\d+)\s+[A-Z]+/m.exec(out1);
-  const summary: [string, string][] = [["Malha", `${deck.nodes} nós · ${deck.elements} ${meshKind(c)}`], ["Integração no tempo", `explícita (OpenRadioss), passo estável do Engine${dtm ? ` ≈ ${(Number(dtm[1]) / 1000).toExponential(3)} s` : ""}, ${frames.length} animações`], ...fem.summary];
+  // balanço de energia: o T01 (/TFILE) convertido pelo th_to_csv tem hourglass e contacto; sem ele, só o listing
+  const cycles = parseRadiossListing(out1);
+  let energies;
+  if (r.thToCsv && existsSync(join(dir, `${deck.name}T01`))) {
+    const res = await captureStdout(r.thToCsv, [`${deck.name}T01`], dir, withEnv(env));
+    const csv = join(dir, `${deck.name}T01.csv`);
+    energies = existsSync(csv) ? parseThCsv(readFileSync(csv, "utf8")) : undefined;
+    if (!energies) warnings.push(`th_to_csv não produziu as energias do T01${res.error ? ` (${res.error})` : ""} — balanço só do listing`);
+  }
+  energies ??= listingEnergies(cycles);
+  if (energies) fem.energies = energies;
+  const checks = radiossEnergyChecks(cycles, energies);
+  warnings.push(...checks.warnings);
+  const summary: [string, string][] = [["Malha", `${deck.nodes} nós · ${deck.elements} ${meshKind(c)}`], ["Integração no tempo", `explícita (OpenRadioss), ${cycles.length ? `${cycles[cycles.length - 1].cycle} ciclos, ` : ""}${frames.length} animações`], ...checks.summary, ...fem.summary];
   return { ok: true, physics: "fem", solver: "OpenRadioss (OpenCourant)", summary, warnings, fem, view: femView(fem), metrics: fem.metrics, cells: deck.elements, log: tail(join(dir, `${deck.name}_0001.out`)) };
 }
 

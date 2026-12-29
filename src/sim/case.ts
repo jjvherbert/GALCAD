@@ -93,7 +93,8 @@ export interface FemCase {
    * estável da malha), amplitude das cargas (pares tempo–fator, interpolação linear), Rayleigh
    * C = α·M + β·K e n.º de instantes guardados.
    */
-  dynamic?: { scheme: "implicit" | "explicit"; duration: number; dt?: number; amplitude: [number, number][]; alpha: number; beta: number; frames: number; /** Velocidade inicial de todos os nós (m/s, global); omisso = repouso. */ v0?: [number, number, number] };
+  dynamic?: { scheme: "implicit" | "explicit"; duration: number; dt?: number; amplitude: [number, number][]; alpha: number; beta: number; frames: number; /** Velocidade inicial de todos os nós (m/s, global); omisso = repouso. */ v0?: [number, number, number];
+    /** OpenRadioss: contactos com separação como TYPE7 (impacto). */ impact?: boolean; /** OpenRadioss: Δt mínimo (s) da escala de massa. */ massScaling?: number };
   /**
    * Estática não linear: geometria (grandes deslocamentos; sempre ligada com plasticidade na estática),
    * plasticidade, n.º de incrementos e incrementos mínimo/máximo em fração do passo (só estática).
