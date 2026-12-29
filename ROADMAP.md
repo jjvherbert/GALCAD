@@ -305,7 +305,9 @@ Auditoria de 2026-10-31 (base, esboço, FEM, desenho): nada se pode cancelar (wo
 | F5j | `feat/galkeel-*` | **Galkeel ISO 12215-5:2019** (edição atual, depois da verificação cruzada com a de 2008 no #86) | por fazer |
 | F5k | `feat/optim-*` | **Otimização e scripts** (ver a secção «Otimização e scripts») | por fazer |
 | F8 | `feat/sheet-metal` | Chapa metálica (R6) e planificação — depois de F3, F4, F5, F5b–F5d, do bloco C e de F5e–F5k (decisão de Juan, nov. 2026: acabar as fases em curso, depois pendentes soltos e uso profissional, só então a chapa) | — |
-| F7, F6 | — | CAM (R5) e casco Galkeel: adiados | adiado |
+| T | `test/vv-*` | **Testes do que funciona mas não foi verificado a fundo**: contactos manuais (pares sem faces coincidentes, nós escravos tirados de arestas, atrito num par manual), leis de material com o solver real, SU2 no teste do instalador | por fazer |
+| I | — | **Ideias guardadas** (depois dos testes): rosca modelada (C7b), Riks com imperfeições, acoplamento termo-estrutural, tutoriais, converter uma malha importada num sólido editável | por fazer |
+| F7, F6 | — | CAM (R5) e casco Galkeel: adiados, depois das ideias guardadas (Juan, dez. 2026) | adiado |
 
 ### Bloco C (nov. 2026)
 Correções pedidas pelo Juan depois de usar a app. Vêm antes de F5f–F5k.
@@ -317,14 +319,15 @@ C  C2a → C2b → C3a → C5 (Opus) → C6, C3b (Sonnet)    ∥  C1b/C1c
 D  C9b → C9a (Opus) → C9c (Sonnet);  C8 (Opus)
 E  C7a (Sonnet) → C7b (Opus, opcional)               ∥  D
 F  C10a → C10e → C10b → C10c → C10d (Opus) → C10f (Sonnet)  ∥  C10b–d
-   C10d → C10g (Opus): CalculiX → code_aster → OpenRadioss
+   C10d → C10g (Opus): CalculiX → code_aster → OpenRadioss → C10f (Sonnet)
+Depois: P2 (ZZ → fadiga → relatórios FEM automáticos) → F5f…F5k → F8 → T testes → I ideias → F7, F6
 ```
 - O C9b (malha ao vivo: a chave não inclui a geometria nem os materiais, alterações perdidas durante um cálculo, sem aviso de malha antiga) sobe para primeiro do bloco D e pode correr logo a seguir ao A.
 - Antes do C7a, um PR curto do Opus retira a restrição de `hole.ts` que tira a cabeça aos furos roscados.
 
 **Decisões:**
 - Feita: partições (#124–#126), o que desbloqueia o C8.
-- Feito: C10a base de dados de materiais (#324); C10b e C10c leis de material editáveis ao estilo do Abaqus, limitadas ao que o CalculiX aceita (#338).
+- Feito: C10a base de dados de materiais (#324); C10e catálogo de elementos do CalculiX, offset de casca e secções de viga (#328); C10b e C10c leis de material editáveis ao estilo do Abaqus, limitadas ao que o CalculiX aceita (#338).
 - Decididas (Juan, dez. 2026):
   - **C10g pontes de material** entra depois do C10d (`feat/fem-material-bridges` · Opus), um solver de cada vez e só o que cada um aceita:
     1. CalculiX: fluência (`*CREEP`/`*VISCO`) e ajuste dos parâmetros hiperelásticos a curvas de ensaio;
@@ -337,12 +340,12 @@ F  C10a → C10e → C10b → C10c → C10d (Opus) → C10f (Sonnet)  ∥  C10b�
   - **Tabela de furos:** o utilizador escolhe o ponto de origem; por omissão, o canto inferior esquerdo da vista (o comportamento atual do #217).
   - **P1 entra a seguir ao F, intercalado (1 pacote F ∥ 1 pacote P1):**
     - P1a unidades escritas nas cotas («25 mm», «1 in»), com conversão para mm (`feat/sketch-units` · Opus) — **feito (#323)**. Fica para depois: escolher por documento o sistema de unidades mostrado (mm ou in);
-    - P1b «Totalmente definir sketch» e barra de ações de contexto junto à seleção (`feat/sketch-fully-define` · Opus no solver, Sonnet na barra);
+    - P1b «Totalmente definir sketch» e barra de ações de contexto junto à seleção (`feat/sketch-fully-define` · Opus no solver, Sonnet na barra) — **feito (#327)**;
     - P1c topologia virtual: juntar faces pequenas só para a malha (`feat/mesh-virtual-topology` · Opus) — **feito (#335)**;
     - P1d contactos completos: faces curvas, folga inicial, deteção automática com pré-visualização (`feat/fem-contact-general` · Opus) — **feito (#337)**: faces curvas pela distância, folga inicial (`*CLEARANCE`/tolerância do `*TIE`), «Detetar contactos» com exclusão de pares; propriedades de contacto por par (`feat/fem-contact-props`) — **feito (#339)**: propriedades com nome ao estilo do Abaqus (normal linear/«rígido»/exponencial/tabular, sem atrito/atrito/rugoso, colado = `*TIE`), por par trocar mestra/escrava, S2S/N2S, SMALL SLIDING, ADJUST e CLEARANCE (só face a face); pares manuais (`feat/fem-contact-manual`) — **feito (#341)**: escolher à mão mestra e escrava por faces, corpos, conjuntos ou nós (nós só como escrava, nó a superfície). Não verificado: pares sem faces coincidentes, nós escravos tirados de arestas, atrito num par manual.
     - P1e pós-processamento **feito**: relatório HTML/PDF (`feat/post-report`, «Relatório…»); secção por um plano, isosuperfície e gráfico ao longo de um caminho com CSV e no relatório (`feat/post-sections`, painéis «Secção», «Isosuperfície» e «Gráfico ao longo de um caminho» nos resultados; malha de volume tet4/tet10/hex8/hex20 do CalculiX, interpolação nas funções de forma, `src/sim/post-volume.ts`). Falta: cunhas/pirâmides, code_aster/OpenRadioss, par de sondas como caminho;
     - ✅ P1f recuperação depois de uma falha: cópias em IndexedDB (últimas 3 por documento, intervalo configurável), faixa «Há uma versão recuperada…» no arranque (`feat/autosave-recovery`).
-  - **P2 depois do P1:** refinamento adaptativo com o estimador ZZ e fadiga (S-N, ε-N, Goodman e Gerber). Riks com imperfeições, acoplamento termo-estrutural e tutoriais ficam na lista.
+  - **P2 depois do P1:** refinamento adaptativo com o estimador ZZ, fadiga (S-N, ε-N, Goodman e Gerber) e **relatórios FEM automáticos** (Juan, dez. 2026; `feat/post-report-auto` · Opus no modelo e na API, Sonnet no diálogo): o relatório gera-se sem abrir o diálogo — opcionalmente no fim de cada cálculo, a partir de um modelo de relatório guardado (secções, grandezas, vistas, sondas, cortes) e por API (scripts `cad.*` e agente local), com os restos do P1e (cunhas/pirâmides, resultados do code_aster/OpenRadioss, par de sondas como caminho). Riks com imperfeições, acoplamento termo-estrutural e tutoriais passam para as ideias guardadas.
   - **P3 entra já como regra:** orçamento de desempenho no CI (abrir, regenerar, snap, malha) e V&V obrigatório em `docs/VV.md` em cada PR de física.
 
 **Regras de delegação:**
