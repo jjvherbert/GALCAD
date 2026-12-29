@@ -501,6 +501,14 @@ button.mat-pick { border: 0; background: none; }
 .mat-preview .axis { stroke: var(--line); stroke-width: 1; }
 .mat-preview polyline { fill: none; stroke: var(--accent, #2563eb); stroke-width: 1.5; }
 .mat-preview figcaption { font-size: 11px; }
+/* «Ajustar a ensaio» (hiperelástico): pontos colados por modo, pré-visualização ensaio vs modelo. */
+.mat-fit { border-top: 1px dashed var(--line); margin-top: 6px; padding-top: 4px; }
+.mat-fit-curve { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; align-items: start; }
+.mat-fit-curve > .row { grid-column: 1 / -1; }
+.mat-fit textarea { width: 100%; min-width: 0; box-sizing: border-box; font: 12px/1.4 ui-monospace, Consolas, monospace; resize: vertical; }
+.mat-fit-preview circle { fill: var(--panel); stroke-width: 1.2; }
+.mat-fit-key { margin-right: 8px; }
+.mat-fit .mat-props td:first-child { white-space: nowrap; padding-right: 10px; }
 /* Rodapé visível enquanto se percorre o diálogo; em ecrã estreito os botões passam à linha seguinte. */
 .modal.materials > .actions { position: sticky; bottom: -16px; flex-wrap: wrap; justify-content: flex-end; background: var(--panel); border-top: 1px solid var(--line); margin: 10px 0 -16px; padding: 8px 0 16px; }
 @media (max-width: 480px) {

@@ -389,11 +389,11 @@ function CreepEditor({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>) => voi
   const cr = s.nonlinear!.creep!;
   const inc = creepIncrements(cr);
   const set = (p: Partial<typeof cr>) => up({ nonlinear: { ...s.nonlinear, creep: { ...cr, ...p } } });
-  const h = cr.time >= 3600 ? ` = ${+(cr.time / 3600).toPrecision(3)} h` : "";
+  const h = cr.time >= 3600 ? `Agora ${+(cr.time / 3600).toPrecision(3)} h. ` : "";
   return (
     <>
       <p class="field-hint">A carga fica aplicada durante o tempo indicado e o material deforma-se pela lei de Norton do material (Material… → Fluência).</p>
-      <Field label="Tempo com carga (s)" hint={`1 h = 3600 s; 1 ano ≈ 3,15e7 s${h}`}><NumInput value={cr.time} onValue={(time) => set({ time })} /></Field>
+      <Field label="Tempo com carga (s)" hint={`${h}1 h = 3600 s; 1 ano ≈ 3,15e7 s`}><NumInput value={cr.time} onValue={(time) => set({ time })} /></Field>
       <Field label="1.º incremento (s)"><NumInput value={inc.dt0} onValue={(dt0) => set({ dt0 })} /></Field>
       <Field label="Incremento máx. (s)"><NumInput value={inc.dtMax} onValue={(dtMax) => set({ dtMax })} /></Field>
       <Field label="Tolerância CETOL" hint="Deformação de fluência máxima por incremento; menor = mais incrementos e mais exato">
