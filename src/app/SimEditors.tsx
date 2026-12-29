@@ -2,7 +2,7 @@
 import { hasModels, modelsSummary } from "../doc/material-model.ts";
 import { useEffect, useState } from "preact/hooks";
 import type { Expr, TopoRef } from "../doc/types.ts";
-import { type CfdStudy, type FemDynamic, type FemLoad, type LoadCsys, type FemSet, type FemStudy, type MeshEditSpec, type MeshSeed, type Probe, type SimMesh, SIM_FLUIDS, loadEdges, loadFaces, loadTargetSummary, setKind, staticIncrements } from "../doc/study.ts";
+import { type CfdStudy, type FemDynamic, type FemLoad, type LoadCsys, type FemSet, type FemStudy, type MeshEditSpec, type MeshSeed, type Probe, type SimMesh, SIM_FLUIDS, loadEdges, loadFaces, loadTargetSummary, setKind, staticIncrements, creepIncrements } from "../doc/study.ts";
 import { allMaterials } from "./material-library.ts";
 import { type SimSection, store, useStoreKeys } from "./store.ts";
 import { STRUCT_LOADS, THERMAL_LOADS, newLoad } from "./sim-actions.ts";
@@ -203,6 +203,8 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
           <Check label="Plasticidade (von Mises)" value={!!s.nonlinear?.plasticity} onChange={(plasticity) => up({ nonlinear: { ...s.nonlinear, plasticity } })} />
           {s.nonlinear?.plasticity && <p class="field-hint">Com plasticidade, os grandes deslocamentos ficam sempre ligados: tensão e deformação verdadeiras, como na curva do material.</p>}
           {(s.nonlinear?.geometry || s.nonlinear?.plasticity) && <NonlinearIncrements s={s} up={up} />}
+          <Check label="Fluência (Norton)" value={!!s.nonlinear?.creep} onChange={(on) => up({ nonlinear: { ...s.nonlinear, creep: on ? { time: 3600 } : undefined } })} />
+          {s.nonlinear?.creep && <CreepEditor s={s} up={up} />}
         </fieldset>
       )}
       {s.analysis === "dynamic" && (
@@ -378,6 +380,27 @@ function NonlinearIncrements({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>
       <Field label="Incremento máx. (fração do passo)"><NumInput value={inc.max} onValue={(incMax) => set({ incMax })} /></Field>
       {inc.errors.map((e) => <p key={e} class="error-text">{e}</p>)}
       {(nl.incMin !== undefined || nl.incMax !== undefined) && <button class="small" onClick={() => set({ incMin: undefined, incMax: undefined })}>Repor limites automáticos</button>}
+    </>
+  );
+}
+
+// Fluência: a carga do 1.º passo fica mantida um tempo num 2.º passo *VISCO (CalculiX); incrementos em segundos.
+function CreepEditor({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>) => void }) {
+  const cr = s.nonlinear!.creep!;
+  const inc = creepIncrements(cr);
+  const set = (p: Partial<typeof cr>) => up({ nonlinear: { ...s.nonlinear, creep: { ...cr, ...p } } });
+  const h = cr.time >= 3600 ? ` = ${+(cr.time / 3600).toPrecision(3)} h` : "";
+  return (
+    <>
+      <p class="field-hint">A carga fica aplicada durante o tempo indicado e o material deforma-se pela lei de Norton do material (Material… → Fluência).</p>
+      <Field label="Tempo com carga (s)" hint={`1 h = 3600 s; 1 ano ≈ 3,15e7 s${h}`}><NumInput value={cr.time} onValue={(time) => set({ time })} /></Field>
+      <Field label="1.º incremento (s)"><NumInput value={inc.dt0} onValue={(dt0) => set({ dt0 })} /></Field>
+      <Field label="Incremento máx. (s)"><NumInput value={inc.dtMax} onValue={(dtMax) => set({ dtMax })} /></Field>
+      <Field label="Tolerância CETOL" hint="Deformação de fluência máxima por incremento; menor = mais incrementos e mais exato">
+        <NumInput value={inc.cetol} onValue={(cetol) => set({ cetol })} />
+      </Field>
+      {inc.errors.map((e) => <p key={e} class="error-text">{e}</p>)}
+      {(cr.dt0 !== undefined || cr.dtMax !== undefined || cr.cetol !== undefined || cr.dtMin !== undefined) && <button class="small" onClick={() => set({ dt0: undefined, dtMin: undefined, dtMax: undefined, cetol: undefined })}>Repor incrementos automáticos</button>}
     </>
   );
 }
