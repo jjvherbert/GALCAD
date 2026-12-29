@@ -12,7 +12,10 @@
 // gravidade por /GRAV; Rayleigh por /DAMP. Plasticidade (encruamento isotrópico, von Mises):
 // bilinear por /MAT/PLAS_JOHNS (LAW2, σ = a + b·εp) e curva multilinear por /MAT/PLAS_TAB (LAW36)
 // com a curva σ(εp) em /FUNCT; a deformação plástica equivalente vem da animação EPSP.
-import { hasModels, modelsSummary } from "../doc/material-model.ts";
+// Rotura: /FAIL/JOHNSON, /FAIL/TAB1 (εf(η) em /FUNCT), /FAIL/BIQUAD e /FAIL/TBUTCHER (tensão máxima),
+// ligados à lei do material; com erosão retira os elementos rompidos. Impacto: /INTER/TYPE7 com
+// remoção dos nós erodidos, escala de massa por /DT/NODA/CST e energias globais em /TFILE (T01).
+import { FAILURE_LABEL, failureExported, hasModels, modelsSummary, withoutFailure } from "../doc/material-model.ts";
 import { type FemCase } from "./case.ts";
 import { safeAscii } from "./safe.ts";
 import { type Msh, elementsOf, faceBlocks, solidBlocks } from "./msh.ts";
@@ -46,7 +49,7 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
   // material (um por corpo) e propriedades por tipo de elemento
   const bodies = c.bodies?.length ? c.bodies.map((b) => ({ group: b.group, mat: b.material })) : [{ group: "SOLID", mat: c.material }];
   const plastic = !!c.nonlinear?.plasticity;
-  for (const b of bodies) if (hasModels(b.mat.models)) warnings.push(`OpenRadioss: as leis avançadas do material ${b.mat.name} (${modelsSummary(b.mat.models)}) não são exportadas — usa E = ${b.mat.E} MPa, ν = ${b.mat.nu} e a cedência; para as usar escolha o CalculiX`);
+  for (const b of bodies) if (hasModels(withoutFailure(b.mat.models))) warnings.push(`OpenRadioss: as leis avançadas do material ${b.mat.name} (${modelsSummary(withoutFailure(b.mat.models))}) não são exportadas — usa E = ${b.mat.E} MPa, ν = ${b.mat.nu} e a cedência; para as usar escolha o CalculiX`);
   const curves: string[] = [];
   bodies.forEach((b, k) => {
     const m = b.mat, rho = `${F(m.density * 1e-6)}${F(0)}`;
@@ -75,6 +78,50 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
       "#                  a                   b                   n           EPS_p_max            SIG_max0", `${F(m.yield! / 1000)}${F(Hp / 1000)}${F(1)}${F(0)}${F(0)}`,
       "#                  c           EPS_DOT_0       ICC   Fsmooth               F_cut               Chard", `${F(0)}${F(0)}${I(0)}${I(0)}${F(0)}${F(0)}`,
       "#                  m              T_melt              rhoC_p                 T_r", `${F(0)}${F(0)}${F(0)}${F(0)}`);
+  });
+  // rotura: /FAIL/<critério>/<mat_ID>. Ifail_so = 1 retira o elemento rompido (erosão), 2 só anula a tensão desviadora
+  let failing = false;
+  bodies.forEach((b, k) => {
+    const f = b.mat.models?.failure;
+    if (!f) return;
+    const lbl = `${FAILURE_LABEL[f.type]} (${b.mat.name})`;
+    if (!failureExported(f.type)) { warnings.push(`OpenRadioss: o critério ${lbl} é de compósitos laminados e não se aplica aos sólidos isotrópicos deste adaptador — fica só guardado`); return; }
+    if (f.type !== "maxStress" && !plastic) warnings.push(`OpenRadioss: o critério ${lbl} acumula dano com a deformação plástica — sem plasticidade nunca rompe (ative a plasticidade)`);
+    failing = true;
+    const id = k + 1, so = f.erode ? 1 : 2, r = f.rows[0] ?? [];
+    if (f.type === "johnson") {
+      S.push(`/FAIL/JOHNSON/${id}`,
+        "#                 D1                  D2                  D3                  D4                  D5", [0, 1, 2, 3, 4].map((j) => F(r[j] ?? 0)).join(""),
+        "#         Epsp_dot_0  Ifail_sh  Ifail_so                                    Dadv               Ixfem",
+        `${F((r[5] || 1) * 1e-3)}${I(1)}${I(so)}${"".padStart(20)}${F(0)}${"".padStart(10)}${I(0)}`);
+    } else if (f.type === "tab") {
+      // εf(η) numa /FUNCT (abcissa η); D acumula Δεp/εf; depois de Dcrit a tensão decai com o expoente Fad_exp
+      const fid = 200 + k;
+      curves.push(`/FUNCT/${fid}`, `rotura ef(eta) ${title(b.mat.name)}`.slice(0, 80), "#                  X                   Y", ...f.rows.map(([eta, ef]) => `${F(eta)}${F(ef)}`));
+      S.push(`/FAIL/TAB1/${id}`,
+        "# Ifail_sh  Ifail_so                     P_thickfail          P_thinfail               Ixfem",
+        `${I(1)}${I(so)}${"".padStart(20)}${F(0)}${F(0)}${"".padStart(10)}${I(0)}`,
+        "#              Dcrit                   D                   n                Dadv   fct_IDd",
+        `${F(f.dcrit ?? 1)}${F(0)}${F(1)}${F(0)}${I(0)}`,
+        "# table1_ID             Xscale1             Xscale2 table2_ID             Xscale3             Xscale4",
+        `${I(fid)}${F(1)}${F(1)}${I(0)}${F(0)}${F(0)}`,
+        "# fct_IDel           Fscale_el              EI_ref          Inst_start             Fad_exp    Ch_i_f",
+        `${I(0)}${F(0)}${F(f.lc ?? 0)}${F(0)}${F(f.fade ?? 1)}${I(0)}`,
+        "#  fct_IDt             FscaleT", `${I(0)}${F(0)}`);
+    } else if (f.type === "biquad") {
+      if (!f.erode) warnings.push(`OpenRadioss: o critério ${lbl} retira sempre os sólidos rompidos (não tem a opção de só anular a tensão)`);
+      S.push(`/FAIL/BIQUAD/${id}`,
+        "#                 c1                  c2                  c3                  c4                  c5", [0, 1, 2, 3, 4].map((j) => F(r[j] ?? 0)).join(""),
+        "#        P_thickfail    M_Flag    S_Flag          Inst_start            fct_IDel              EI_ref",
+        `${F(0)}${I(0)}${I(1)}${F(0)}${"".padStart(10)}${I(0)}${F(0)}`);
+    } else {
+      // tensão máxima como Tuler-Butcher com λ = 1 e K ≈ 0: rompe logo que σ1 ≥ σr (critério instantâneo)
+      S.push(`/FAIL/TBUTCHER/${id}`,
+        "#             Lambda                   K               Sigma  Ifail_sh  Ifail_so     Iduct     Ixfem",
+        `${F(1)}${F(1e-20)}${F((r[0] ?? 0) / 1000)}${I(1)}${I(so)}${I(0)}${I(0)}`,
+        "#                  a                   b                                                        Dadv",
+        `${F(0)}${F(0)}${"".padStart(20)}${F(0)}`);
+    }
   });
   S.push(...curves);
   // /PROP/SOLID: 1 = hexaedros (Isolid 24), 2 = tetraedros (formulação por omissão)
@@ -127,6 +174,8 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
   // Colado → /INTER/TYPE2 (nós escravos num /GRNOD presos cinematicamente aos segmentos da mestra); com atrito →
   // /INTER/TYPE24 (penalidade superfície-superfície, Coulomb μ, separa-se). O TYPE7 não serve: com faces coincidentes
   // a folga mínima dá penetração inicial = folga e o Starter recusa mover os nós (erro 611); o TYPE24 tem folga 0 em sólidos.
+  // Exceção: com «Impacto» o contacto com atrito passa a /INTER/TYPE7 nos dois sentidos (nós de cada lado contra os
+  // segmentos do outro) com Idel = 2, que tira do contacto os nós dos elementos erodidos; os corpos devem começar afastados.
   let sid = 0, inter = 0;
   const surface = (label: string, segs: { nodes: number[] }[]) => {
     const id = ++sid;
@@ -140,7 +189,24 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
     const sSegs = [...elementsOf(faceBlocks(m, t.slave))];
     if (!segs.length || !sSegs.length) { warnings.push(`Contacto ${t.name}: faces sem malha`); continue; }
     const surf = surface(`mestra ${t.master}`, segs);
-    if (t.kind === "contact") {
+    if (t.kind === "contact" && D.impact) {
+      const ss = surface(`escrava ${t.slave}`, sSegs);
+      warnings.push(`Contacto ${t.name}: impacto por /INTER/TYPE7 (nos dois sentidos); se as faces começam coincidentes o Starter recusa (erro 611) — afaste os corpos`);
+      const pairs: [number, number, string][] = [[group(`nos ${t.slave}`, faceNodes(t.slave)), surf, `${t.slave} contra ${t.master}`], [group(`nos ${t.master}`, faceNodes(t.master)), ss, `${t.master} contra ${t.slave}`]];
+      for (const [g, s, lbl] of pairs) S.push(`/INTER/TYPE7/${++inter}`, title(`impacto ${t.name}: ${lbl}`),
+        "# grnod_id   surf_id      Istf      Ithe      Igap                Ibag      Idel     Icurv      Iadm",
+        `${I(g)}${I(s)}${I(0)}${I(0)}${I(0)}${"".padStart(10)}${I(0)}${I(2)}${I(0)}${I(0)}`,
+        "#          Fscalegap             Gap_max             Fpenmax",
+        `${F(0)}${F(0)}${F(0)}`,
+        "#              Stmin               Stmax          %mesh_size               dtmin  Irem_gap  Irem_i2",
+        `${F(0)}${F(0)}${F(0)}${F(0)}${I(0)}${I(0)}`,
+        "#              Stfac                Fric              GAPmin              Tstart               Tstop",
+        `${F(1)}${F(t.mu ?? 0)}${F(0)}${F(0)}${F(0)}`,
+        "#      IBC                        Inacti               VIS_S               VIS_F              Bumult",
+        `${"".padStart(7)}000${"".padStart(20)}${I(6)}${F(0)}${F(0)}${F(0)}`,
+        "#    Ifric    Ifiltr               Xfreq     Iform   sens_ID   fct_IDF             AscaleF   fric_ID",
+        `${I(0)}${I(0)}${F(0)}${I(0)}${I(0)}${I(0)}${F(0)}${I(0)}`);
+    } else if (t.kind === "contact") {
       const ss = surface(`escrava ${t.slave}`, sSegs);
       S.push(`/INTER/TYPE24/${++inter}`, title(`contacto ${t.name}`),
         "# surf_ID1  surf_ID2      Istf                       Irem_i2                Idel",
@@ -259,7 +325,13 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
     "/ANIM/DT", `${F(0)}${F(T / D.frames)}`,
     "/ANIM/VECT/DISP", "/ANIM/ELEM/VONM", ...(c.nonlinear?.plasticity ? ["/ANIM/ELEM/EPSP"] : []),
     "/PRINT/-1000",
+    // energias globais (interna, cinética, hourglass, contacto, trabalho externo) no T01, 200 pontos
+    "/TFILE/4", F(T / 200),
+    ...(failing ? ["/ANIM/ELEM/FAIL"] : []),
+    // escala de massa: acrescenta massa aos nós cujo passo estável fica abaixo de Δt mínimo (passo = 0,9·Δt crítico)
+    ...(D.massScaling ? ["/DT/NODA/CST/0", "#             Tscale               Tmin", `${F(0.9)}${F(D.massScaling * 1000)}`] : []),
   ];
+  if (D.massScaling) warnings.push(`OpenRadioss: escala de massa ativa (passo mínimo ${D.massScaling} s) — confirme a massa acrescentada no resumo; acima de poucos % a resposta dinâmica muda`);
   if (D.dt) warnings.push("OpenRadioss: o passo é o estável calculado pelo Engine (o passo indicado é ignorado)");
   return { starter: S.join("\n") + "\n", engine: E.join("\n") + "\n", name, warnings, nodes: nodeIds.length, elements };
 }
@@ -358,4 +430,91 @@ export function radiossBlocks(frames: VtkFrame[]): FrdBlock[] {
     }
   }
   return out;
+}
+
+/** Uma linha de ciclo do listing do Engine (`*_0001.out`), nas unidades do modelo (ms, J, kg). */
+export interface RadiossCycle {
+  cycle: number; time: number; dt: number; elType: string; elId: number; error: number;
+  ie: number; ke: number; keRot: number; ext: number; totalMass?: number; addedMass?: number;
+}
+
+const NUM = String.raw`[-+]?\d*\.?\d+(?:[Ee][-+]?\d+)?`;
+const CYCLE_RE = new RegExp(String.raw`^\s*(\d+)\s+(${NUM})\s+(${NUM})\s+([A-Z][A-Z0-9_]*)\s+(\d+)\s+(${NUM})%\s+(${NUM})\s+(${NUM})\s+(${NUM})\s+(${NUM})(?:\s+(${NUM})%?\s+(${NUM})\s+(${NUM}))?\s*$`);
+
+/** Linhas «CYCLE TIME TIME-STEP ELEMENT ERROR I-ENERGY K-ENERGY T K-ENERGY R EXT-WORK [MAS.ERR TOTAL MASS MASS ADDED]». */
+export function parseRadiossListing(text: string): RadiossCycle[] {
+  const out: RadiossCycle[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = CYCLE_RE.exec(line);
+    if (!m) continue;
+    const n = (i: number) => Number(m[i]);
+    out.push({ cycle: n(1), time: n(2), dt: n(3), elType: m[4], elId: n(5), error: n(6), ie: n(7), ke: n(8), keRot: n(9), ext: n(10), ...(m[12] !== undefined ? { totalMass: n(12), addedMass: n(13) } : {}) });
+  }
+  return out;
+}
+
+type Series = { key: string; label: string; unit: string; values: number[] };
+/** Balanço de energia (J) ao longo do tempo (s). */
+export interface RadiossEnergies { times: number[]; series: Series[] }
+
+const ENERGY_COLS: [string, string, RegExp][] = [
+  ["ie", "Interna", /^INTERNAL ENERGY$/i], ["ke", "Cinética", /^KINETIC ENERGY$/i], ["ext", "Trabalho externo", /^EXTERNAL WORK$/i],
+  ["contact", "Contacto", /^CONTACT ENERGY$/i], ["hg", "Hourglass", /^HOURGLASS ENERGY$/i],
+];
+
+/** CSV do th_to_csv sobre o T01 (cabeçalho entre aspas, «time» em ms): só as energias globais. */
+export function parseThCsv(text: string): RadiossEnergies | undefined {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return undefined;
+  const head = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, "").trim());
+  const ti = head.findIndex((h) => /^time$/i.test(h));
+  if (ti < 0) return undefined;
+  const cols = ENERGY_COLS.map(([key, label, re]) => ({ key, label, i: head.findIndex((h) => re.test(h)) })).filter((c) => c.i >= 0);
+  if (!cols.length) return undefined;
+  const rows = lines.slice(1).map((l) => l.split(",").map(Number)).filter((r) => r.length >= head.length && r.every(Number.isFinite));
+  return { times: rows.map((r) => r[ti] / 1000), series: cols.map((c) => ({ key: c.key, label: c.label, unit: "J", values: rows.map((r) => r[c.i]) })) };
+}
+
+/** Sem T01 legível: interna, cinética (translação + rotação) e trabalho externo das linhas de ciclo. */
+export function listingEnergies(rows: RadiossCycle[]): RadiossEnergies | undefined {
+  if (rows.length < 2) return undefined;
+  return {
+    times: rows.map((r) => r.time / 1000),
+    series: [
+      { key: "ie", label: "Interna", unit: "J", values: rows.map((r) => r.ie) },
+      { key: "ke", label: "Cinética", unit: "J", values: rows.map((r) => r.ke + r.keRot) },
+      { key: "ext", label: "Trabalho externo", unit: "J", values: rows.map((r) => r.ext) },
+    ],
+  };
+}
+
+/**
+ * Verificações do explícito: hourglass > 10 % da interna, erro de energia > 5 %, passo crítico e o elemento
+ * que o controla, massa acrescentada pela escala de massa. Linhas de resumo e avisos.
+ */
+export function radiossEnergyChecks(rows: RadiossCycle[], e?: RadiossEnergies): { summary: [string, string][]; warnings: string[] } {
+  const summary: [string, string][] = [], warnings: string[] = [];
+  if (rows.length) {
+    const crit = rows.reduce((a, b) => (b.dt < a.dt ? b : a));
+    summary.push(["Passo crítico", `${(crit.dt / 1000).toExponential(3)} s (mínimo; inicial ${(rows[0].dt / 1000).toExponential(3)} s), controlado pelo elemento ${crit.elType} ${crit.elId}`]);
+    const last = rows[rows.length - 1];
+    if (last.totalMass !== undefined && last.addedMass !== undefined) {
+      const pct = last.totalMass > 0 ? (100 * last.addedMass) / last.totalMass : 0;
+      summary.push(["Massa acrescentada", `${last.addedMass.toPrecision(3)} kg (${pct.toFixed(2)} % de ${last.totalMass.toPrecision(4)} kg)`]);
+      if (pct > 5) warnings.push(`OpenRadioss: a escala de massa acrescentou ${pct.toFixed(1)} % da massa — a resposta dinâmica fica alterada; baixe o passo mínimo ou refine onde o passo é crítico`);
+    }
+    const errMax = rows.reduce((a, r) => Math.max(a, Math.abs(r.error)), 0);
+    summary.push(["Erro de energia", `${errMax.toFixed(1)} % (máximo do listing)`]);
+    if (errMax > 5) warnings.push(`OpenRadioss: erro de energia de ${errMax.toFixed(1)} % (> 5 %) — o balanço não fecha; reveja contactos, hourglass e passo`);
+  }
+  const peak = (k: string) => { const s = e?.series.find((x) => x.key === k); return s ? Math.max(0, ...s.values.map(Math.abs)) : undefined; };
+  const ie = peak("ie"), hg = peak("hg"), ct = peak("contact");
+  if (hg === undefined) summary.push(["Energia de hourglass", "não disponível (sem o T01 convertido pelo th_to_csv)"]);
+  else {
+    const pct = ie ? (100 * hg) / ie : 0;
+    summary.push(["Energia de hourglass", `${hg.toPrecision(3)} J máx. (${pct.toFixed(1)} % da interna)`]);
+    if (pct > 10) warnings.push(`OpenRadioss: energia de hourglass ${pct.toFixed(1)} % da interna (> 10 %) — modos espúrios; refine a malha ou use elementos tetraédricos/integração completa`);
+  }
+  if (ct !== undefined) summary.push(["Energia de contacto", `${ct.toPrecision(3)} J máx.`]);
+  return { summary, warnings };
 }

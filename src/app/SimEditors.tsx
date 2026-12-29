@@ -212,7 +212,7 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
         </fieldset>
       )}
       {s.analysis === "static" && <StepsEditor s={s} up={up} />}
-      {s.analysis === "dynamic" && <DynamicEditor d={s.dynamic ?? { scheme: "implicit", duration: 0.01, load: "step" }} onChange={(dynamic) => up({ dynamic })} />}
+      {s.analysis === "dynamic" && <DynamicEditor radioss={s.solver === "openradioss"} d={s.dynamic ?? { scheme: "implicit", duration: 0.01, load: "step" }} onChange={(dynamic) => up({ dynamic })} />}
       {(s.analysis === "modal" || s.analysis === "buckling") && <Field label="N.º de modos"><input type="number" min="1" max="50" value={s.modes ?? 6} onChange={(e) => up({ modes: Number((e.target as HTMLInputElement).value) || 6 })} /></Field>}
       {(s.shell || (s.solver ?? "calculix") === "calculix") && <ShellEditor s={s} up={up} />}
       </>}
@@ -471,7 +471,7 @@ function SetsBox({ s, up, assembly }: { s: FemStudy; up: (p: Partial<FemStudy>) 
 }
 
 /** Dinâmica transitória: esquema, tempo, amplitude da carga, velocidade inicial e amortecimento de Rayleigh. */
-function DynamicEditor({ d, onChange }: { d: FemDynamic; onChange: (d: FemDynamic) => void }) {
+function DynamicEditor({ d, onChange, radioss }: { d: FemDynamic; onChange: (d: FemDynamic) => void; radioss?: boolean }) {
   const set = (p: Partial<FemDynamic>) => onChange({ ...d, ...p });
   const [zeta, setZeta] = useState(2);
   const [freq, setFreq] = useState(100);
@@ -503,6 +503,12 @@ function DynamicEditor({ d, onChange }: { d: FemDynamic; onChange: (d: FemDynami
         v[j] = x ?? 0;
         set({ v0: v.every((c) => c === 0 || c === "0") ? undefined : v });
       }} />)}</div>
+      {radioss && d.scheme === "explicit" && <>
+        <span class="field-label">Impacto (OpenRadioss)</span>
+        <label class="check"><input type="checkbox" checked={!!d.impact} onChange={(e) => set({ impact: (e.target as HTMLInputElement).checked || undefined })} /> Contactos com atrito como TYPE7 (corpos afastados que colidem)</label>
+        <ExprInput label="Passo mínimo (escala de massa)" unit="s" allowEmpty value={d.massScaling} onChange={(massScaling) => set({ massScaling })} />
+        <p class="field-hint">TYPE7 nos dois sentidos, com penetrações iniciais corrigidas e faces erodidas retiradas. A escala de massa acrescenta massa aos elementos com passo abaixo do mínimo: confirme no relatório que a massa adicionada fica pequena (&lt; 2 %).</p>
+      </>}
       <Field label="Instantes guardados"><input type="number" min="5" max="400" value={d.frames ?? 50} onChange={(e) => set({ frames: Number((e.target as HTMLInputElement).value) || 50 })} /></Field>
       <p class="field-hint">{d.scheme === "implicit"
         ? "Implícita: vibrações e choques lentos. Passo por omissão: duração/200."

@@ -11,7 +11,7 @@ import { type OrthoPly, plyConstants3D, splitPlies } from "./laminate.ts";
 import { pl } from "../doc/plural.ts";
 import { safeText } from "./safe.ts";
 import { isHyperelastic, materialModelCards } from "./material-deck.ts";
-import { hasModels } from "../doc/material-model.ts";
+import { hasModels, withoutFailure, FAILURE_LABEL } from "../doc/material-model.ts";
 
 /**
  * Elemento do CalculiX: tetraedros C3D4/C3D10; hexaedros lineares com modos incompatíveis (C3D8I,
@@ -188,7 +188,10 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
   // devolve o sufixo do *SOLID SECTION (a orientação do material, se tiver leis avançadas)
   const material = (name: string, mat: FemCase["material"], shell = false): string => {
     const head = [`*MATERIAL, NAME=${name}`, `** ${safeText(mat.name)}${mat.source ? ` (${safeText(mat.source)})` : ""}`];
-    if (hasModels(mat.models)) {
+    // o ccx não tem dano nem eliminação de elementos: o critério de rotura fica só no material
+    if (mat.models?.failure) warnings.push(`CalculiX: o critério de rotura ${FAILURE_LABEL[mat.models.failure.type]} do material ${mat.name} não é exportado (o ccx não tem dano nem erosão; use o OpenRadioss)`);
+    if (hasModels(withoutFailure(mat.models))) {
+      mat = { ...mat, models: withoutFailure(mat.models) };
       const dyn = c.dynamic ? { alpha: c.dynamic.alpha, beta: c.dynamic.beta } : undefined;
       const out = materialModelCards(name, mat, { thermal, plasticity: !!c.nonlinear?.plasticity, dynamic: dyn, tRef: tField?.tRef, shell, fmt, warnings });
       L.push(...out.pre, ...head, ...out.lines);

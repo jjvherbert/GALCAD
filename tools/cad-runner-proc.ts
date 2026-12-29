@@ -66,12 +66,13 @@ function probeTools() {
   };
 }
 
-/** Executáveis da distribuição do OpenCourant: Starter, Engine (sem MPI, dupla precisão) e anim_to_vtk. */
-function radiossExecutables(dir: string): { starter: string; engine: string; animToVtk: string } | null {
+/** Executáveis da distribuição do OpenCourant: Starter, Engine (sem MPI, dupla precisão), anim_to_vtk e, se existir, th_to_csv. */
+function radiossExecutables(dir: string): { starter: string; engine: string; animToVtk: string; thToCsv?: string } | null {
   const ex = readdirSync(join(dir, "exec"));
   const pick = (re: RegExp) => { const f = ex.filter((x) => re.test(x) && !/_sp(\.exe)?$|ompi|impi|msmpi/.test(x)).sort((a, b) => a.length - b.length)[0]; return f ? join(dir, "exec", f) : null; };
   const starter = pick(/^starter_/), engine = pick(/^engine_/), animToVtk = pick(/^anim_to_vtk/);
-  return starter && engine && animToVtk ? { starter, engine, animToVtk } : null;
+  const thToCsv = pick(/^th_to_csv/) ?? undefined;
+  return starter && engine && animToVtk ? { starter, engine, animToVtk, ...(thToCsv ? { thToCsv } : {}) } : null;
 }
 
 /** Ambiente do processo com variáveis extra; `PATH` junta-se ao existente (no Windows a chave é "Path"). */

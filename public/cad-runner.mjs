@@ -2271,11 +2271,59 @@ function modelColumns(kind, type, n = 1) {
 		].map((k) => col(k, k, "W/(m·K)", "condutividade na direção")) : [col("k", "k", "W/(m·K)", "condutividade (aço ≈ 50, alumínio ≈ 160)")];
 		case "specificHeat": return [col("cp", "cp", "J/(kg·K)", "calor específico (aço ≈ 460)", 1e6)];
 		case "density": return [col("ρ", "ρ", "g/cm³", "massa volúmica (aço 7,85, alumínio 2,70)", 1e-9)];
+		case "failure": return failureColumns(type ?? "johnson");
 	}
+}
+const EF = "deformação plástica de rotura";
+function failureColumns(t) {
+	switch (t) {
+		case "johnson": return [
+			col("D1", "D1", "", "εf = [D1 + D2·exp(D3·η)]·[1 + D4·ln(ε̇/ε̇0)]·[1 + D5·T*]"),
+			col("D2", "D2", "", "εf = [D1 + D2·exp(D3·η)]… (D1 + D2 > 0)"),
+			col("D3", "D3", "", "expoente da triaxialidade η (habitualmente negativo)"),
+			col("D4", "D4", "", "efeito da velocidade de deformação (0 = sem efeito)"),
+			col("D5", "D5", "", "efeito da temperatura (sem efeito numa análise isotérmica)"),
+			col("ε̇0", "ε̇0", "1/s", "velocidade de deformação de referência (> 0 se D4 ≠ 0)")
+		];
+		case "tab": return [col("η", "η", "", "triaxialidade σm/σeq (crescente; tração uniaxial 1/3, corte 0)"), col("εf", "εf", "", `${EF} para essa triaxialidade`)];
+		case "biquad": return [
+			col("c1", "c1", "", `${EF} em compressão uniaxial (η = −1/3)`),
+			col("c2", "c2", "", `${EF} em corte (η = 0)`),
+			col("c3", "c3", "", `${EF} em tração uniaxial (η = 1/3)`),
+			col("c4", "c4", "", `${EF} em deformação plana (η = 1/√3)`),
+			col("c5", "c5", "", `${EF} em tração biaxial (η = 2/3)`)
+		];
+		case "maxStress": return [MPA("σmax", "rompe quando a tensão principal máxima atinge σmax")];
+		case "hashin":
+		case "puck": return [
+			MPA("Xt", "resistência à tração na direção das fibras"),
+			MPA("Xc", "resistência à compressão na direção das fibras"),
+			MPA("Yt", "resistência à tração transversal"),
+			MPA("Yc", "resistência à compressão transversal"),
+			MPA("S", "resistência ao corte no plano")
+		];
+	}
+}
+const FAILURE_LABEL = {
+	johnson: "Johnson-Cook",
+	tab: "tabelado εf(η)",
+	biquad: "biquadrático",
+	maxStress: "tensão máxima",
+	hashin: "Hashin",
+	puck: "Puck"
+};
+/** Critérios que o OpenRadioss escreve para sólidos (os outros só ficam guardados). */
+const failureExported = (t) => t !== "hashin" && t !== "puck";
+/** Leis constitutivas sem o critério de rotura (o que os outros solvers teriam de exportar). */
+function withoutFailure(m) {
+	if (!m?.failure) return m;
+	const { failure: _f, ...rest } = m;
+	return rest;
 }
 /** Colunas com a da temperatura no fim, se ativa. */
 const tableColumns = (kind, b, type, n) => [...modelColumns(kind, type, n), ...b.temperature ? [T_COL] : []];
 Object.keys(HYPER_LABELS);
+Object.keys(FAILURE_LABEL);
 /** Há algum bloco definido? (um objeto vazio não conta) */
 const hasModels = (m) => !!m && Object.values(m).some((v) => v !== void 0);
 const ELASTIC_LABEL = {
@@ -2304,6 +2352,7 @@ function modelsSummary(m) {
 	if (m.conductivity) s.push(`condutividade ${m.conductivity.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.conductivity)}`);
 	if (m.specificHeat) s.push(`calor específico${withT(m.specificHeat)}`);
 	if (m.density) s.push(`massa volúmica${withT(m.density)}`);
+	if (m.failure) s.push(`rotura ${FAILURE_LABEL[m.failure.type]}${m.failure.erode ? " com erosão" : ""}${m.failure.lc ? `, lc = ${m.failure.lc} mm` : ""}${failureExported(m.failure.type) ? "" : " (só guardado)"}`);
 	if (m.damping) s.push(`amortecimento de Rayleigh α = ${m.damping.alpha}, β = ${m.damping.beta}`);
 	return s.join("; ");
 }
@@ -3917,7 +3966,12 @@ function calculixDeck(c, m) {
 	});
 	const material = (name, mat, shell = false) => {
 		const head = [`*MATERIAL, NAME=${name}`, `** ${safeText(mat.name)}${mat.source ? ` (${safeText(mat.source)})` : ""}`];
-		if (hasModels(mat.models)) {
+		if (mat.models?.failure) warnings.push(`CalculiX: o critério de rotura ${FAILURE_LABEL[mat.models.failure.type]} do material ${mat.name} não é exportado (o ccx não tem dano nem erosão; use o OpenRadioss)`);
+		if (hasModels(withoutFailure(mat.models))) {
+			mat = {
+				...mat,
+				models: withoutFailure(mat.models)
+			};
 			const dyn = c.dynamic ? {
 				alpha: c.dynamic.alpha,
 				beta: c.dynamic.beta
@@ -4969,7 +5023,7 @@ function probeTools() {
 		} : null
 	};
 }
-/** Executáveis da distribuição do OpenCourant: Starter, Engine (sem MPI, dupla precisão) e anim_to_vtk. */
+/** Executáveis da distribuição do OpenCourant: Starter, Engine (sem MPI, dupla precisão), anim_to_vtk e, se existir, th_to_csv. */
 function radiossExecutables(dir) {
 	const ex = readdirSync(join(dir, "exec"));
 	const pick = (re) => {
@@ -4977,10 +5031,12 @@ function radiossExecutables(dir) {
 		return f ? join(dir, "exec", f) : null;
 	};
 	const starter = pick(/^starter_/), engine = pick(/^engine_/), animToVtk = pick(/^anim_to_vtk/);
+	const thToCsv = pick(/^th_to_csv/) ?? void 0;
 	return starter && engine && animToVtk ? {
 		starter,
 		engine,
-		animToVtk
+		animToVtk,
+		...thToCsv ? { thToCsv } : {}
 	} : null;
 }
 /** Ambiente do processo com variáveis extra; `PATH` junta-se ao existente (no Windows a chave é "Path"). */
@@ -5430,7 +5486,7 @@ function radiossDeck(c, m) {
 		mat: c.material
 	}];
 	const plastic = !!c.nonlinear?.plasticity;
-	for (const b of bodies) if (hasModels(b.mat.models)) warnings.push(`OpenRadioss: as leis avançadas do material ${b.mat.name} (${modelsSummary(b.mat.models)}) não são exportadas — usa E = ${b.mat.E} MPa, ν = ${b.mat.nu} e a cedência; para as usar escolha o CalculiX`);
+	for (const b of bodies) if (hasModels(withoutFailure(b.mat.models))) warnings.push(`OpenRadioss: as leis avançadas do material ${b.mat.name} (${modelsSummary(withoutFailure(b.mat.models))}) não são exportadas — usa E = ${b.mat.E} MPa, ν = ${b.mat.nu} e a cedência; para as usar escolha o CalculiX`);
 	const curves = [];
 	bodies.forEach((b, k) => {
 		const m = b.mat, rho = `${F(m.density * 1e-6)}${F(0)}`;
@@ -5449,6 +5505,40 @@ function radiossDeck(c, m) {
 		}
 		const Et = m.tangent ?? 0, Hp = m.E * Et / (m.E - Et);
 		S.push(`/MAT/PLAS_JOHNS/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho, "#                  E                  nu     Iflag", `${F(m.E / 1e3)}${F(m.nu)}${I(0)}`, "#                  a                   b                   n           EPS_p_max            SIG_max0", `${F(m.yield / 1e3)}${F(Hp / 1e3)}${F(1)}${F(0)}${F(0)}`, "#                  c           EPS_DOT_0       ICC   Fsmooth               F_cut               Chard", `${F(0)}${F(0)}${I(0)}${I(0)}${F(0)}${F(0)}`, "#                  m              T_melt              rhoC_p                 T_r", `${F(0)}${F(0)}${F(0)}${F(0)}`);
+	});
+	let failing = false;
+	bodies.forEach((b, k) => {
+		const f = b.mat.models?.failure;
+		if (!f) return;
+		const lbl = `${FAILURE_LABEL[f.type]} (${b.mat.name})`;
+		if (!failureExported(f.type)) {
+			warnings.push(`OpenRadioss: o critério ${lbl} é de compósitos laminados e não se aplica aos sólidos isotrópicos deste adaptador — fica só guardado`);
+			return;
+		}
+		if (f.type !== "maxStress" && !plastic) warnings.push(`OpenRadioss: o critério ${lbl} acumula dano com a deformação plástica — sem plasticidade nunca rompe (ative a plasticidade)`);
+		failing = true;
+		const id = k + 1, so = f.erode ? 1 : 2, r = f.rows[0] ?? [];
+		if (f.type === "johnson") S.push(`/FAIL/JOHNSON/${id}`, "#                 D1                  D2                  D3                  D4                  D5", [
+			0,
+			1,
+			2,
+			3,
+			4
+		].map((j) => F(r[j] ?? 0)).join(""), "#         Epsp_dot_0  Ifail_sh  Ifail_so                                    Dadv               Ixfem", `${F((r[5] || 1) * .001)}${I(1)}${I(so)}${"".padStart(20)}${F(0)}${"".padStart(10)}${I(0)}`);
+		else if (f.type === "tab") {
+			const fid = 200 + k;
+			curves.push(`/FUNCT/${fid}`, `rotura ef(eta) ${title(b.mat.name)}`.slice(0, 80), "#                  X                   Y", ...f.rows.map(([eta, ef]) => `${F(eta)}${F(ef)}`));
+			S.push(`/FAIL/TAB1/${id}`, "# Ifail_sh  Ifail_so                     P_thickfail          P_thinfail               Ixfem", `${I(1)}${I(so)}${"".padStart(20)}${F(0)}${F(0)}${"".padStart(10)}${I(0)}`, "#              Dcrit                   D                   n                Dadv   fct_IDd", `${F(f.dcrit ?? 1)}${F(0)}${F(1)}${F(0)}${I(0)}`, "# table1_ID             Xscale1             Xscale2 table2_ID             Xscale3             Xscale4", `${I(fid)}${F(1)}${F(1)}${I(0)}${F(0)}${F(0)}`, "# fct_IDel           Fscale_el              EI_ref          Inst_start             Fad_exp    Ch_i_f", `${I(0)}${F(0)}${F(f.lc ?? 0)}${F(0)}${F(f.fade ?? 1)}${I(0)}`, "#  fct_IDt             FscaleT", `${I(0)}${F(0)}`);
+		} else if (f.type === "biquad") {
+			if (!f.erode) warnings.push(`OpenRadioss: o critério ${lbl} retira sempre os sólidos rompidos (não tem a opção de só anular a tensão)`);
+			S.push(`/FAIL/BIQUAD/${id}`, "#                 c1                  c2                  c3                  c4                  c5", [
+				0,
+				1,
+				2,
+				3,
+				4
+			].map((j) => F(r[j] ?? 0)).join(""), "#        P_thickfail    M_Flag    S_Flag          Inst_start            fct_IDel              EI_ref", `${F(0)}${I(0)}${I(1)}${F(0)}${"".padStart(10)}${I(0)}${F(0)}`);
+		} else S.push(`/FAIL/TBUTCHER/${id}`, "#             Lambda                   K               Sigma  Ifail_sh  Ifail_so     Iduct     Ixfem", `${F(1)}${F(1e-20)}${F((r[0] ?? 0) / 1e3)}${I(1)}${I(so)}${I(0)}${I(0)}`, "#                  a                   b                                                        Dadv", `${F(0)}${F(0)}${"".padStart(20)}${F(0)}`);
 	});
 	S.push(...curves);
 	const prop = (id, label, isolid) => S.push(`/PROP/SOLID/${id}`, label, "#   Isolid    Ismstr               Icpre               Inpts    Itetra    Iframe                  dn", `${I(isolid)}${I(0)}${" ".repeat(10)}${I(isolid === 24 ? 1 : 0)}${" ".repeat(10)}${I(0)}${I(0)}${I(0)}${F(0)}`, "#                q_a                 q_b                   h            LAMBDA_V                MU_V", `${F(0)}${F(0)}${F(0)}${F(0)}${F(0)}`, "#             dt_min   istrain      IHKT", `${F(0)}${I(0)}${I(0)}`);
@@ -5520,7 +5610,20 @@ function radiossDeck(c, m) {
 			continue;
 		}
 		const surf = surface(`mestra ${t.master}`, segs);
-		if (t.kind === "contact") {
+		if (t.kind === "contact" && D.impact) {
+			const ss = surface(`escrava ${t.slave}`, sSegs);
+			warnings.push(`Contacto ${t.name}: impacto por /INTER/TYPE7 (nos dois sentidos); se as faces começam coincidentes o Starter recusa (erro 611) — afaste os corpos`);
+			const pairs = [[
+				group(`nos ${t.slave}`, faceNodes(t.slave)),
+				surf,
+				`${t.slave} contra ${t.master}`
+			], [
+				group(`nos ${t.master}`, faceNodes(t.master)),
+				ss,
+				`${t.master} contra ${t.slave}`
+			]];
+			for (const [g, s, lbl] of pairs) S.push(`/INTER/TYPE7/${++inter}`, title(`impacto ${t.name}: ${lbl}`), "# grnod_id   surf_id      Istf      Ithe      Igap                Ibag      Idel     Icurv      Iadm", `${I(g)}${I(s)}${I(0)}${I(0)}${I(0)}${"".padStart(10)}${I(0)}${I(2)}${I(0)}${I(0)}`, "#          Fscalegap             Gap_max             Fpenmax", `${F(0)}${F(0)}${F(0)}`, "#              Stmin               Stmax          %mesh_size               dtmin  Irem_gap  Irem_i2", `${F(0)}${F(0)}${F(0)}${F(0)}${I(0)}${I(0)}`, "#              Stfac                Fric              GAPmin              Tstart               Tstop", `${F(1)}${F(t.mu ?? 0)}${F(0)}${F(0)}${F(0)}`, "#      IBC                        Inacti               VIS_S               VIS_F              Bumult", `${"".padStart(7)}000${"".padStart(20)}${I(6)}${F(0)}${F(0)}${F(0)}`, "#    Ifric    Ifiltr               Xfreq     Iform   sens_ID   fct_IDF             AscaleF   fric_ID", `${I(0)}${I(0)}${F(0)}${I(0)}${I(0)}${I(0)}${F(0)}${I(0)}`);
+		} else if (t.kind === "contact") {
 			const ss = surface(`escrava ${t.slave}`, sSegs);
 			S.push(`/INTER/TYPE24/${++inter}`, title(`contacto ${t.name}`), "# surf_ID1  surf_ID2      Istf                       Irem_i2                Idel", `${I(ss)}${I(surf)}${I(0)}${"".padStart(20)}${I(0)}${"".padStart(10)}${I(0)}`, "# grnd_IDs                         Iedge          Edge_angle           Gap_max_s           Gap_max_m", `${I(0)}${"".padStart(20)}${I(0)}${F(0)}${F(0)}${F(0)}`, "#              Stmin               Stmax     Igap0     Ipen0           Ipen_max", `${F(0)}${F(0)}${I(0)}${I(0)}${F(0)}`, "#              Stfac                Fric                                  Tstart               Tstop", `${F(1)}${F(t.mu ?? 0)}${"".padStart(20)}${F(0)}${F(0)}`, "#      IBC                        Inacti                VISs", `${"000".padStart(10)}${"".padStart(20)}${I(0)}${F(0)}`, "#    Ifric    Ifiltr               Xfreq             sens_ID", `${I(0)}${I(0)}${F(0)}${"".padStart(10)}${I(0)}`);
 		} else {
@@ -5647,8 +5750,17 @@ function radiossDeck(c, m) {
 		"/ANIM/VECT/DISP",
 		"/ANIM/ELEM/VONM",
 		...c.nonlinear?.plasticity ? ["/ANIM/ELEM/EPSP"] : [],
-		"/PRINT/-1000"
+		"/PRINT/-1000",
+		"/TFILE/4",
+		F(T / 200),
+		...failing ? ["/ANIM/ELEM/FAIL"] : [],
+		...D.massScaling ? [
+			"/DT/NODA/CST/0",
+			"#             Tscale               Tmin",
+			`${F(.9)}${F(D.massScaling * 1e3)}`
+		] : []
 	];
+	if (D.massScaling) warnings.push(`OpenRadioss: escala de massa ativa (passo mínimo ${D.massScaling} s) — confirme a massa acrescentada no resumo; acima de poucos % a resposta dinâmica muda`);
 	if (D.dt) warnings.push("OpenRadioss: o passo é o estável calculado pelo Engine (o passo indicado é ignorado)");
 	return {
 		starter: S.join("\n") + "\n",
@@ -5792,6 +5904,148 @@ function radiossBlocks(frames) {
 		}
 	}
 	return out;
+}
+const NUM = String.raw`[-+]?\d*\.?\d+(?:[Ee][-+]?\d+)?`;
+const CYCLE_RE = new RegExp(String.raw`^\s*(\d+)\s+(${NUM})\s+(${NUM})\s+([A-Z][A-Z0-9_]*)\s+(\d+)\s+(${NUM})%\s+(${NUM})\s+(${NUM})\s+(${NUM})\s+(${NUM})(?:\s+(${NUM})%?\s+(${NUM})\s+(${NUM}))?\s*$`);
+/** Linhas «CYCLE TIME TIME-STEP ELEMENT ERROR I-ENERGY K-ENERGY T K-ENERGY R EXT-WORK [MAS.ERR TOTAL MASS MASS ADDED]». */
+function parseRadiossListing(text) {
+	const out = [];
+	for (const line of text.split(/\r?\n/)) {
+		const m = CYCLE_RE.exec(line);
+		if (!m) continue;
+		const n = (i) => Number(m[i]);
+		out.push({
+			cycle: n(1),
+			time: n(2),
+			dt: n(3),
+			elType: m[4],
+			elId: n(5),
+			error: n(6),
+			ie: n(7),
+			ke: n(8),
+			keRot: n(9),
+			ext: n(10),
+			...m[12] !== void 0 ? {
+				totalMass: n(12),
+				addedMass: n(13)
+			} : {}
+		});
+	}
+	return out;
+}
+const ENERGY_COLS = [
+	[
+		"ie",
+		"Interna",
+		/^INTERNAL ENERGY$/i
+	],
+	[
+		"ke",
+		"Cinética",
+		/^KINETIC ENERGY$/i
+	],
+	[
+		"ext",
+		"Trabalho externo",
+		/^EXTERNAL WORK$/i
+	],
+	[
+		"contact",
+		"Contacto",
+		/^CONTACT ENERGY$/i
+	],
+	[
+		"hg",
+		"Hourglass",
+		/^HOURGLASS ENERGY$/i
+	]
+];
+/** CSV do th_to_csv sobre o T01 (cabeçalho entre aspas, «time» em ms): só as energias globais. */
+function parseThCsv(text) {
+	const lines = text.split(/\r?\n/).filter((l) => l.trim());
+	if (lines.length < 2) return void 0;
+	const head = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, "").trim());
+	const ti = head.findIndex((h) => /^time$/i.test(h));
+	if (ti < 0) return void 0;
+	const cols = ENERGY_COLS.map(([key, label, re]) => ({
+		key,
+		label,
+		i: head.findIndex((h) => re.test(h))
+	})).filter((c) => c.i >= 0);
+	if (!cols.length) return void 0;
+	const rows = lines.slice(1).map((l) => l.split(",").map(Number)).filter((r) => r.length >= head.length && r.every(Number.isFinite));
+	return {
+		times: rows.map((r) => r[ti] / 1e3),
+		series: cols.map((c) => ({
+			key: c.key,
+			label: c.label,
+			unit: "J",
+			values: rows.map((r) => r[c.i])
+		}))
+	};
+}
+/** Sem T01 legível: interna, cinética (translação + rotação) e trabalho externo das linhas de ciclo. */
+function listingEnergies(rows) {
+	if (rows.length < 2) return void 0;
+	return {
+		times: rows.map((r) => r.time / 1e3),
+		series: [
+			{
+				key: "ie",
+				label: "Interna",
+				unit: "J",
+				values: rows.map((r) => r.ie)
+			},
+			{
+				key: "ke",
+				label: "Cinética",
+				unit: "J",
+				values: rows.map((r) => r.ke + r.keRot)
+			},
+			{
+				key: "ext",
+				label: "Trabalho externo",
+				unit: "J",
+				values: rows.map((r) => r.ext)
+			}
+		]
+	};
+}
+/**
+* Verificações do explícito: hourglass > 10 % da interna, erro de energia > 5 %, passo crítico e o elemento
+* que o controla, massa acrescentada pela escala de massa. Linhas de resumo e avisos.
+*/
+function radiossEnergyChecks(rows, e) {
+	const summary = [], warnings = [];
+	if (rows.length) {
+		const crit = rows.reduce((a, b) => b.dt < a.dt ? b : a);
+		summary.push(["Passo crítico", `${(crit.dt / 1e3).toExponential(3)} s (mínimo; inicial ${(rows[0].dt / 1e3).toExponential(3)} s), controlado pelo elemento ${crit.elType} ${crit.elId}`]);
+		const last = rows[rows.length - 1];
+		if (last.totalMass !== void 0 && last.addedMass !== void 0) {
+			const pct = last.totalMass > 0 ? 100 * last.addedMass / last.totalMass : 0;
+			summary.push(["Massa acrescentada", `${last.addedMass.toPrecision(3)} kg (${pct.toFixed(2)} % de ${last.totalMass.toPrecision(4)} kg)`]);
+			if (pct > 5) warnings.push(`OpenRadioss: a escala de massa acrescentou ${pct.toFixed(1)} % da massa — a resposta dinâmica fica alterada; baixe o passo mínimo ou refine onde o passo é crítico`);
+		}
+		const errMax = rows.reduce((a, r) => Math.max(a, Math.abs(r.error)), 0);
+		summary.push(["Erro de energia", `${errMax.toFixed(1)} % (máximo do listing)`]);
+		if (errMax > 5) warnings.push(`OpenRadioss: erro de energia de ${errMax.toFixed(1)} % (> 5 %) — o balanço não fecha; reveja contactos, hourglass e passo`);
+	}
+	const peak = (k) => {
+		const s = e?.series.find((x) => x.key === k);
+		return s ? Math.max(0, ...s.values.map(Math.abs)) : void 0;
+	};
+	const ie = peak("ie"), hg = peak("hg"), ct = peak("contact");
+	if (hg === void 0) summary.push(["Energia de hourglass", "não disponível (sem o T01 convertido pelo th_to_csv)"]);
+	else {
+		const pct = ie ? 100 * hg / ie : 0;
+		summary.push(["Energia de hourglass", `${hg.toPrecision(3)} J máx. (${pct.toFixed(1)} % da interna)`]);
+		if (pct > 10) warnings.push(`OpenRadioss: energia de hourglass ${pct.toFixed(1)} % da interna (> 10 %) — modos espúrios; refine a malha ou use elementos tetraédricos/integração completa`);
+	}
+	if (ct !== void 0) summary.push(["Energia de contacto", `${ct.toPrecision(3)} J máx.`]);
+	return {
+		summary,
+		warnings
+	};
 }
 // src/sim/aster.ts
 const num = (x) => Number.isInteger(x) ? `${x}.` : trimNum(x.toPrecision(12));
@@ -6765,14 +7019,26 @@ async function runRadioss(c, dir, log, regenerate) {
 		reactions: [],
 		reactionHistory: []
 	});
-	const dtm = /^\s*\d+\s+[\d.]+(?:E[+-]?\d+)?\s+(\d*\.\d+E[+-]\d+)\s+[A-Z]+/m.exec(out1);
+	const cycles = parseRadiossListing(out1);
+	let energies;
+	if (r.thToCsv && existsSync(join(dir, `${deck.name}T01`))) {
+		const res = await captureStdout(r.thToCsv, [`${deck.name}T01`], dir, withEnv(env));
+		const csv = join(dir, `${deck.name}T01.csv`);
+		energies = existsSync(csv) ? parseThCsv(readFileSync(csv, "utf8")) : void 0;
+		if (!energies) warnings.push(`th_to_csv não produziu as energias do T01${res.error ? ` (${res.error})` : ""} — balanço só do listing`);
+	}
+	energies ??= listingEnergies(cycles);
+	if (energies) fem.energies = energies;
+	const checks = radiossEnergyChecks(cycles, energies);
+	warnings.push(...checks.warnings);
 	return {
 		ok: true,
 		physics: "fem",
 		solver: "OpenRadioss (OpenCourant)",
 		summary: [
 			["Malha", `${deck.nodes} nós · ${deck.elements} ${meshKind(c)}`],
-			["Integração no tempo", `explícita (OpenRadioss), passo estável do Engine${dtm ? ` ≈ ${(Number(dtm[1]) / 1e3).toExponential(3)} s` : ""}, ${frames.length} animações`],
+			["Integração no tempo", `explícita (OpenRadioss), ${cycles.length ? `${cycles[cycles.length - 1].cycle} ciclos, ` : ""}${frames.length} animações`],
+			...checks.summary,
 			...fem.summary
 		],
 		warnings,

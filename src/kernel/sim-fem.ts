@@ -465,6 +465,12 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
     const v0 = d.v0?.map((x, k) => opt(x, `Velocidade inicial ${"XYZ"[k]}`) ?? 0) as [number, number, number] | undefined;
     if (v0?.some((x) => !Number.isFinite(x))) throw new Error("Dinâmica: velocidade inicial inválida");
     if (v0?.some((x) => x !== 0)) dynamic.v0 = v0;
+    if (s.solver === "openradioss" && d.scheme === "explicit") {
+      if (d.impact) dynamic.impact = true;
+      const ms = opt(d.massScaling, "Passo mínimo (escala de massa)");
+      if (ms !== undefined && !(ms > 0 && ms < T)) throw new Error("Dinâmica: o passo mínimo da escala de massa tem de estar entre 0 e a duração");
+      if (ms !== undefined) dynamic.massScaling = ms;
+    }
     if (s.solver === "openradioss" && d.scheme !== "explicit") throw new Error("OpenRadioss: só integração explícita");
     if ((s.solver ?? "calculix") === "calculix" && d.scheme !== "explicit" && nl?.plasticity && s.mesh.order === 2) report.warnings.push("CalculiX: plasticidade na dinâmica implícita com elementos quadráticos tende a divergir — use ordem 1 (hexaedros com integração completa)");
     if (s.solver === "code_aster" && d.scheme === "explicit") report.warnings.push("code_aster explícito (DIFF_CENT): lento e só com integração completa — para impacto use o CalculiX (ou o OpenRadioss)");

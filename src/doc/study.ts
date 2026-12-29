@@ -259,6 +259,10 @@ export interface FemDynamic {
   frames?: number;
   /** Velocidade inicial de todo o corpo (m/s, componentes globais X, Y, Z), por exemplo numa queda ou num impacto. */
   v0?: [Expr, Expr, Expr];
+  /** OpenRadioss: contactos com separação como /INTER/TYPE7 nos dois sentidos (impacto entre corpos afastados). */
+  impact?: boolean;
+  /** OpenRadioss: Δt mínimo (s) com escala de massa nodal (/DT/NODA/CST); omisso = sem massa adicionada. */
+  massScaling?: Expr;
 }
 
 /** Não linearidades da análise estática (na dinâmica só a plasticidade). */

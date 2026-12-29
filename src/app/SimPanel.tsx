@@ -258,6 +258,7 @@ function RunBox({ s, doc, part }: { s: Study; doc: string; part: "run" | "result
             </>
           )}
           {r.fem?.timeHistory && <TimePlot h={r.fem.timeHistory} />}
+          {r.fem?.energies && <TimePlot h={r.fem.energies} title="Balanço de energia" first={0} />}
           {r.fem && r.fem.history.length > 1 && (
             <details class="history">
               <summary>Curva carga–deslocamento ({r.fem.history.length} incrementos)</summary>

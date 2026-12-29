@@ -38,6 +38,24 @@ export interface ConductivityModel extends TableBlock { type: "iso" | "ortho" }
 /** Referencial do material: rect — a no eixo x local, b no plano xy; cyl — a e b no eixo. */
 export interface MaterialOrientation { type: "rect" | "cyl"; a: V3t; b: V3t }
 
+/**
+ * Critério de rotura e dano (só o OpenRadioss o exporta, como /FAIL; o CalculiX 2.23 não tem dano nem erosão).
+ * johnson, tab (εf em função da triaxialidade η), biquad e maxStress aplicam-se a sólidos isotrópicos;
+ * hashin e puck são critérios de compósitos (cascas laminadas) e ficam só guardados.
+ */
+export type FailureType = "johnson" | "tab" | "biquad" | "maxStress" | "hashin" | "puck";
+export interface FailureModel extends TableBlock {
+  type: FailureType;
+  /** Tamanho de elemento (mm) com que o critério foi calibrado: a malha deve ter tamanho semelhante. */
+  lc?: number;
+  /** Retira os elementos rompidos (erosão); senão só anula a tensão desviadora. */
+  erode?: boolean;
+  /** tab: dano crítico D ∈ ]0, 1] (omisso = 1). */
+  dcrit?: number;
+  /** tab: expoente de amolecimento da tensão depois de D crítico (≥ 1; omisso = 1). */
+  fade?: number;
+}
+
 export interface MaterialModels {
   elastic?: ElasticModel;
   orientation?: MaterialOrientation;
@@ -53,9 +71,10 @@ export interface MaterialModels {
   density?: TableBlock;
   /** Rayleigh C = α·M + β·K (substitui o do estudo nas dinâmicas) */
   damping?: { alpha: number; beta: number };
+  failure?: FailureModel;
 }
 
-export type ModelKind = "elastic" | "plastic" | "cyclic" | "deformation" | "hyperelastic" | "creep" | "expansion" | "conductivity" | "specificHeat" | "density";
+export type ModelKind = "elastic" | "plastic" | "cyclic" | "deformation" | "hyperelastic" | "creep" | "expansion" | "conductivity" | "specificHeat" | "density" | "failure";
 
 export interface ColumnSpec { key: string; label: string; unit: string; help: string; scale: number }
 
@@ -124,7 +143,47 @@ export function modelColumns(kind: ModelKind, type?: string, n = 1): ColumnSpec[
       : [col("k", "k", "W/(m·K)", "condutividade (aço ≈ 50, alumínio ≈ 160)")];
     case "specificHeat": return [col("cp", "cp", "J/(kg·K)", "calor específico (aço ≈ 460)", 1e6)];
     case "density": return [col("ρ", "ρ", "g/cm³", "massa volúmica (aço 7,85, alumínio 2,70)", 1e-9)];
+    case "failure": return failureColumns((type as FailureType) ?? "johnson");
   }
+}
+
+const EF = "deformação plástica de rotura";
+function failureColumns(t: FailureType): ColumnSpec[] {
+  switch (t) {
+    case "johnson": return [
+      col("D1", "D1", "", "εf = [D1 + D2·exp(D3·η)]·[1 + D4·ln(ε̇/ε̇0)]·[1 + D5·T*]"),
+      col("D2", "D2", "", "εf = [D1 + D2·exp(D3·η)]… (D1 + D2 > 0)"),
+      col("D3", "D3", "", "expoente da triaxialidade η (habitualmente negativo)"),
+      col("D4", "D4", "", "efeito da velocidade de deformação (0 = sem efeito)"),
+      col("D5", "D5", "", "efeito da temperatura (sem efeito numa análise isotérmica)"),
+      col("ε̇0", "ε̇0", "1/s", "velocidade de deformação de referência (> 0 se D4 ≠ 0)"),
+    ];
+    case "tab": return [col("η", "η", "", "triaxialidade σm/σeq (crescente; tração uniaxial 1/3, corte 0)"), col("εf", "εf", "", `${EF} para essa triaxialidade`)];
+    case "biquad": return [
+      col("c1", "c1", "", `${EF} em compressão uniaxial (η = −1/3)`),
+      col("c2", "c2", "", `${EF} em corte (η = 0)`),
+      col("c3", "c3", "", `${EF} em tração uniaxial (η = 1/3)`),
+      col("c4", "c4", "", `${EF} em deformação plana (η = 1/√3)`),
+      col("c5", "c5", "", `${EF} em tração biaxial (η = 2/3)`),
+    ];
+    case "maxStress": return [MPA("σmax", "rompe quando a tensão principal máxima atinge σmax")];
+    case "hashin": case "puck": return [
+      MPA("Xt", "resistência à tração na direção das fibras"), MPA("Xc", "resistência à compressão na direção das fibras"),
+      MPA("Yt", "resistência à tração transversal"), MPA("Yc", "resistência à compressão transversal"), MPA("S", "resistência ao corte no plano"),
+    ];
+  }
+}
+
+export const FAILURE_LABEL: Record<FailureType, string> = {
+  johnson: "Johnson-Cook", tab: "tabelado εf(η)", biquad: "biquadrático", maxStress: "tensão máxima", hashin: "Hashin", puck: "Puck",
+};
+/** Critérios que o OpenRadioss escreve para sólidos (os outros só ficam guardados). */
+export const failureExported = (t: FailureType) => t !== "hashin" && t !== "puck";
+/** Leis constitutivas sem o critério de rotura (o que os outros solvers teriam de exportar). */
+export function withoutFailure(m?: MaterialModels): MaterialModels | undefined {
+  if (!m?.failure) return m;
+  const { failure: _f, ...rest } = m;
+  return rest;
 }
 
 /** Colunas com a da temperatura no fim, se ativa. */
@@ -380,9 +439,35 @@ export function validateModels(m: MaterialModels | undefined): string[] {
   else positiveTable("Condutividade", "conductivity", k, k?.type);
   positiveTable("Calor específico", "specificHeat", m.specificHeat);
   positiveTable("Massa volúmica", "density", m.density);
+  e.push(...failureErrors(m.failure));
   const dm = m.damping;
   if (dm && !(Number.isFinite(dm.alpha) && Number.isFinite(dm.beta) && dm.alpha >= 0 && dm.beta >= 0)) e.push("Amortecimento: α e β têm de ser números ≥ 0.");
   return [...new Set(e)];
+}
+
+const FAILURES = Object.keys(FAILURE_LABEL);
+function failureErrors(f?: FailureModel): string[] {
+  if (!f) return [];
+  if (!FAILURES.includes(f.type)) return ["Rotura: critério desconhecido."];
+  const e: string[] = [];
+  if (f.temperature) e.push("Rotura: o critério não depende da temperatura.");
+  else {
+    const t = tableErrors("Rotura", "failure", f, f.type, 1, { groups: f.type === "tab" });
+    if (t.length) e.push(...t);
+    else if (f.type === "johnson") {
+      const [D1, D2, , D4, , r0] = f.rows[0];
+      if (!(D1 + D2 > 0)) e.push("Rotura Johnson-Cook: D1 + D2 tem de ser positivo.");
+      if (!(r0 >= 0) || (D4 !== 0 && !(r0 > 0))) e.push("Rotura Johnson-Cook: ε̇0 tem de ser positivo quando D4 ≠ 0.");
+    } else if (f.type === "tab") {
+      if (f.rows.length < 2) e.push("Rotura tabelada: são precisos pelo menos 2 pontos εf(η).");
+      const bad = f.rows.findIndex((r, i) => !(r[1] > 0) || (i > 0 && !(r[0] > f.rows[i - 1][0])));
+      if (bad >= 0) e.push(`Rotura tabelada, linha ${bad + 1}: η tem de ser crescente e εf positivo.`);
+    } else if (f.rows[0].some((x) => !(x > 0))) e.push(`Rotura ${FAILURE_LABEL[f.type]}: os valores têm de ser positivos.`);
+  }
+  if (f.lc !== undefined && !(f.lc > 0)) e.push("Rotura: o tamanho de calibração lc tem de ser positivo.");
+  if (f.dcrit !== undefined && !(f.dcrit > 0 && f.dcrit <= 1)) e.push("Rotura: o dano crítico tem de estar em ]0, 1].");
+  if (f.fade !== undefined && !(f.fade >= 1)) e.push("Rotura: o expoente de amolecimento tem de ser ≥ 1.");
+  return e;
 }
 
 /** Há algum bloco definido? (um objeto vazio não conta) */
@@ -408,6 +493,7 @@ export function modelsSummary(m: MaterialModels | undefined): string {
   if (m.conductivity) s.push(`condutividade ${m.conductivity.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.conductivity)}`);
   if (m.specificHeat) s.push(`calor específico${withT(m.specificHeat)}`);
   if (m.density) s.push(`massa volúmica${withT(m.density)}`);
+  if (m.failure) s.push(`rotura ${FAILURE_LABEL[m.failure.type]}${m.failure.erode ? " com erosão" : ""}${m.failure.lc ? `, lc = ${m.failure.lc} mm` : ""}${failureExported(m.failure.type) ? "" : " (só guardado)"}`);
   if (m.damping) s.push(`amortecimento de Rayleigh α = ${m.damping.alpha}, β = ${m.damping.beta}`);
   return s.join("; ");
 }

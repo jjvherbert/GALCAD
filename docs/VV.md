@@ -282,6 +282,23 @@ Ensaios à parte com dois cubos C3D8 de 1 mm e o ccx diretamente: linear K = 1e4
 - Não verificado: par manual entre corpos sem faces coincidentes (só se verificou que o deck é gerado); escravo de nós a partir de arestas com o solver (só o deck); atrito num par manual.
 - Fora do CalculiX 2.23 e não oferecidos (dito na interface): contacto geral, mortar, amortecimento/estabilização, coesivo/dano.
 
+## Rotura, dano e impacto (OpenRadioss)
+
+**Sem verificação com o solver.** Não há OpenRadioss instalado na máquina de desenvolvimento nem no CI, por isso não há problema de referência com valor esperado: esta parte está testada só por testes unitários de escrita do deck e de leitura dos resultados. Testes: `tests/radioss.test.ts` (deck com rotura, salta sem gmsh; leitura de listagem e de T01), `tests/material-models.test.ts` (validação dos critérios, o CalculiX não os exporta) e `tests/plasticity.test.ts` (verificação do modelo).
+
+| O que o teste confirma | Como |
+|---|---|
+| Johnson-Cook → `/FAIL/JOHNSON`, εf(η) → `/FAIL/TAB1` + `/FUNCT`, biquadrático → `/FAIL/BIQUAD`, tensão máxima → `/FAIL/TBUTCHER` (σ em GPa) | cartões no deck, ligados ao `/MAT/PLAS_*` certo; Hashin/Puck só guardados com aviso |
+| Erosão, dano crítico e amolecimento, lc | campos do cartão; sem plasticidade avisa que nunca rompe |
+| Impacto com contacto → `/INTER/TYPE7` (em vez do TYPE24); escala de massa → `/DT/NODA/CST/0` | deck |
+| Balanço de energia sempre pedido (`/TFILE/4`), `/ANIM/ELEM/FAIL` quando há rotura | deck |
+| Δt crítico, massa acrescentada e erro de energia lidos de `*_0001.out` | listagem sintética no formato da fonte do OpenRadioss |
+| Energias interna, cinética, hourglass, contacto e externa lidas do T01 (`th_to_csv`) | CSV sintético; o formato do CSV foi tirado da fonte, não de um ficheiro real |
+| Avisos: hourglass > 10 % da interna, erro de energia > 5 %, massa acrescentada > 5 %; elemento fora de [0,5; 2]·lc | limiares nos testes |
+
+- Tolerâncias: os testes comparam texto do deck e números lidos (igualdade ou erro relativo ≤ 10⁻⁹).
+- Não verificado: nenhum caso de impacto real (ex.: barra de Taylor, perfuração de placa); a regularização é só um aviso, não corrige εf; o CalculiX não tem dano nem eliminação de elementos (a rotura é ignorada com aviso); code_aster idem.
+
 ## O que falta para "uso profissional"
 
 - Casca e filetes em peças reais (ver a secção anterior).
