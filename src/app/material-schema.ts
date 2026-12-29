@@ -74,7 +74,9 @@ const table = <S extends z.ZodRawShape = {}>(what: string, extra: S = {} as S) =
 }, { error: `${what}: bloco mal formado.` });
 const v3 = z.tuple([z.number(), z.number(), z.number()], { error: "Orientação: cada ponto tem 3 coordenadas." });
 
+const JC_NUM = z.number({ error: "Johnson-Cook: os parâmetros têm de ser números." });
 export const MODELS_SCHEMA = z.strictObject({
+  johnsonCook: z.strictObject({ A: JC_NUM, B: JC_NUM, n: JC_NUM, C: JC_NUM, epsDot0: JC_NUM, m: JC_NUM, Tmelt: JC_NUM, Troom: JC_NUM }, { error: "Johnson-Cook mal formado." }).optional(),
   elastic: table("Elástico", { type: z.enum(["iso", "engineering", "ortho", "aniso"], { error: "Elástico: tipo desconhecido." }) }).optional(),
   orientation: z.strictObject({ type: z.enum(["rect", "cyl"], { error: "Orientação: tipo rect ou cyl." }), a: v3, b: v3 }, { error: "Orientação mal formada." }).optional(),
   plastic: table("Plástico", {

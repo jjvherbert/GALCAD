@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allMaterials, sanitizeMaterials, validateMaterial } from "../src/app/material-library.ts";
 import { SIM_MATERIALS, type SimMaterial } from "../src/doc/study.ts";
+import { ALL_MATERIALS, SOURCED_MATERIALS } from "../src/doc/material-data.ts";
 
 const ok: SimMaterial = { name: "Aço do fornecedor X", E: 205000, nu: 0.29, density: 7.8, alpha: 11.5e-6, k: 45, yield: 355, tangent: 2000 };
 
@@ -78,11 +79,14 @@ test("sanitizeMaterials: guarda a curva válida e descarta só a curva malformad
 });
 
 test("allMaterials: referência primeiro, depois os do utilizador, sem alterar a referência", () => {
-  const before = SIM_MATERIALS.length;
+  const before = ALL_MATERIALS.length;
+  const legacy = SIM_MATERIALS.length;
   const all = allMaterials([ok]);
   assert.equal(all.length, before + 1);
   assert.equal(all[before], ok);
-  assert.equal(SIM_MATERIALS.length, before);
+  assert.equal(SIM_MATERIALS.length, legacy);
+  assert.deepEqual(all.slice(0, legacy).map(m => m.name), SIM_MATERIALS.map(m => m.name));
+  for (const m of SOURCED_MATERIALS) assert.ok(all.some(x => x.name === m.name), m.id);
 });
 
 test("materiais de referência: válidos e com α na escala de 10⁻⁶/K usada no formulário", () => {
@@ -93,4 +97,9 @@ test("materiais de referência: válidos e com α na escala de 10⁻⁶/K usada 
     assert.deepEqual(errs, [], m.name);
     if (m.alpha !== undefined) assert.ok(m.alpha > 1e-7 && m.alpha < 1e-4, `${m.name}: α=${m.alpha}`);
   }
+});
+
+test("validateMaterial: nome de material com fonte também é reservado", () => {
+  const dup = { ...ok, name: SOURCED_MATERIALS[0].name };
+  assert.ok(validateMaterial(dup, []).length > 0);
 });

@@ -2,7 +2,7 @@
 // existe fica vazio e listado em `gaps` («sem fonte»). Nada é estimado nem derivado (ex.: G não é
 // calculado a partir de E e ν). Valores a 20 °C, salvo indicação. Todas as unidades são as canónicas
 // de `FIELD_SPECS` (conversões exatas: GPa×1000 = MPa; kg/dm³ = g/cm³; 10⁻⁶ K⁻¹ = ×1e-6 1/K).
-// Não ligado ainda à lista de materiais da app: ver `ALL_MATERIALS` e o PR (C10f).
+// Ligado à biblioteca da app em material-library.ts (allMaterials) e ao diálogo de materiais.
 
 import { BUILTIN_MATERIALS, prop, type MaterialProperty, type MaterialRecord } from "./material-db.ts";
 
@@ -38,7 +38,7 @@ export const SOURCED_MATERIALS: readonly MaterialRecord[] = [
   {
     id: "ref:s355-fonte", name: "Aço S355 (com fontes)", category: "Aço",
     source: `${SCI}; ${TK_S355}`,
-    gaps: [],
+    gaps: ["Johnson-Cook (A, B, n, C, m: sem conjunto completo com fonte verificada)"],
     behaviours: {
       elastic: { E: p("E", 210000, SCI, { kind: "tipico" }), nu: p("nu", 0.3, SCI, { kind: "tipico" }) },
       density: { rho: p("rho", 7.85, TK_S355, { kind: "tipico" }) },
@@ -64,7 +64,7 @@ export const SOURCED_MATERIALS: readonly MaterialRecord[] = [
   {
     id: "ref:en-aw-6082-t6-fonte", name: "Alumínio EN AW-6082 T6, extrudido t ≤ 5 mm (com fontes)", category: "Alumínio",
     source: `${EC9}, Tabela 3.2b`,
-    gaps: ["k", "cp", "chapa T6 (sem fonte obtida)"],
+    gaps: ["k", "cp", "chapa T6 (sem fonte obtida)", "Johnson-Cook (A, B, n, C, m: sem conjunto completo com fonte verificada)"],
     behaviours: {
       elastic: { E: p("E", 70000, EC9, { kind: "tipico" }), nu: p("nu", 0.3, EC9, { kind: "tipico" }) },
       density: { rho: p("rho", 2.7, `${EC9} (2700 kg/m³, comum a todas as ligas)`, { kind: "tipico" }) },
@@ -75,7 +75,7 @@ export const SOURCED_MATERIALS: readonly MaterialRecord[] = [
   {
     id: "ref:ti-6al-4v-fonte", name: "Titânio Ti-6Al-4V (grau 5, recozido)", category: "Titânio",
     source: AM_TI,
-    gaps: ["yield (a ficha dá 950 e 880 MPa sem rótulo inequívoco na extração)"],
+    gaps: ["yield (a ficha dá 950 e 880 MPa sem rótulo inequívoco na extração)", "Johnson-Cook (A, B, n, C, m: sem conjunto completo com fonte verificada)"],
     behaviours: {
       elastic: { E: p("E", 113800, `${AM_TI} (113,8 GPa)`, { kind: "tipico" }), nu: p("nu", 0.342, AM_TI, { kind: "tipico" }) },
       density: { rho: p("rho", 4.43, AM_TI, { kind: "tipico" }) },
@@ -89,7 +89,7 @@ export const SOURCED_MATERIALS: readonly MaterialRecord[] = [
   {
     id: "ref:1-4301-fonte", name: "Aço inoxidável 1.4301 (AISI 304), barra recozida (com fontes)", category: "Aço inoxidável",
     source: `${DEW_4301}; ${EC3_4}`,
-    gaps: ["uts/Rm (500–700 MPa, EN 10088-3; sem campo no esquema)", "yield de chapa/placa EN 10088-2 (só obtido o valor de barra, EN 10088-3)"],
+    gaps: ["uts/Rm (500–700 MPa, EN 10088-3; sem campo no esquema)", "yield de chapa/placa EN 10088-2 (só obtido o valor de barra, EN 10088-3)", "Johnson-Cook (A, B, n, C, m: sem conjunto completo com fonte verificada)"],
     behaviours: {
       elastic: { E: p("E", 200000, `${EC3_4} (200 000 N/mm², graus austeníticos)`, { kind: "tipico" }), nu: p("nu", 0.3, EC3_4, { kind: "tipico" }) },
       density: { rho: p("rho", 7.9, `${DEW_4301}, «Physical properties» (7,90 kg/dm³)`, { kind: "tipico" }) },

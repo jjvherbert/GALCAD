@@ -2320,6 +2320,13 @@ function withoutFailure(m) {
 	const { failure: _f, ...rest } = m;
 	return rest;
 }
+/** Sem o critério de rotura nem o Johnson-Cook (que só o OpenRadioss exporta, com aviso próprio). */
+function withoutRadiossLaws(m) {
+	const w = withoutFailure(m);
+	if (!w?.johnsonCook) return w;
+	const { johnsonCook: _j, ...rest } = w;
+	return rest;
+}
 /** Colunas com a da temperatura no fim, se ativa. */
 const tableColumns = (kind, b, type, n) => [...modelColumns(kind, type, n), ...b.temperature ? [T_COL] : []];
 Object.keys(HYPER_LABELS);
@@ -2346,6 +2353,7 @@ function modelsSummary(m) {
 	if (m.elastic) s.push(`elástico ${ELASTIC_LABEL[m.elastic.type]}${withT(m.elastic)}`);
 	if (m.orientation) s.push(`orientação ${m.orientation.type === "cyl" ? "cilíndrica" : "retangular"}`);
 	if (m.plastic) s.push(`plástico ${HARDENING_LABEL[m.plastic.hardening]} (${m.plastic.rows.length} pontos σ–εp${m.plastic.temperature ? " em T" : ""}${m.plastic.cyclic ? ", cíclico" : ""})`);
+	if (m.johnsonCook) s.push(`Johnson-Cook (A = ${m.johnsonCook.A} MPa, B = ${m.johnsonCook.B} MPa, n = ${m.johnsonCook.n}, C = ${m.johnsonCook.C}, m = ${m.johnsonCook.m})`);
 	if (m.deformation) s.push("plasticidade de deformação (Ramberg-Osgood)");
 	if (m.creep) s.push("fluência Norton (guardada, sem passo viscoso)");
 	if (m.expansion) s.push(`dilatação ${m.expansion.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.expansion)}${m.expansion.zero !== void 0 ? `, ZERO = ${m.expansion.zero} °C` : ""}`);
@@ -5486,12 +5494,18 @@ function radiossDeck(c, m) {
 		mat: c.material
 	}];
 	const plastic = !!c.nonlinear?.plasticity;
-	for (const b of bodies) if (hasModels(withoutFailure(b.mat.models))) warnings.push(`OpenRadioss: as leis avançadas do material ${b.mat.name} (${modelsSummary(withoutFailure(b.mat.models))}) não são exportadas — usa E = ${b.mat.E} MPa, ν = ${b.mat.nu} e a cedência; para as usar escolha o CalculiX`);
+	for (const b of bodies) if (hasModels(withoutRadiossLaws(b.mat.models))) warnings.push(`OpenRadioss: as leis avançadas do material ${b.mat.name} (${modelsSummary(withoutRadiossLaws(b.mat.models))}) não são exportadas — usa E = ${b.mat.E} MPa, ν = ${b.mat.nu} e a cedência; para as usar escolha o CalculiX`);
 	const curves = [];
 	bodies.forEach((b, k) => {
 		const m = b.mat, rho = `${F(m.density * 1e-6)}${F(0)}`;
 		if (!plastic) {
 			S.push(`/MAT/ELAST/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho, "#                  E                  nu", `${F(m.E / 1e3)}${F(m.nu)}`);
+			return;
+		}
+		const jc = m.models?.johnsonCook;
+		if (jc) {
+			if (jc.m > 0) warnings.push(`OpenRadioss: Johnson-Cook de ${m.name} com m = ${jc.m}: sem ρ·cp no cartão (aquecimento adiabático não modelado), o amolecimento térmico só atua se a temperatura for imposta`);
+			S.push(`/MAT/PLAS_JOHNS/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho, "#                  E                  nu     Iflag", `${F(m.E / 1e3)}${F(m.nu)}${I(0)}`, "#                  a                   b                   n           EPS_p_max            SIG_max0", `${F(jc.A / 1e3)}${F(jc.B / 1e3)}${F(jc.n)}${F(0)}${F(0)}`, "#                  c           EPS_DOT_0       ICC   Fsmooth               F_cut               Chard", `${F(jc.C)}${F(jc.epsDot0 * .001)}${I(0)}${I(0)}${F(0)}${F(0)}`, "#                  m              T_melt              rhoC_p                 T_r", `${F(jc.m)}${F(jc.Tmelt)}${F(0)}${F(jc.Troom)}`);
 			return;
 		}
 		if (!(m.yield > 0)) throw new Error(`Plasticidade: o material ${m.name} não tem tensão de cedência`);

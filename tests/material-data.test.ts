@@ -36,3 +36,17 @@ test("materiais com fonte: forma válida, unidades canónicas, tipo e gama coere
     }
   }
 });
+
+test("biblioteca: ids únicos, fontes não vazias, os 5 legados intactos e primeiros", () => {
+  assert.equal(ALL_MATERIALS.length, 5 + SOURCED_MATERIALS.length);
+  assert.deepEqual([...LEGACY_UNSOURCED], ALL_MATERIALS.slice(0, 5).map(m => m.id));
+  for (const m of ALL_MATERIALS) assert.ok(m.source.trim() && m.name.trim() && m.category.trim(), m.id);
+  for (const m of SOURCED_MATERIALS) assert.ok(!LEGACY_UNSOURCED.has(m.id), m.id);
+});
+
+test("Johnson-Cook: sem conjunto verificado, fica declarado como lacuna e nunca inventado", () => {
+  for (const id of ["ref:s355-fonte", "ref:en-aw-6082-t6-fonte", "ref:ti-6al-4v-fonte", "ref:1-4301-fonte"]) {
+    const m = SOURCED_MATERIALS.find(x => x.id === id)!;
+    assert.ok(m.behaviours.models?.johnsonCook || m.gaps!.some(g => /Johnson-Cook/.test(g)), id);
+  }
+});

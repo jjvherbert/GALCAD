@@ -15,7 +15,7 @@
 // Rotura: /FAIL/JOHNSON, /FAIL/TAB1 (εf(η) em /FUNCT), /FAIL/BIQUAD e /FAIL/TBUTCHER (tensão máxima),
 // ligados à lei do material; com erosão retira os elementos rompidos. Impacto: /INTER/TYPE7 com
 // remoção dos nós erodidos, escala de massa por /DT/NODA/CST e energias globais em /TFILE (T01).
-import { FAILURE_LABEL, failureExported, hasModels, modelsSummary, withoutFailure } from "../doc/material-model.ts";
+import { FAILURE_LABEL, failureExported, hasModels, modelsSummary, withoutRadiossLaws } from "../doc/material-model.ts";
 import { type FemCase } from "./case.ts";
 import { safeAscii } from "./safe.ts";
 import { type Msh, elementsOf, faceBlocks, solidBlocks } from "./msh.ts";
@@ -49,12 +49,23 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
   // material (um por corpo) e propriedades por tipo de elemento
   const bodies = c.bodies?.length ? c.bodies.map((b) => ({ group: b.group, mat: b.material })) : [{ group: "SOLID", mat: c.material }];
   const plastic = !!c.nonlinear?.plasticity;
-  for (const b of bodies) if (hasModels(withoutFailure(b.mat.models))) warnings.push(`OpenRadioss: as leis avançadas do material ${b.mat.name} (${modelsSummary(withoutFailure(b.mat.models))}) não são exportadas — usa E = ${b.mat.E} MPa, ν = ${b.mat.nu} e a cedência; para as usar escolha o CalculiX`);
+  for (const b of bodies) if (hasModels(withoutRadiossLaws(b.mat.models))) warnings.push(`OpenRadioss: as leis avançadas do material ${b.mat.name} (${modelsSummary(withoutRadiossLaws(b.mat.models))}) não são exportadas — usa E = ${b.mat.E} MPa, ν = ${b.mat.nu} e a cedência; para as usar escolha o CalculiX`);
   const curves: string[] = [];
   bodies.forEach((b, k) => {
     const m = b.mat, rho = `${F(m.density * 1e-6)}${F(0)}`;
     if (!plastic) {
       S.push(`/MAT/ELAST/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho, "#                  E                  nu", `${F(m.E / 1000)}${F(m.nu)}`);
+      return;
+    }
+    const jc = m.models?.johnsonCook;
+    if (jc) {
+      // LAW2 completa: σ = (a + b·εpⁿ)(1 + c·ln ε̇*)(1 − T*ᵐ); a, b em GPa, EPS_DOT_0 em 1/ms. rhoC_p = 0: sem aquecimento adiabático
+      if (jc.m > 0) warnings.push(`OpenRadioss: Johnson-Cook de ${m.name} com m = ${jc.m}: sem ρ·cp no cartão (aquecimento adiabático não modelado), o amolecimento térmico só atua se a temperatura for imposta`);
+      S.push(`/MAT/PLAS_JOHNS/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho,
+        "#                  E                  nu     Iflag", `${F(m.E / 1000)}${F(m.nu)}${I(0)}`,
+        "#                  a                   b                   n           EPS_p_max            SIG_max0", `${F(jc.A / 1000)}${F(jc.B / 1000)}${F(jc.n)}${F(0)}${F(0)}`,
+        "#                  c           EPS_DOT_0       ICC   Fsmooth               F_cut               Chard", `${F(jc.C)}${F(jc.epsDot0 * 1e-3)}${I(0)}${I(0)}${F(0)}${F(0)}`,
+        "#                  m              T_melt              rhoC_p                 T_r", `${F(jc.m)}${F(jc.Tmelt)}${F(0)}${F(jc.Troom)}`);
       return;
     }
     if (!(m.yield! > 0)) throw new Error(`Plasticidade: o material ${m.name} não tem tensão de cedência`);

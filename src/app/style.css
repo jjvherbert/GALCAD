@@ -459,6 +459,7 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 button.mat-pick { border: 0; background: none; }
 .mat-pick b { font-weight: 600; overflow-wrap: anywhere; }
 .mat-pick small { color: var(--muted); font-size: 11px; }
+.mat-badge { margin-left: 6px; padding: 0 5px; border-radius: 8px; font-size: 10px; font-weight: 500; color: var(--muted); border: 1px solid currentColor; white-space: nowrap; }
 .mat-form .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px); gap: 8px; align-items: center; margin: 6px 0; }
 .mat-form .row > input, .mat-form .unit input { width: 100%; min-width: 0; }
 .mat-form .unit { display: grid; grid-template-columns: minmax(0, 1fr) 54px; gap: 6px; align-items: center; }

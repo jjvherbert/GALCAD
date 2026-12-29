@@ -2,12 +2,13 @@
 // Os estudos guardam uma cópia do material: editar ou apagar aqui não altera estudos já criados.
 // Guardada no formato versionado de material-db.ts; a lista antiga (SimMaterial[]) é migrada ao ler
 // e o que não se consegue ler vai para quarentena (guardada, nunca descartada em silêncio).
-import { SIM_MATERIALS, type SimMaterial, plasticCurveErrors } from "../doc/study.ts";
+import { type SimMaterial, plasticCurveErrors } from "../doc/study.ts";
 import {
-  BUILTIN_MATERIALS, FIELD_SPECS, MATERIAL_FORMAT, MATERIAL_FORMAT_VERSION, type MaterialProperty, type MaterialRecord,
+  FIELD_SPECS, MATERIAL_FORMAT, MATERIAL_FORMAT_VERSION, type MaterialProperty, type MaterialRecord,
   fromSimMaterial, simMaterialOf, uniqueId,
 } from "../doc/material-db.ts";
 import { recordShapeErrors, MODELS_SCHEMA } from "./material-schema.ts";
+import { ALL_MATERIALS } from "../doc/material-data.ts";
 import { hasModels, normalizeMaterial, validateModels } from "../doc/material-model.ts";
 
 /** Chave do formato versionado. */
@@ -15,6 +16,9 @@ export const DB_KEY = "cad-prototipo:material-db";
 /** Chave antiga (lista simples): só lida se a nova não existir; nunca é apagada (serve de cópia). */
 export const LEGACY_KEY = "cad-prototipo:materials";
 const OPTIONAL = ["alpha", "k", "yield", "tangent"] as const;
+
+/** Materiais de referência (os 5 de base + os com fonte), já no formato dos estudos. */
+const REFERENCE_SIM: readonly SimMaterial[] = ALL_MATERIALS.map(simMaterialOf);
 
 const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase("pt") === b.trim().toLocaleLowerCase("pt");
 
@@ -25,7 +29,7 @@ export function validateMaterial(m: SimMaterial, others: readonly SimMaterial[],
   const ok = (k: keyof SimMaterial) => !unread.has(k);
   const name = m.name.trim();
   if (!name) e.push("Indique um nome.");
-  else if (SIM_MATERIALS.some((x) => sameName(x.name, name))) e.push("Já existe um material de referência com este nome.");
+  else if (REFERENCE_SIM.some((x) => sameName(x.name, name))) e.push("Já existe um material de referência com este nome.");
   else if (others.some((x) => sameName(x.name, name))) e.push("Já existe um material seu com este nome.");
   else if (name === "Personalizado") e.push("«Personalizado» é reservado.");
   if (ok("E") && !(Number.isFinite(m.E) && m.E > 0)) e.push("E tem de ser positivo.");
@@ -232,7 +236,7 @@ export function importMaterialsJson(text: string, existing: readonly MaterialRec
 }
 
 /** Materiais de referência seguidos dos do utilizador (para os seletores). */
-export const allMaterials = (user: readonly SimMaterial[]): SimMaterial[] => [...SIM_MATERIALS, ...user];
+export const allMaterials = (user: readonly SimMaterial[]): SimMaterial[] => [...REFERENCE_SIM, ...user];
 
 // ---------- edição da biblioteca do utilizador (os de referência são só de leitura) ----------
 
@@ -264,7 +268,7 @@ export function copyName(name: string, user: readonly MaterialRecord[]): string 
   for (let i = 2; ; i++) if (free(`${name} (cópia ${i})`)) return `${name} (cópia ${i})`;
 }
 
-const takenIds = (user: readonly MaterialRecord[]) => [...user, ...BUILTIN_MATERIALS].map((m) => m.id);
+const takenIds = (user: readonly MaterialRecord[]) => [...user, ...ALL_MATERIALS].map((m) => m.id);
 
 /** Cópia editável de um material (de referência ou do utilizador), com nome e identificador novos. */
 export function duplicateMaterial(src: MaterialRecord, user: readonly MaterialRecord[]): MaterialRecord {

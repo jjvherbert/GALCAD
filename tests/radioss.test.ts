@@ -199,6 +199,23 @@ test("OpenRadioss: plasticidade na dinâmica — LAW2 bilinear, LAW36 com curva,
   assert.throws(() => radiossDeck({ ...c, material: { ...c.material, yield: undefined }, bodies: c.bodies?.map((b) => ({ ...b, material: { ...b.material, yield: undefined } })) }, m), /cedência/);
 });
 
+test("OpenRadioss: Johnson-Cook → /MAT/PLAS_JOHNS com A, B, n, C, ε̇0, m, Tmelt, Troom (GPa, 1/ms)", { skip: !T.gmsh && "Gmsh não instalado" }, async () => {
+  const { doc, face } = await bar();
+  const { dir, c } = await solve(doc, study(face, { nonlinear: { plasticity: true } }));
+  spawnSync(T.gmsh!.path, ["mesh.geo", "-3", "-o", "mesh.msh", "-nt", "1"], { cwd: dir, shell: /\.(cmd|bat)$/i.test(T.gmsh!.path) });
+  const m = parseMsh(readFileSync(join(dir, "mesh.msh"), "utf8"));
+  // valores de ensaio do código (não são dados de material)
+  const mat = { ...SIM_MATERIALS[0], models: { johnsonCook: { A: 300, B: 500, n: 0.4, C: 0.02, epsDot0: 2, m: 1, Tmelt: 1800, Troom: 293 } } };
+  const d = radiossDeck({ ...c, material: mat, bodies: c.bodies?.map((b) => ({ ...b, material: mat })) }, m);
+  const S = d.starter.split("\n");
+  const j = S.indexOf("/MAT/PLAS_JOHNS/1");
+  assert.ok(j > 0);
+  const f = (row: number, col: number) => Number(S[j + row].slice(col * 20, col * 20 + 20));
+  assert.equal(f(7, 0), 0.3); assert.equal(f(7, 1), 0.5); assert.equal(f(7, 2), 0.4);
+  assert.equal(f(9, 0), 0.02); assert.equal(f(9, 1), 0.002);
+  assert.equal(f(11, 0), 1); assert.equal(f(11, 1), 1800); assert.equal(f(11, 3), 293);
+});
+
 test("OpenRadioss: VTK com deformação plástica → bloco PE por nó", () => {
   const vtk = [
     "# vtk DataFile Version 3.0", "vtk output", "ASCII", "DATASET UNSTRUCTURED_GRID",
