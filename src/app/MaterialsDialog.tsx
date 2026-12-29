@@ -1,6 +1,7 @@
 // Diálogo «Material…»: escolher o material e atribuí-lo ao estudo FEM (ou a um corpo da montagem),
 // e gerir a biblioteca do utilizador ao lado dos materiais de referência (só leitura).
 // Os estudos guardam uma cópia do material, por isso editar ou apagar aqui não altera estudos existentes.
+import { ALL_MATERIALS, LEGACY_UNSOURCED } from "../doc/material-data.ts";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { store, useStoreKeys } from "./store.ts";
 import { deleteMaterial, duplicateMaterial, exportMaterialsJson, importMaterialsJson, saveUserMaterial, validateMaterial } from "./material-library.ts";
@@ -9,8 +10,8 @@ import { hasModels, modelsSummary, validateModels, type MaterialModels } from ".
 import { assignMaterial, currentFemStudy } from "./sim-actions.ts";
 import type { SimMaterial } from "../doc/study.ts";
 import {
-  BEHAVIOUR_LABELS, BUILTIN_MATERIALS, FIELD_SPECS, fromSimMaterial, materialValue, prop, searchMaterials, simMaterialOf,
-  type MaterialRecord,
+  BEHAVIOUR_LABELS, FIELD_SPECS, fromSimMaterial, materialValue, prop, searchMaterials, simMaterialOf,
+  type MaterialProperty, type MaterialRecord,
 } from "../doc/material-db.ts";
 
 type Draft = Record<string, string>;
@@ -107,6 +108,17 @@ const summary = (m: MaterialRecord) => {
     (hasModels(m.behaviours.models) ? " · leis avançadas" : "");
 };
 
+/** Nota compacta de uma propriedade com fonte: mínimo normativo ou típico e intervalo. */
+function propNote(m: MaterialRecord, key: string): string {
+  if (!m.gaps) return "";
+  const q = [m.behaviours.elastic, m.behaviours.density, m.behaviours.thermal, m.behaviours.plastic]
+    .map((b) => (b as Record<string, MaterialProperty> | undefined)?.[key]).find((x) => x && typeof x === "object" && "value" in x);
+  if (!q) return "";
+  const f = FIELD_SPECS.find((x) => x.key === key);
+  const r = q.range && f ? ` (${show(q.range[0], f.scale)}–${show(q.range[1], f.scale)})` : "";
+  return `${r} · ${q.kind === "minimo-normativo" ? "mín. normativo" : q.kind === "tipico" ? "típico" : ""}`.replace(/ · $/, "");
+}
+
 /** Propriedades de um material, só leitura. */
 function MatProps({ m }: { m: MaterialRecord }) {
   const curve = m.behaviours.plastic?.hardening;
@@ -116,12 +128,13 @@ function MatProps({ m }: { m: MaterialRecord }) {
       <table class="info-table mat-props"><tbody>
         {m.category && <tr><td>Categoria</td><td>{m.category}</td></tr>}
         {FIELD_SPECS.filter((f) => materialValue(m, f.key) !== undefined).map((f) => (
-          <tr key={f.key}><td>{f.label}</td><td>{show(materialValue(m, f.key), f.scale)} {f.shownUnit}</td></tr>
+          <tr key={f.key}><td>{f.label}</td><td>{show(materialValue(m, f.key), f.scale)} {f.shownUnit}{propNote(m, f.key)}</td></tr>
         ))}
         {!!curve?.length && <tr><td>Curva plástica σ–εp</td><td>{curve.length} pontos</td></tr>}
         {!!sn && <tr><td>{BEHAVIOUR_LABELS.fatigue} (S-N)</td><td>{sn.points.length} pontos</td></tr>}
         {hasModels(m.behaviours.models) && <tr><td>Leis avançadas</td><td>{modelsSummary(m.behaviours.models)}</td></tr>}
       </tbody></table>
+      {!!m.gaps?.length && <p class="muted"><b>Sem fonte:</b> {m.gaps.join("; ")}.</p>}
       {m.source && <p class="muted">{m.source}</p>}
     </>
   );
@@ -155,7 +168,7 @@ export function MaterialsDialog() {
     if (!current) return null;
     const u = user.find((x) => x.name === current.name);
     if (u) return { ref: false, id: u.id };
-    const r = BUILTIN_MATERIALS.find((x) => x.name === current.name);
+    const r = ALL_MATERIALS.find((x) => x.name === current.name);
     return r ? { ref: true, id: r.id } : null;
   });
   /** Material do utilizador em edição (id), null = novo, undefined = sem formulário. */
@@ -181,7 +194,7 @@ export function MaterialsDialog() {
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
 
-  const picked = sel ? (sel.ref ? BUILTIN_MATERIALS : user).find((x) => x.id === sel.id) : undefined;
+  const picked = sel ? (sel.ref ? ALL_MATERIALS : user).find((x) => x.id === sel.id) : undefined;
   const discardOk = () => !dirtyRef.current || confirm("Descartar as alterações a este material?");
   const close = () => { if (discardOk()) store.set({ showMaterials: false, materialTarget: null }); };
   const open = (id: string | null, d: Draft, from?: MaterialRecord) => {
@@ -253,8 +266,17 @@ export function MaterialsDialog() {
   const set = (k: string) => (e: Event) => setDraft({ ...draft, [k]: (e.currentTarget as HTMLInputElement | HTMLTextAreaElement).value });
   const canAssign = !!picked && !dirty && editing !== null;
   const shownUser = searchMaterials(user, query);
-  const shownRef = searchMaterials(BUILTIN_MATERIALS, query);
-  const categories = [...new Set([...BUILTIN_MATERIALS, ...user].map((x) => x.category).filter(Boolean))];
+  const shownRef = searchMaterials(ALL_MATERIALS, query);
+  const refBase = shownRef.filter((m) => LEGACY_UNSOURCED.has(m.id));
+  const refSourced = shownRef.filter((m) => !LEGACY_UNSOURCED.has(m.id));
+  const categories = [...new Set([...ALL_MATERIALS, ...user].map((x) => x.category).filter(Boolean))];
+  const refItem = (m: MaterialRecord) => (
+    <li key={m.id} class={sel?.ref && sel.id === m.id ? "on" : ""}>
+      <button class="mat-pick" onClick={() => pickRef(m.id)} onDblClick={() => { if (!dirtyRef.current) assign(m); }}>
+        <b>{m.name}{!LEGACY_UNSOURCED.has(m.id) && <span class="mat-badge">com fonte</span>}</b><small>{summary(m)}</small>
+      </button>
+    </li>
+  );
   const currentRec = current ? fromSimMaterial(current) : undefined;
 
   return (
@@ -291,15 +313,14 @@ export function MaterialsDialog() {
                 </li>
               ))}
             </ul>
-            <h3>Referência</h3>
-            {!shownRef.length && <p class="muted">Nenhum resultado.</p>}
-            <ul>
-              {shownRef.map((m) => (
-                <li key={m.id} class={sel?.ref && sel.id === m.id ? "on" : ""}>
-                  <button class="mat-pick" onClick={() => pickRef(m.id)} onDblClick={() => { if (!dirtyRef.current) assign(m); }}><b>{m.name}</b><small>{summary(m)}</small></button>
-                </li>
-              ))}
-            </ul>
+            <h3>Referência com fonte</h3>
+            <p class="muted">Cada valor tem fonte citada; o que falta fica indicado.</p>
+            {!refSourced.length && <p class="muted">Nenhum resultado.</p>}
+            <ul>{refSourced.map(refItem)}</ul>
+            <h3>Referência (valores nominais)</h3>
+            <p class="muted">Valores de uso corrente, sem fonte por propriedade.</p>
+            {!refBase.length && <p class="muted">Nenhum resultado.</p>}
+            <ul>{refBase.map(refItem)}</ul>
           </div>
           <div class="mat-form">
             {editing === undefined ? (picked ? (

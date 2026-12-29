@@ -56,7 +56,17 @@ export interface FailureModel extends TableBlock {
   fade?: number;
 }
 
+/**
+ * Johnson-Cook (plasticidade com taxa e temperatura): σ = (A + B·εpⁿ)·(1 + C·ln ε̇*)·(1 − T*ᵐ),
+ * ε̇* = ε̇/ε̇0, T* = (T − Troom)/(Tmelt − Troom). A, B em MPa; ε̇0 em 1/s; Tmelt e Troom em K (como o OpenRadioss).
+ * O OpenRadioss exporta-o como /MAT/PLAS_JOHNS (LAW2); o CalculiX não o tem (ver `johnsonCookCurve`).
+ */
+export interface JohnsonCookModel {
+  A: number; B: number; n: number; C: number; epsDot0: number; m: number; Tmelt: number; Troom: number;
+}
+
 export interface MaterialModels {
+  johnsonCook?: JohnsonCookModel;
   elastic?: ElasticModel;
   orientation?: MaterialOrientation;
   plastic?: PlasticModel;
@@ -183,6 +193,13 @@ export const failureExported = (t: FailureType) => t !== "hashin" && t !== "puck
 export function withoutFailure(m?: MaterialModels): MaterialModels | undefined {
   if (!m?.failure) return m;
   const { failure: _f, ...rest } = m;
+  return rest;
+}
+/** Sem o critério de rotura nem o Johnson-Cook (que só o OpenRadioss exporta, com aviso próprio). */
+export function withoutRadiossLaws(m?: MaterialModels): MaterialModels | undefined {
+  const w = withoutFailure(m);
+  if (!w?.johnsonCook) return w;
+  const { johnsonCook: _j, ...rest } = w;
   return rest;
 }
 
@@ -440,9 +457,41 @@ export function validateModels(m: MaterialModels | undefined): string[] {
   positiveTable("Calor específico", "specificHeat", m.specificHeat);
   positiveTable("Massa volúmica", "density", m.density);
   e.push(...failureErrors(m.failure));
+  e.push(...johnsonCookErrors(m.johnsonCook));
   const dm = m.damping;
   if (dm && !(Number.isFinite(dm.alpha) && Number.isFinite(dm.beta) && dm.alpha >= 0 && dm.beta >= 0)) e.push("Amortecimento: α e β têm de ser números ≥ 0.");
   return [...new Set(e)];
+}
+
+/** Erros (pt-PT) dos parâmetros Johnson-Cook; [] se válidos. */
+export function johnsonCookErrors(j?: JohnsonCookModel): string[] {
+  if (!j) return [];
+  const keys = ["A", "B", "n", "C", "epsDot0", "m", "Tmelt", "Troom"] as const;
+  if (keys.some((k) => typeof j[k] !== "number" || !Number.isFinite(j[k]))) return ["Johnson-Cook: todos os parâmetros têm de ser números."];
+  const e: string[] = [];
+  if (!(j.A > 0)) e.push("Johnson-Cook: A (tensão de cedência) tem de ser positivo.");
+  if (!(j.B >= 0)) e.push("Johnson-Cook: B tem de ser ≥ 0.");
+  if (!(j.n > 0)) e.push("Johnson-Cook: n tem de ser positivo.");
+  if (!(j.C >= 0)) e.push("Johnson-Cook: C tem de ser ≥ 0.");
+  if (!(j.epsDot0 > 0)) e.push("Johnson-Cook: ε̇0 tem de ser positivo.");
+  if (!(j.m >= 0)) e.push("Johnson-Cook: m tem de ser ≥ 0.");
+  if (!(j.Tmelt > j.Troom)) e.push("Johnson-Cook: Tmelt tem de ser maior que Troom.");
+  return e;
+}
+
+/**
+ * Curva σ–εp (σ em MPa) do Johnson-Cook à velocidade de referência (ε̇ = ε̇0) e a Troom: os fatores de
+ * taxa e de temperatura valem 1 e fica σ = A + B·εpⁿ. É a única parte que um solver sem JC (CalculiX,
+ * *PLASTIC isotrópico) consegue usar; a dependência da taxa e da temperatura perde-se.
+ * Pontos de εp = 0 até `epMax`, mais densos no início (onde a curva muda mais).
+ */
+export function johnsonCookCurve(j: JohnsonCookModel, epMax = 0.5, points = 12): [number, number][] {
+  const out: [number, number][] = [[j.A, 0]];
+  for (let i = 1; i < points; i++) {
+    const ep = epMax * (i / (points - 1)) ** 2;
+    out.push([j.A + j.B * ep ** j.n, ep]);
+  }
+  return out;
 }
 
 const FAILURES = Object.keys(FAILURE_LABEL);
@@ -487,6 +536,7 @@ export function modelsSummary(m: MaterialModels | undefined): string {
   if (m.elastic) s.push(`elástico ${ELASTIC_LABEL[m.elastic.type]}${withT(m.elastic)}`);
   if (m.orientation) s.push(`orientação ${m.orientation.type === "cyl" ? "cilíndrica" : "retangular"}`);
   if (m.plastic) s.push(`plástico ${HARDENING_LABEL[m.plastic.hardening]} (${m.plastic.rows.length} pontos σ–εp${m.plastic.temperature ? " em T" : ""}${m.plastic.cyclic ? ", cíclico" : ""})`);
+  if (m.johnsonCook) s.push(`Johnson-Cook (A = ${m.johnsonCook.A} MPa, B = ${m.johnsonCook.B} MPa, n = ${m.johnsonCook.n}, C = ${m.johnsonCook.C}, m = ${m.johnsonCook.m})`);
   if (m.deformation) s.push("plasticidade de deformação (Ramberg-Osgood)");
   if (m.creep) s.push("fluência Norton (guardada, sem passo viscoso)");
   if (m.expansion) s.push(`dilatação ${m.expansion.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.expansion)}${m.expansion.zero !== undefined ? `, ZERO = ${m.expansion.zero} °C` : ""}`);
