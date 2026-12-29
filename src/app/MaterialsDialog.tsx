@@ -369,7 +369,7 @@ export function MaterialsDialog() {
                 <h4 class="mat-adv">Leis avançadas <small class="muted">(CalculiX)</small></h4>
                 <p class="muted">Anisotropia, endurecimento cinemático, hiperelasticidade, propriedades com a temperatura. Os campos acima ficam só leitura, com o valor representativo.</p>
                 <MaterialModelsEditor models={models} seed={seedOf(draft)} onChange={setModels} />
-                <label class="row"><span>Fonte / notas</span><input value={draft.source} onInput={set("source")} placeholder="ex.: ficha técnica do fornecedor" /></label>
+                <label class="row wide"><span>Fonte / notas</span><input value={draft.source} onInput={set("source")} placeholder="ex.: ficha técnica do fornecedor" /></label>
                 <p class="muted">* obrigatório. Sem condutividade não há análise térmica; sem cedência não há fator de segurança nem plasticidade. As leis avançadas só entram no CalculiX; code_aster e OpenRadioss usam os valores simples (com aviso).</p>
                 {!!errors.length && <ul class="mat-errors" role="alert">{errors.map((x) => <li key={x}>{x}</li>)}</ul>}
                 <div class="actions"><span class="grow" />
