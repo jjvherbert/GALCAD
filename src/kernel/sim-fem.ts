@@ -28,6 +28,7 @@ export function materialPhrase(solver: string, mm: MaterialModels | undefined, p
   if (solver === "calculix" && mm?.deformation) return "plasticidade por deformação (Ramberg-Osgood)";
   if (solver === "calculix" && mm?.plastic) return `material elastoplástico (von Mises, encruamento ${HARDENING_LABEL[mm.plastic.hardening]}${mm.plastic.cyclic ? " cíclico" : ""}, tabela σ–εp verdadeira)`;
   if (solver === "openradioss" && mm?.johnsonCook) return "material elastoplástico (Johnson-Cook)";
+  if (solver === "calculix" && mm?.johnsonCook) return "material elastoplástico (von Mises, curva Johnson-Cook σ = A + B·εpⁿ à taxa de referência e Troom, sem efeito da taxa nem da temperatura)";
   return `material elastoplástico (von Mises, encruamento isotrópico ${multilinear ? "multilinear, curva σ–εp verdadeira" : "bilinear"})`;
 }
 
@@ -459,7 +460,7 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
   if (modelErr) throw new Error(`Material ${m.name}: ${modelErr}`);
   // leis próprias que substituem σy/Et/curva — só as que o solver escolhido aplica (code_aster ignora todas)
   const solver = s.solver ?? "calculix", mm = m.models;
-  const ownPlastic = solver === "calculix" ? !!(mm?.plastic || mm?.deformation || mm?.hyperelastic) : solver === "openradioss" ? !!(mm?.johnsonCook || mm?.foam) : false;
+  const ownPlastic = solver === "calculix" ? !!(mm?.plastic || mm?.deformation || mm?.hyperelastic || mm?.johnsonCook) : solver === "openradioss" ? !!(mm?.johnsonCook || mm?.foam) : false;
   if (nl?.plasticity && !ownPlastic && !(m.yield! > 0)) throw new Error("Plasticidade: indique a tensão de cedência do material");
   const curve = nl?.plasticity && !ownPlastic ? m.plasticCurve : undefined;
   if (curve?.length) { const e = plasticCurveErrors(m); if (e.length) throw new Error(`Plasticidade: ${e[0]}`); }

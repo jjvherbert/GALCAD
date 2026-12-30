@@ -4,26 +4,37 @@
 // As linhas ficam nas unidades mostradas; o deck aplica ColumnSpec.scale.
 import { useState } from "preact/hooks";
 import {
-  ANISO_KEYS, FAILURE_LABEL, HYPER_LABELS, failureExported, hyperHasN, tableColumns,
-  type ElasticType, type FailureType, type HyperModel, type MaterialModels, type ModelKind, type TableBlock, type V3t,
+  ANISO_KEYS, FAILURE_LABEL, HYPER_LABELS, failureExported, hyperHasN, johnsonCookCurve, johnsonCookErrors, tableColumns,
+  type ElasticType, type FailureType, type HyperModel, type JohnsonCookModel, type MaterialModels, type ModelKind, type TableBlock, type V3t,
 } from "../doc/material-model.ts";
 import {
   FIT_MODELS, FIT_MODES, FIT_MODE_LABEL, fitHyperelastic, fitRow, nominalStress, parseCurve,
   type FitMode, type FitModel, type HyperFit, type TestCurve,
 } from "../sim/hyper-fit.ts";
 
+const JC_FIELDS: [keyof JohnsonCookModel, string, string][] = [
+  ["A", "A", "MPa; tensão de cedência"],
+  ["B", "B", "MPa; módulo de endurecimento"],
+  ["n", "n", "expoente de endurecimento"],
+  ["C", "C", "sensibilidade à taxa de deformação"],
+  ["epsDot0", "ε̇0", "1/s; taxa de referência"],
+  ["m", "m", "expoente de amolecimento térmico"],
+  ["Tmelt", "Tfusão", "K"],
+  ["Troom", "Tambiente", "K; temperatura de referência"],
+];
+
 /** Valores do formulário básico (unidades mostradas) para pré-preencher tabelas novas. */
 export interface ModelSeed { E: number; nu: number; rho: number; alpha: number; k: number; cp: number; yield: number }
 
-type Section = "elastic" | "plastic" | "hyperelastic" | "creep" | "foam" | "expansion" | "conductivity" | "specificHeat" | "density" | "damping" | "failure";
+type Section = "elastic" | "plastic" | "hyperelastic" | "creep" | "johnsonCook" | "foam" | "expansion" | "conductivity" | "specificHeat" | "density" | "damping" | "failure";
 
 const SECTION_LABEL: Record<Section, string> = {
-  elastic: "Elástico", plastic: "Plástico", hyperelastic: "Hiperelástico", creep: "Fluência", foam: "Espuma (OpenRadioss)",
+  elastic: "Elástico", plastic: "Plástico", hyperelastic: "Hiperelástico", creep: "Fluência", johnsonCook: "Johnson-Cook", foam: "Espuma (OpenRadioss)",
   expansion: "Expansão térmica", conductivity: "Condutividade", specificHeat: "Calor específico",
   density: "Densidade (tabela)", damping: "Amortecimento", failure: "Rotura e dano",
 };
 const GROUPS: [string, Section[]][] = [
-  ["Mecânico", ["elastic", "plastic", "hyperelastic", "creep", "foam", "failure"]],
+  ["Mecânico", ["elastic", "plastic", "hyperelastic", "creep", "johnsonCook", "foam", "failure"]],
   ["Térmico", ["expansion", "conductivity", "specificHeat"]],
   ["Outros", ["density", "damping"]],
 ];
@@ -355,6 +366,7 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
       case "plastic": return put({ plastic: { hardening: "isotropic", rows: defaultRows("plastic", seed) } });
       case "hyperelastic": return put({ hyperelastic: { model: "neo-hooke", rows: defaultRows("hyperelastic", seed, "neo-hooke") } });
       case "creep": return put({ creep: { rows: defaultRows("creep", seed) } });
+      case "johnsonCook": return put({ johnsonCook: { A: seed.yield > 0 ? seed.yield : 300, B: 500, n: 0.4, C: 0.02, epsDot0: 1, m: 1, Tmelt: 1800, Troom: 293 } });
       case "foam": return put({ foam: { E0: 2, nu: 0, rows: defaultRows("foam", seed) } });
       case "expansion": return put({ expansion: { type: "iso", rows: defaultRows("expansion", seed, "iso") } });
       case "conductivity": return put({ conductivity: { type: "iso", rows: defaultRows("conductivity", seed, "iso") } });
@@ -483,6 +495,18 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
           <p class="muted">Lei de Norton ε̇ = A·σⁿ·tᵐ (t = tempo total). Entra numa estática do CalculiX com «Fluência» ligada no estudo (passo viscoso); sem isso fica guardada e é ignorada com aviso.</p>
         </fieldset>
       )}
+
+      {models.johnsonCook && (() => { const jc = models.johnsonCook; const ok = johnsonCookErrors(jc).length === 0; return (
+        <fieldset class="mat-section">{head("johnsonCook")}
+          {JC_FIELDS.map(([k, name, hint]) => (
+            <label class="row"><span>{name}<small>{hint}</small></span>
+              <input inputMode="decimal" defaultValue={showCell(jc[k])} onInput={(e) => { const v = num((e.target as HTMLInputElement).value); put({ johnsonCook: { ...jc, [k]: v } }); }} />
+            </label>
+          ))}
+          {ok && <Preview pts={johnsonCookCurve(jc).map(([s, ep]) => [ep, s])} xl="εp" yl="σ (MPa)" />}
+          <p class="muted">σ = (A + B·εpⁿ)·(1 + C·ln ε̇*)·(1 − T*ᵐ). Valores de exemplo: substitua pelos do ensaio ou da literatura do material. O OpenRadioss usa a lei completa (LAW2); o CalculiX só a curva à taxa ε̇0 e a Troom (até εp = 0,5), sem efeito da taxa nem da temperatura; o code_aster ignora-a com aviso. Substitui a cedência simples, mas não uma tabela plástica.</p>
+        </fieldset>
+      ); })()}
 
       {models.foam && (() => { const fo = models.foam; return (
         <fieldset class="mat-section">{head("foam")}

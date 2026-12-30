@@ -235,13 +235,15 @@ Cubo de 1 mm, um C3D8, com apoios de simetria (x = 0, y = 0, z = 0) e deslocamen
 | Neo-Hooke (C10 = 0,5, D1 = 0,001), λ = 1,5 | σ11 verdadeira | 1,58246 MPa | 2C10(λ² − 1/λ) = 1,58333 MPa | −0,055 % |
 | Mooney-Rivlin (C10 = 0,4, C01 = 0,1, D1 = 0,001), λ = 1,5 | σ11 verdadeira | 1,47704 MPa | 2(λ² − 1/λ)(C10 + C01/λ) = 1,47778 MPa | −0,050 % |
 | Dilatação α(T): 10·10⁻⁶/K a 20 °C, 14·10⁻⁶/K a 220 °C, ZERO = 20, cubo livre de 20 a 220 °C | u em x = 1 | 2,800·10⁻³ mm | α(220)·200 = 2,8·10⁻³ mm (α secante) | 0,00 % |
+| Johnson-Cook como curva (A = 300, B = 500, n = 0,4; 12 pontos até εp = 0,5), ε = ln 1,02, NLGEOM | σ11 verdadeira | 399,265 MPa | tabela interpolada com εp = ε − σ/E: 399,183 MPa (lei contínua A + B·εpⁿ: 399,817 MPa) | 0,02 % (−0,14 %) |
 
 Referência do ciclo (J2, deformação logarítmica, Et = E·H/(E + H)): no fim da tração σA = σy + Et(εa − σy/E); no isotrópico a inversão cede a −σA, no cinemático a −(σy − α) com α = σA − σy, e daí segue com Et até εb = ln 0,996. A diferença (≈ 12 MPa) é o efeito de Bauschinger.
 
 - Tolerâncias dos testes: elástico e dilatação 0,1 %, ciclo plástico 0,5 %, hiperelástico 0,2 % (o D1 = 0,001 deixa uma pequena compressibilidade, daí os −0,05 %). O teste exige ainda |σ cinemático| < |σ isotrópico| − 5 MPa e tensão nula no cubo livre.
 - Verificado só à mão (decks de um elemento, sem teste automático): orientação local `*ORIENTATION` (σ22 local = 50 MPa como esperado), `TYPE=ANISO` com os 21 Dij de um isotrópico (σ11 = 199,9997 vs. 200 MPa), `COMBINED` + `*CYCLIC HARDENING` e `*DEFORMATION PLASTICITY` correm (sem referência fechada); YEOH, OGDEN, ARRUDA-BOYCE, POLYNOMIAL e REDUCED POLYNOMIAL N = 1..3 correm; `*CONDUCTIVITY`, `*SPECIFIC HEAT`, `*DENSITY` com T e `*DAMPING` são aceites.
+- Johnson-Cook no CalculiX (C10f): só a parte de encruamento, σ = A + B·εpⁿ à taxa de referência e Troom, escrita como `*PLASTIC` de 12 pontos (mais densos no início). Os termos de taxa (C, ε̇0) e temperatura (m, Tfusão) não entram: o ccx não tem esta lei. Para além de εp = 0,5 a tensão fica constante. Tolerâncias: 0,5 % face à tabela, 2 % face à lei contínua. A lei completa só existe no OpenRadioss (LAW2).
 - Recusado ou não oferecido: HYPERFOAM (o ccx aborta), hiperelástico em encurvadura (o ccx falha: a validação bloqueia), dano (não existe no ccx).
-- Não verificado: as leis avançadas em code_aster e OpenRadioss (ignoradas com aviso, usam E/ν/ρ representativos), em camadas de laminado (idem), e o encruamento cinemático com tabela multilinear além de dois pontos.
+- Não verificado: as leis avançadas em code_aster e as que o OpenRadioss não lê (tudo menos Johnson-Cook e espuma; ignoradas com aviso, usam E/ν/ρ representativos), em camadas de laminado (idem), e o encruamento cinemático com tabela multilinear além de dois pontos.
 
 ## Fluência de Norton (CalculiX)
 
