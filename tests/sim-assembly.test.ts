@@ -616,3 +616,26 @@ test("OpenRadioss real: bloco colado estica, com atrito descola e sobe inteiro",
   assert.ok(glued > 0.5 && glued < 0.9, `colado ${glued}`);
   near(free, 1, 0.05);
 });
+
+// C10d no solver real: com «Impacto» o contacto com atrito passa a /INTER/TYPE7. O bloco começa 2 mm acima da
+// base e desce a 1 m/s durante 3 ms (3 mm): depois de fechar a folga empurra a base 1 mm — sem contacto
+// atravessava-a e a base ficava parada.
+test("OpenRadioss real: impacto (/INTER/TYPE7) — o bloco fecha a folga e empurra a base sem a atravessar", { skip: !(T.gmsh && T.openradioss) && "OpenRadioss não instalado (CAD_RADIOSS_DIR)", timeout: 1800000 }, async () => {
+  const pr = project([10, 10, 12], [[40, 40, 10], [20, 20, 10]]);
+  const res = await (await solve(pr, fem({
+    solver: "openradioss", analysis: "dynamic", contact: { mode: "friction", mu: 0.3, searchDistance: 3 },
+    mesh: { size: 5, order: 1, curvature: 0, element: "hex", integration: "reduced" },
+    dynamic: { scheme: "explicit", duration: 0.003, load: "step", frames: 30, impact: true },
+    loads: [
+      { kind: "fixed", faces: [{ kind: "face", name: `c1/${F.z0}` }] },
+      { kind: "displacement", faces: [{ kind: "face", name: `c2/${F.z1}` }], ux: 0, uy: 0, uz: -1, velocity: true },
+    ],
+    probes: [{ name: "Topo da base", quantity: "uz", at: { kind: "point", point: [20, 20, 10] } }],
+  }))).run();
+  assert.ok(res.ok, JSON.stringify(res.warnings));
+  assert.ok(res.warnings.some((w) => /TYPE7/.test(w)), JSON.stringify(res.warnings));
+  const v = res.fem!.timeHistory!.series.find((x) => x.key === "probe1")!.values;
+  // antes de fechar a folga (t < 2 ms) a base não se mexe; no fim está empurrada, mas menos de 1 mm
+  assert.ok(Math.abs(v[Math.floor(v.length / 2)]) < 0.05, `antes do toque ${v[Math.floor(v.length / 2)]}`);
+  assert.ok(v.at(-1)! < -0.1 && v.at(-1)! > -1.05, `no fim ${v.at(-1)}`);
+});

@@ -64,7 +64,7 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
       S.push(`/MAT/PLAS_JOHNS/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho,
         "#                  E                  nu     Iflag", `${F(m.E / 1000)}${F(m.nu)}${I(0)}`,
         "#                  a                   b                   n           EPS_p_max            SIG_max0", `${F(jc.A / 1000)}${F(jc.B / 1000)}${F(jc.n)}${F(0)}${F(0)}`,
-        "#                  c           EPS_DOT_0       ICC   Fsmooth               F_cut               Chard", `${F(jc.C)}${F(jc.epsDot0 * 1e-3)}${I(0)}${I(0)}${F(0)}${F(0)}`,
+        "#                  c           EPS_DOT_0       ICC   Fsmooth               F_cut               Chard", `${F(jc.C)}${F(jc.epsDot0 * 1e-3)}${I(0)}${I(jc.C > 0 ? 1 : 0)}${F(jc.C > 0 ? 10 : 0)}${F(0)}`,
         "#                  m              T_melt              rhoC_p                 T_r", `${F(jc.m)}${F(jc.Tmelt)}${F(0)}${F(jc.Troom)}`);
       return;
     }
@@ -91,14 +91,12 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
       "#                  m              T_melt              rhoC_p                 T_r", `${F(0)}${F(0)}${F(0)}${F(0)}`);
   });
   // rotura: /FAIL/<critério>/<mat_ID>. Ifail_so = 1 retira o elemento rompido (erosão), 2 só anula a tensão desviadora
-  let failing = false;
   bodies.forEach((b, k) => {
     const f = b.mat.models?.failure;
     if (!f) return;
     const lbl = `${FAILURE_LABEL[f.type]} (${b.mat.name})`;
     if (!failureExported(f.type)) { warnings.push(`OpenRadioss: o critério ${lbl} é de compósitos laminados e não se aplica aos sólidos isotrópicos deste adaptador — fica só guardado`); return; }
     if (f.type !== "maxStress" && !plastic) warnings.push(`OpenRadioss: o critério ${lbl} acumula dano com a deformação plástica — sem plasticidade nunca rompe (ative a plasticidade)`);
-    failing = true;
     const id = k + 1, so = f.erode ? 1 : 2, r = f.rows[0] ?? [];
     if (f.type === "johnson") {
       S.push(`/FAIL/JOHNSON/${id}`,
@@ -338,7 +336,6 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
     "/PRINT/-1000",
     // energias globais (interna, cinética, hourglass, contacto, trabalho externo) no T01, 200 pontos
     "/TFILE/4", F(T / 200),
-    ...(failing ? ["/ANIM/ELEM/FAIL"] : []),
     // escala de massa: acrescenta massa aos nós cujo passo estável fica abaixo de Δt mínimo (passo = 0,9·Δt crítico)
     ...(D.massScaling ? ["/DT/NODA/CST/0", "#             Tscale               Tmin", `${F(0.9)}${F(D.massScaling * 1000)}`] : []),
   ];

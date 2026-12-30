@@ -266,7 +266,9 @@ async function runRadioss(c: FemCase, dir: string, log: Log, regenerate: boolean
   await run(r.starter, ["-i", `${deck.name}_0000.rad`, "-np", "1", "-nt", "1"], dir, "log.starter", log, env);
   const out0 = existsSync(join(dir, `${deck.name}_0000.out`)) ? readFileSync(join(dir, `${deck.name}_0000.out`), "utf8") : "";
   const nerr = /(\d+)\s+ERROR\(S\)/.exec(out0);
-  if (!/NORMAL TERMINATION/i.test(out0) || !nerr || Number(nerr[1]) > 0) throw new Error(`Starter do OpenRadioss com erros:\n${tail(join(dir, `${deck.name}_0000.out`), 40) || tail(join(dir, "log.starter"), 40)}`);
+  // «TERMINATION WITH WARNING» com 0 erros é uma terminação válida: os avisos passam para o utilizador
+  if (!/(NORMAL TERMINATION|TERMINATION WITH WARNING)/i.test(out0) || !nerr || Number(nerr[1]) > 0) throw new Error(`Starter do OpenRadioss com erros:\n${tail(join(dir, `${deck.name}_0000.out`), 40) || tail(join(dir, "log.starter"), 40)}`);
+  for (const w of new Set([...out0.matchAll(/WARNING ID :\s*\d+\r?\n\*\* (.+?)\r?\nDESCRIPTION :[^\n]*\n((?:[^\n]*\S[^\n]*\n)+)/g)].map((m) => `${m[1].trim()}: ${m[2].replace(/\s+/g, " ").trim()}`))) warnings.push(`OpenRadioss (starter) — ${w}`);
   await run(r.engine, ["-i", `${deck.name}_0001.rad`, "-nt", "1"], dir, "log.engine", log, env);
   const out1 = existsSync(join(dir, `${deck.name}_0001.out`)) ? readFileSync(join(dir, `${deck.name}_0001.out`), "utf8") : "";
   if (!/NORMAL TERMINATION/i.test(out1)) throw new Error(`Engine do OpenRadioss não terminou normalmente:\n${tail(join(dir, `${deck.name}_0001.out`), 40)}`);

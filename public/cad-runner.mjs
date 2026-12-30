@@ -5533,7 +5533,7 @@ function radiossDeck(c, m) {
 		const jc = m.models?.johnsonCook;
 		if (jc) {
 			if (jc.m > 0) warnings.push(`OpenRadioss: Johnson-Cook de ${m.name} com m = ${jc.m}: sem ρ·cp no cartão (aquecimento adiabático não modelado), o amolecimento térmico só atua se a temperatura for imposta`);
-			S.push(`/MAT/PLAS_JOHNS/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho, "#                  E                  nu     Iflag", `${F(m.E / 1e3)}${F(m.nu)}${I(0)}`, "#                  a                   b                   n           EPS_p_max            SIG_max0", `${F(jc.A / 1e3)}${F(jc.B / 1e3)}${F(jc.n)}${F(0)}${F(0)}`, "#                  c           EPS_DOT_0       ICC   Fsmooth               F_cut               Chard", `${F(jc.C)}${F(jc.epsDot0 * .001)}${I(0)}${I(0)}${F(0)}${F(0)}`, "#                  m              T_melt              rhoC_p                 T_r", `${F(jc.m)}${F(jc.Tmelt)}${F(0)}${F(jc.Troom)}`);
+			S.push(`/MAT/PLAS_JOHNS/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho, "#                  E                  nu     Iflag", `${F(m.E / 1e3)}${F(m.nu)}${I(0)}`, "#                  a                   b                   n           EPS_p_max            SIG_max0", `${F(jc.A / 1e3)}${F(jc.B / 1e3)}${F(jc.n)}${F(0)}${F(0)}`, "#                  c           EPS_DOT_0       ICC   Fsmooth               F_cut               Chard", `${F(jc.C)}${F(jc.epsDot0 * .001)}${I(0)}${I(jc.C > 0 ? 1 : 0)}${F(jc.C > 0 ? 10 : 0)}${F(0)}`, "#                  m              T_melt              rhoC_p                 T_r", `${F(jc.m)}${F(jc.Tmelt)}${F(0)}${F(jc.Troom)}`);
 			return;
 		}
 		if (!(m.yield > 0)) throw new Error(`Plasticidade: o material ${m.name} não tem tensão de cedência`);
@@ -5548,7 +5548,6 @@ function radiossDeck(c, m) {
 		const Et = m.tangent ?? 0, Hp = m.E * Et / (m.E - Et);
 		S.push(`/MAT/PLAS_JOHNS/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho, "#                  E                  nu     Iflag", `${F(m.E / 1e3)}${F(m.nu)}${I(0)}`, "#                  a                   b                   n           EPS_p_max            SIG_max0", `${F(m.yield / 1e3)}${F(Hp / 1e3)}${F(1)}${F(0)}${F(0)}`, "#                  c           EPS_DOT_0       ICC   Fsmooth               F_cut               Chard", `${F(0)}${F(0)}${I(0)}${I(0)}${F(0)}${F(0)}`, "#                  m              T_melt              rhoC_p                 T_r", `${F(0)}${F(0)}${F(0)}${F(0)}`);
 	});
-	let failing = false;
 	bodies.forEach((b, k) => {
 		const f = b.mat.models?.failure;
 		if (!f) return;
@@ -5558,7 +5557,6 @@ function radiossDeck(c, m) {
 			return;
 		}
 		if (f.type !== "maxStress" && !plastic) warnings.push(`OpenRadioss: o critério ${lbl} acumula dano com a deformação plástica — sem plasticidade nunca rompe (ative a plasticidade)`);
-		failing = true;
 		const id = k + 1, so = f.erode ? 1 : 2, r = f.rows[0] ?? [];
 		if (f.type === "johnson") S.push(`/FAIL/JOHNSON/${id}`, "#                 D1                  D2                  D3                  D4                  D5", [
 			0,
@@ -5795,7 +5793,6 @@ function radiossDeck(c, m) {
 		"/PRINT/-1000",
 		"/TFILE/4",
 		F(T / 200),
-		...failing ? ["/ANIM/ELEM/FAIL"] : [],
 		...D.massScaling ? [
 			"/DT/NODA/CST/0",
 			"#             Tscale               Tmin",
@@ -7057,7 +7054,8 @@ async function runRadioss(c, dir, log, regenerate) {
 	], dir, "log.starter", log, env);
 	const out0 = existsSync(join(dir, `${deck.name}_0000.out`)) ? readFileSync(join(dir, `${deck.name}_0000.out`), "utf8") : "";
 	const nerr = /(\d+)\s+ERROR\(S\)/.exec(out0);
-	if (!/NORMAL TERMINATION/i.test(out0) || !nerr || Number(nerr[1]) > 0) throw new Error(`Starter do OpenRadioss com erros:\n${tail(join(dir, `${deck.name}_0000.out`), 40) || tail(join(dir, "log.starter"), 40)}`);
+	if (!/(NORMAL TERMINATION|TERMINATION WITH WARNING)/i.test(out0) || !nerr || Number(nerr[1]) > 0) throw new Error(`Starter do OpenRadioss com erros:\n${tail(join(dir, `${deck.name}_0000.out`), 40) || tail(join(dir, "log.starter"), 40)}`);
+	for (const w of new Set([...out0.matchAll(/WARNING ID :\s*\d+\r?\n\*\* (.+?)\r?\nDESCRIPTION :[^\n]*\n((?:[^\n]*\S[^\n]*\n)+)/g)].map((m) => `${m[1].trim()}: ${m[2].replace(/\s+/g, " ").trim()}`))) warnings.push(`OpenRadioss (starter) — ${w}`);
 	await run(r.engine, [
 		"-i",
 		`${deck.name}_0001.rad`,
