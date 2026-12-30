@@ -48,7 +48,9 @@ export interface MeshGeo { solids: TopoDS_Shape[]; faces: TopoDS_Shape[]; edges:
 export function readme(c: SimCase): string {
   const steps = c.physics === "fem"
     ? c.solver === "code_aster"
-      ? ["gmsh mesh.geo -3 -o mesh.msh", "(o agente local escreve mesh.mail, job.comm e job.export a partir de mesh.msh e case.json)", "run_aster job.export", "Resultados: job.rmed (ParaView/SALOME) e tabelas *.tab"]
+      ? [`gmsh mesh.geo ${c.shell ? "-2" : "-3"} -o mesh.msh`, "(o agente local escreve mesh.mail, job.comm e job.export a partir de mesh.msh e case.json)", "run_aster job.export", "Resultados: job.rmed (ParaView/SALOME) e tabelas *.tab"]
+      : c.solver === "openradioss"
+      ? ["gmsh mesh.geo -3 -o mesh.msh", "(o agente local escreve galcad_0000.rad (Starter) e galcad_0001.rad (Engine) a partir de mesh.msh e case.json; unidades kg, mm, ms)", "starter_… -i galcad_0000.rad -np 1 -nt 1", "engine_… -i galcad_0001.rad -nt 1", "anim_to_vtk galcadA001 > galcadA001.vtk e th_to_csv galcadT01", "Resultados: galcad_0000.out / galcad_0001.out (listagens), VTK (ParaView) e galcadT01.csv (energias)"]
       : [`gmsh mesh.geo ${c.shell ? "-2" : "-3"} -o mesh.msh`, "(o agente local escreve job.inp a partir de mesh.msh e case.json)", "ccx job", "Resultados: job.frd (ParaView/CGX) e job.dat"]
     : c.solver === "openfoam"
       ? ["sh Allrun   (blockMesh, surfaceFeatureExtract, snappyHexMesh, checkMesh, simpleFoam — com o ambiente do OpenFOAM carregado)", "Resultados: último tempo; paraFoam ou foamToVTK"]

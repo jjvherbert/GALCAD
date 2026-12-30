@@ -1,7 +1,7 @@
 // Estudos: caso FEM de uma peça (apoios, cargas, malha e hipóteses).
 import { type FemStudy, type LoadCsys, loadEdges, loadFaces, plasticCurveErrors, staticIncrements, hasCreep, creepIncrements } from "../doc/study.ts";
 import { evalParam } from "../doc/variables.ts";
-import { modelsSummary, validateModels } from "../doc/material-model.ts";
+import { HARDENING_LABEL, HYPER_LABELS, type MaterialModels, modelsSummary, validateModels } from "../doc/material-model.ts";
 import { exprIdentifiers } from "../doc/expr.ts";
 import { pl } from "../doc/plural.ts";
 import { contactUsed } from "../doc/contact.ts";
@@ -19,6 +19,17 @@ import { type MeshGeo, bodyOf, caseFaces, shellOf, tagsOf, n3 } from "./sim-comm
 import { orthoPlyError } from "../sim/laminate.ts";
 import { compoundConflicts, planCompounds } from "../sim/virtual-topology.ts";
 import { vtTopo } from "./sim-vt.ts";
+
+/** Lei do material que o solver aplica de facto (undefined = elástico linear). */
+export function materialPhrase(solver: string, mm: MaterialModels | undefined, plasticity: boolean, multilinear: boolean): string | undefined {
+  if (solver === "calculix" && mm?.hyperelastic) return `material hiperelástico (${HYPER_LABELS[mm.hyperelastic.model]})`;
+  if (solver === "openradioss" && mm?.foam) return "espuma (LAW70, curvas tensão–deformação por velocidade)";
+  if (!plasticity) return undefined;
+  if (solver === "calculix" && mm?.deformation) return "plasticidade por deformação (Ramberg-Osgood)";
+  if (solver === "calculix" && mm?.plastic) return `material elastoplástico (von Mises, encruamento ${HARDENING_LABEL[mm.plastic.hardening]}${mm.plastic.cyclic ? " cíclico" : ""}, tabela σ–εp verdadeira)`;
+  if (solver === "openradioss" && mm?.johnsonCook) return "material elastoplástico (Johnson-Cook)";
+  return `material elastoplástico (von Mises, encruamento isotrópico ${multilinear ? "multilinear, curva σ–εp verdadeira" : "bilinear"})`;
+}
 
 const FEM_HYP: Record<FemStudy["analysis"], string> = {
   static: "Estática linear: pequenos deslocamentos e deformações, material elástico linear isotrópico, sem contacto",
@@ -446,7 +457,9 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
   const m = s.material;
   const modelErr = validateModels(m.models)[0];
   if (modelErr) throw new Error(`Material ${m.name}: ${modelErr}`);
-  const ownPlastic = !!(m.models?.plastic || m.models?.deformation || m.models?.hyperelastic);
+  // leis próprias que substituem σy/Et/curva — só as que o solver escolhido aplica (code_aster ignora todas)
+  const solver = s.solver ?? "calculix", mm = m.models;
+  const ownPlastic = solver === "calculix" ? !!(mm?.plastic || mm?.deformation || mm?.hyperelastic) : solver === "openradioss" ? !!(mm?.johnsonCook || mm?.foam) : false;
   if (nl?.plasticity && !ownPlastic && !(m.yield! > 0)) throw new Error("Plasticidade: indique a tensão de cedência do material");
   const curve = nl?.plasticity && !ownPlastic ? m.plasticCurve : undefined;
   if (curve?.length) { const e = plasticCurveErrors(m); if (e.length) throw new Error(`Plasticidade: ${e[0]}`); }
@@ -481,10 +494,11 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
     if (s.solver === "code_aster" && d.scheme === "explicit") report.warnings.push("code_aster explícito (DIFF_CENT): lento e só com integração completa — para impacto use o CalculiX (ou o OpenRadioss)");
   }
   const LOAD_NAME = { step: "degrau", ramp: "rampa", halfsine: "meio seno", sine: "seno" } as const;
+  const matHyp = materialPhrase(solver, mm, !!nl?.plasticity, !!curve?.length);
   const analysisHyp = dynamic
-    ? `${nl?.plasticity ? FEM_HYP.dynamic.replace("Dinâmica transitória linear", "Dinâmica transitória").replace("material elástico linear", `material elastoplástico (von Mises, encruamento isotrópico ${curve?.length ? "multilinear" : "bilinear"})`) : FEM_HYP.dynamic}; ${dynamic.scheme === "implicit" ? "integração implícita (CalculiX: α-HHT, α = −0,05; code_aster: Newmark, aceleração média)" : "integração explícita (diferenças centrais, massa diagonal, passo abaixo do limite de estabilidade)"}; ${dynamic.duration} s${dynamic.dt ? `, passo ${dynamic.dt} s` : ", passo estável da malha"}; carga em ${LOAD_NAME[s.dynamic?.load ?? "step"]}; ${dynamic.alpha || dynamic.beta ? `amortecimento de Rayleigh α = ${dynamic.alpha} 1/s, β = ${dynamic.beta} s` : "sem amortecimento físico"}`
-    : !nl ? FEM_HYP[s.analysis]
-    : `Estática não linear (${[nl.geometry && `grandes deslocamentos e rotações${nl.plasticity && !s.nonlinear?.geometry ? " (sempre ligados com plasticidade)" : ""}`, nl.plasticity && `plasticidade de von Mises com encruamento isotrópico ${curve?.length ? "multilinear" : "bilinear"}, curva em tensão e deformação plástica verdadeiras`, nl.creep && `fluência de Norton (ε̇ = A·σⁿ·tᵐ) com a carga mantida ${fmtTime(nl.creep.time)} ${s.solver === "code_aster" ? "(code_aster: LEMAITRE com 1/M = 0)" : `num 2.º passo *VISCO (CETOL ${nl.creep.cetol})`}`].filter(Boolean).join("; ")}), carga aplicada em ${nl.increments}+ incrementos, cargas de direção fixa, sem contacto`;
+    ? `${matHyp ? FEM_HYP.dynamic.replace("Dinâmica transitória linear", "Dinâmica transitória").replace("material elástico linear", matHyp) : FEM_HYP.dynamic}; ${dynamic.scheme === "implicit" ? "integração implícita (CalculiX: α-HHT, α = −0,05; code_aster: Newmark, aceleração média)" : "integração explícita (diferenças centrais, massa diagonal, passo abaixo do limite de estabilidade)"}; ${dynamic.duration} s${dynamic.dt ? `, passo ${dynamic.dt} s` : ", passo estável da malha"}; carga em ${LOAD_NAME[s.dynamic?.load ?? "step"]}; ${dynamic.alpha || dynamic.beta ? `amortecimento de Rayleigh α = ${dynamic.alpha} 1/s, β = ${dynamic.beta} s` : "sem amortecimento físico"}`
+    : !nl ? (matHyp && s.analysis === "static" ? FEM_HYP.static.replace("Estática linear", "Estática").replace("material elástico linear isotrópico", matHyp) : FEM_HYP[s.analysis])
+    : `Estática não linear (${[nl.geometry && `grandes deslocamentos e rotações${nl.plasticity && !s.nonlinear?.geometry ? " (sempre ligados com plasticidade)" : ""}`, matHyp, nl.creep && `fluência de Norton (ε̇ = A·σⁿ·tᵐ) com a carga mantida ${fmtTime(nl.creep.time)} ${s.solver === "code_aster" ? "(code_aster: LEMAITRE com 1/M = 0)" : `num 2.º passo *VISCO (CETOL ${nl.creep.cetol})`}`].filter(Boolean).join("; ")}), carga aplicada em ${nl.increments}+ incrementos, cargas de direção fixa, sem contacto`;
   return {
     format: "cadp-sim-case", version: 1, physics: "fem", solver: s.solver ?? "calculix", title: s.name, analysis: s.analysis, modes: s.modes ?? 6, nonlinear: nl, dynamic, ...(stepIdx.size ? { steps: s.steps!.map((st, k) => st.name || `Passo ${k + 1}`) } : {}), probes: probes.length ? probes : undefined,
     ...(shell ? { shell } : {}), ...(solidLaminate ? { solidLaminate } : {}), material: s.material, groups, ...(Object.keys(edgeGroups).length ? { edgeGroups, edgeLength } : {}), faces, loads, bbox: box,
