@@ -331,7 +331,7 @@ Depois: P2 (ZZ → fadiga → relatórios FEM automáticos) → F5f…F5k → F8
 - Decididas (Juan, dez. 2026):
   - **C10g pontes de material** entra depois do C10d (`feat/fem-material-bridges` · Opus), um solver de cada vez e só o que cada um aceita:
     1. CalculiX: fluência (`*CREEP`/`*VISCO`) e ajuste dos parâmetros hiperelásticos a curvas de ensaio — **feito (#351)**;
-    2. code_aster: dano e fluência — **fluência feita** (`LEMAITRE` com 1/M = 0, verificada no code_aster real); falta o dano;
+    2. code_aster: dano e fluência — **feito** — fluência (`LEMAITRE` com 1/M = 0) e início de rotura (dano desacoplado depois da análise, sem erosão), ambos verificados no code_aster real;
     3. OpenRadioss: espumas e rotura.
   - **C9b fechado.** A malha ao vivo (#131–#133, #222) fica como está.
   - **C7b (rosca modelada) não entra agora.** Fica na lista de ideias; a rosca cosmética continua.

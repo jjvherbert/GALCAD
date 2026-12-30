@@ -495,7 +495,7 @@ button.mat-pick { border: 0; background: none; }
 .mat-table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .mat-table th { position: sticky; top: 0; background: var(--panel); font-weight: 500; color: var(--muted); text-align: left; padding: 3px 4px; white-space: nowrap; border-bottom: 1px solid var(--line); cursor: help; }
 .mat-table td { padding: 2px 3px; }
-.mat-table input { width: 84px; min-width: 0; padding: 3px 6px; font: inherit; }
+.mat-table input { width: 56px; min-width: 0; padding: 3px 4px; font: inherit; }
 .mat-table input.bad { border-color: var(--bad); }
 .mat-table-tools { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 4px; }
 .mat-table-tools small { flex: 1 1 100%; font-size: 11px; }

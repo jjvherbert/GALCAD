@@ -274,7 +274,21 @@ Referência do ciclo (J2, deformação logarítmica, Et = E·H/(E + H)): no fim 
 
 - O teste passa pelo caminho completo da app (estudo → caso → deck → code_aster → leitura) e confere também o último instante do histórico e, se existir, um ponto a meio (400 s < t < 600 s, tolerância 3 %). Correu 102 instantes em cerca de 100 s.
 - Testes: `tests/aster-solver.test.ts` («code_aster: fluência de Norton…», salta sem `CAD_ASTER`/`CAD_GMSH`), `tests/aster.test.ts` (deck `LEMAITRE`) e `tests/creep.test.ts` (matriz de capacidades).
-- Não verificado / fora: fluência com tempo (m ≠ 0), com temperatura, com plasticidade, com grandes deslocamentos, em cascas e vigas, com contacto e com vários passos de carga (tudo bloqueado ou não oferecido); dano no code_aster (ainda não feito).
+- Não verificado / fora: fluência com tempo (m ≠ 0), com temperatura, com plasticidade, com grandes deslocamentos, em cascas e vigas, com contacto e com vários passos de carga (tudo bloqueado ou não oferecido); dano no code_aster (secção seguinte).
+
+## Início de rotura (code_aster)
+
+**O que mudou.** Na estática de sólidos com um só corpo, o code_aster passa a calcular o dano do critério de rotura do material, depois da análise e sem acoplamento (como o «damage initiation» do Abaqus): não há erosão nem amolecimento, D ≥ 1 marca só onde a rotura começaria. Critérios dúcteis (Johnson-Cook, tabela εf(η), biquadrático): D = Σ Δεp/εf(η) nos nós, com η = σm/σeq em cada instante; precisam de plasticidade e não correm com fluência (o V1 das variáveis internas seria a deformação viscosa). Johnson-Cook usa D1–D3; D4 (taxa) e D5 (temperatura) são ignorados com aviso. Tensão máxima: D = máximo no histórico de σ1/σmax, também sem plasticidade. Hashin e Puck continuam só guardados. O resultado ganha o campo «Dano (início de rotura)», a métrica «Dano máx.» (com «— início de rotura» quando D ≥ 1) e uma linha nas hipóteses. A verificação do modelo explica, por critério, quando o code_aster o calcula e remete para o OpenRadioss quem quiser retirar elementos.
+
+**Caso.** Gmsh 4.15.2 e code_aster 18.1.11 locais, 2026-12-30.
+
+| Caso | Grandeza | MEF | Referência | Erro | Tolerância |
+|---|---|---|---|---|---|
+| Barra 100 mm no GALCAD (tetraedros quadráticos de 5 mm, simetria em 3 faces, ux = 3 mm na ponta em 6 incrementos, S235 com plasticidade), Johnson-Cook D1 = 0,01, D2 = 0,02, D3 = −1 | D nó a nó | máx. 1,1572 | εp/εf(1/3), com εf(1/3) = 0,02433 e εp máx. = 0,02816 → 1,1572 | 1,3·10⁻⁷ (absoluto, pior nó) | 2 % de D máx. |
+
+- Em tração uniaxial η = 1/3 em toda a barra, por isso D tem de ser εp/εf(1/3) em cada nó; εf foi escolhido baixo para D passar 1 e o resumo marcar o início de rotura. O teste também confere o aviso do caso.
+- Testes: `tests/aster-solver.test.ts` («code_aster: dano Johnson-Cook…», salta sem `CAD_ASTER`/`CAD_GMSH`), `tests/aster.test.ts` (εf de cada critério, σ1, acumulação do dano, quando o dano é calculado e os avisos) e `tests/plasticity.test.ts` (verificação do modelo).
+- Não verificado com o solver real: tabela εf(η), biquadrático e tensão máxima (só testes unitários); estados com η a variar (corte, entalhes). Fora: dano em cascas, montagens, modal e outras análises, com fluência; dano acoplado ou com erosão no code_aster.
 
 ## Ajuste hiperelástico a ensaios
 
@@ -355,7 +369,7 @@ Verificado com o OpenRadioss real (instalação local na máquina de desenvolvim
   - Escala de massa: massa acrescentada 0,0772 kg (49,6 % de 0,1558 kg), Δt = 1,000·10⁻⁶ s imposto, erro de energia 0,0 %, ponta 1,0000 mm. Aceita massa acrescentada > 1 % e o aviso.
   - Impacto com contacto `/INTER/TYPE7` (`tests/sim-assembly.test.ts`): o contacto começa ≈ 1,6 ms; topo da base a −0,687 mm no fim, aceita (−1,05; −0,1) mm.
 - Tolerâncias: os testes de deck comparam texto e números lidos (igualdade ou erro relativo ≤ 10⁻⁹); os reais as faixas acima.
-- Não verificado: energia de hourglass e de contacto do T01 com um ficheiro real (a instalação local não tem `th_to_csv`; o leitor só foi testado com CSV sintético); `/FAIL/TAB1`, `/FAIL/BIQUAD` e `/FAIL/TBUTCHER` só no deck, não com o solver; nenhum caso de impacto de referência publicado (ex.: barra de Taylor, perfuração de placa); a regularização é só um aviso, não corrige εf; o CalculiX não tem dano nem eliminação de elementos (a rotura é ignorada com aviso); code_aster idem.
+- Não verificado: energia de hourglass e de contacto do T01 com um ficheiro real (a instalação local não tem `th_to_csv`; o leitor só foi testado com CSV sintético); `/FAIL/TAB1`, `/FAIL/BIQUAD` e `/FAIL/TBUTCHER` só no deck, não com o solver; nenhum caso de impacto de referência publicado (ex.: barra de Taylor, perfuração de placa); a regularização é só um aviso, não corrige εf; o CalculiX não tem dano nem eliminação de elementos (a rotura é ignorada com aviso); o code_aster só calcula o início de rotura, sem erosão (ver «Início de rotura (code_aster)»).
 
 ## O que falta para "uso profissional"
 

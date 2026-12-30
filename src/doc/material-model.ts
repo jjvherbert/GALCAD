@@ -39,7 +39,8 @@ export interface ConductivityModel extends TableBlock { type: "iso" | "ortho" }
 export interface MaterialOrientation { type: "rect" | "cyl"; a: V3t; b: V3t }
 
 /**
- * Critério de rotura e dano (só o OpenRadioss o exporta, como /FAIL; o CalculiX 2.23 não tem dano nem erosão).
+ * Critério de rotura e dano (o OpenRadioss exporta-o como /FAIL, com erosão; o code_aster calcula-o depois da análise
+ * como indicador de início de rotura, sem erosão; o CalculiX 2.23 não tem dano nem erosão).
  * johnson, tab (εf em função da triaxialidade η), biquad e maxStress aplicam-se a sólidos isotrópicos;
  * hashin e puck são critérios de compósitos (cascas laminadas) e ficam só guardados.
  */

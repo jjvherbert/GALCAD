@@ -230,14 +230,21 @@ function checkFem(s: FemStudy, assembly: boolean, names?: TopoNames): CheckItem[
     if (layers < 2) add("aviso", "mesh", "C3D8R com menos de 2 camadas na espessura: risco de hourglass (modos de energia nula) — use ≥ 4 camadas, C3D8I ou C3D20R");
     else if (layers < 4) add("info", "mesh", `C3D8R com ${layers} camadas: a flexão sai mole de mais (≈ +18 % com 2 camadas na consola de teste) — use ≥ 4 camadas, C3D8I ou C3D20R`);
   }
-  // rotura: só o OpenRadioss a exporta; a deformação de rotura depende do tamanho do elemento (regularização)
+  // rotura: o OpenRadioss exporta-a (com erosão), o code_aster calcula o início de rotura na estática; a deformação de rotura depende do tamanho do elemento (regularização)
   const seen = new Set<string>();
   for (const x of mats) {
     const f = x.models?.failure;
     if (!f || seen.has(x.name)) continue;
     seen.add(x.name);
     const lbl = FAILURE_LABEL[f.type] ?? f.type;
-    if (solver !== "openradioss") add("aviso", "material", `Material ${x.name}: rotura ${lbl} ignorada — o ${SOLVER} não tem dano dúctil nem eliminação de elementos; use o OpenRadioss (dinâmica explícita)`);
+    if (solver === "code_aster" && failureExported(f.type)) {
+      const ductile = f.type !== "maxStress";
+      if (s.analysis !== "static" || s.shell || assembly) add("aviso", "material", `Material ${x.name}: rotura ${lbl} só guardada — o code_aster aqui só calcula o dano na estática de sólidos com um corpo`);
+      else if (ductile && (!s.nonlinear?.plasticity || s.nonlinear.creep)) add("aviso", "material", `Material ${x.name}: rotura ${lbl} sem plasticidade não acumula dano — ative a plasticidade (sem fluência)`);
+      else add("info", "material", `Material ${x.name}: rotura ${lbl} calculada depois da análise como indicador de início de rotura (D ≥ 1), sem erosão — para retirar elementos use o OpenRadioss`);
+      continue;
+    }
+    if (solver !== "openradioss") add("aviso", "material", `Material ${x.name}: rotura ${lbl} ignorada — o ${SOLVER} não tem dano dúctil nem eliminação de elementos; use o OpenRadioss (dinâmica explícita) ou, para o início de rotura na estática, o code_aster`);
     else if (!failureExported(f.type)) add("aviso", "material", `Material ${x.name}: rotura ${lbl} só guardada — aqui o OpenRadioss só tem sólidos isótropos, sem laminado`);
     else if (!f.lc) add("info", "material", `Material ${x.name}: rotura sem tamanho de calibração lc — não dá para confirmar que a malha é comparável à da calibração`);
     else if (size && (size / f.lc > 2 || size / f.lc < 0.5)) add("aviso", "material", `Material ${x.name}: elemento ≈ ${size} mm e rotura calibrada com lc = ${f.lc} mm — a deformação de rotura depende do tamanho do elemento; aproxime a malha de lc ou recalibre`);

@@ -159,6 +159,14 @@ test("Verificação: rotura ignorada fora do OpenRadioss, regularização pelo l
   s.mesh.order = 1;
   const msg = () => checkStudy(s).map((i) => `${i.level}: ${i.text}`);
   assert.ok(msg().some((t) => /^aviso: Material .*rotura Johnson-Cook ignorada — o CalculiX/.test(t)));
+  s.solver = "code_aster";
+  assert.ok(msg().some((t) => /^aviso: Material .*rotura Johnson-Cook sem plasticidade não acumula dano/.test(t)));
+  s.nonlinear = { plasticity: true, increments: 4 };
+  assert.ok(msg().some((t) => /^info: Material .*rotura Johnson-Cook calculada depois da análise .*sem erosão/.test(t)));
+  s.analysis = "modal";
+  assert.ok(msg().some((t) => /^aviso: Material .*rotura Johnson-Cook só guardada/.test(t)));
+  s.analysis = "static";
+  s.nonlinear = undefined;
   s.solver = "openradioss";
   s.analysis = "dynamic";
   s.dynamic = { ...s.dynamic, scheme: "explicit", duration: "1e-3" } as typeof s.dynamic;

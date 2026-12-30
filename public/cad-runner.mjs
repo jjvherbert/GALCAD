@@ -3540,6 +3540,23 @@ function femResultFrom(c, m, blocks, d) {
 				}
 			}
 			plasticOut();
+			const db = lastOf("DANO");
+			if (db) {
+				const d = field(db, (v) => v[0]);
+				fields.push({
+					name: "Dano (início de rotura)",
+					unit: "",
+					values: d
+				});
+				const dm = max(d);
+				summary.push(["Dano máx.", `${dm.toFixed(3)}${dm >= 1 ? " — início de rotura" : ""}`]);
+				metrics.push({
+					key: "dmg",
+					label: "Dano máx.",
+					unit: "",
+					value: dm
+				});
+			}
 			summary.unshift(["Deslocamento máx.", `${max(U).toFixed(4)} mm`]);
 			metrics.unshift({
 				key: "umax",
@@ -6413,10 +6430,14 @@ function asterCase(c, m) {
 	const coque = shell ? `COQUE=_F(GROUP_MA='SOLID', EPAIS=${num(shell.thickness)}, VECTEUR=(1., 0., 0.))` : "";
 	if (dis.length || coque) C.push(`CARA = AFFE_CARA_ELEM(MODELE=MO, ${[dis.length && `DISCRET=(${dis.join(", ")})`, coque].filter(Boolean).join(", ")})`);
 	const cara = discrete.length || shell ? " CARA_ELEM=CARA," : "";
+	const dmg = damageModel(c);
+	const fail = mat.models?.failure;
+	if (fail && !dmg) warnings.push(`code_aster: o critério de rotura ${FAILURE_LABEL[fail.type]} de ${mat.name} fica só guardado — ${fail.type === "hashin" || fail.type === "puck" ? "é um critério de compósitos" : c.analysis !== "static" || shell || c.bodies?.length ? "o dano só é calculado na estática de sólidos com um corpo" : "sem plasticidade (ou com fluência) a deformação plástica não acumula dano"}`);
+	if (dmg) warnings.push(`code_aster: dano ${FAILURE_LABEL[dmg.type]} calculado depois da análise (início de rotura, D ≥ 1) — sem erosão nem amolecimento${dmg.type === "johnson" && (dmg.rows[0][3] || dmg.rows[0][4]) ? "; D4 (taxa) e D5 (temperatura) ignorados" : ""}${dmg.rows.length > 1 && dmg.type !== "tab" ? "; usa só a primeira linha da tabela" : ""}`);
 	for (const x of c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]) if (hasModels(creep ? {
-		...x.models,
+		...withoutFailure(x.models),
 		creep: void 0
-	} : x.models)) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(x.models)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
+	} : withoutFailure(x.models))) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(x.models)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
 	const trac = plas && (c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]).some((x) => x.plasticCurve?.length);
 	const material = (name, m2) => {
 		if (plas && !(m2.yield > 0)) throw new Error(`Plasticidade: o material ${m2.name} não tem tensão de cedência`);
@@ -6692,16 +6713,93 @@ function asterResult(c, m, t, nodeOrder) {
 			Number(r.DZ)
 		]
 	})).filter((r) => r.f.every(Number.isFinite) && !(c.nonlinear && r.time === 0));
+	const dmg = damageModel(c);
+	if (dmg) blocks.push(...damageBlocks(dmg, blocks.filter((b) => b.name === "STRESS"), blocks.filter((b) => b.name === "PE")));
 	const res = femResultFrom(c, m, blocks, {
 		frequencies,
 		buckling: [],
 		reactions: reactionHistory.length ? [reactionHistory.at(-1).f] : [],
 		reactionHistory
 	});
+	if (dmg) res.hypotheses.push(dmg.type === "maxStress" ? `Dano de tensão máxima: D = máx. no histórico de σ1/σmax (σmax = ${dmg.rows[0][0]} MPa), calculado depois da análise` : `Dano dúctil ${FAILURE_LABEL[dmg.type]} sem acoplamento: D = Σ Δεp/εf(η), η = σm/σeq nos nós, calculado depois da análise — indica o início de rotura (D ≥ 1), sem erosão nem amolecimento`);
 	return {
 		...res,
 		hypotheses: [...res.hypotheses, "Calculado com o code_aster (EDF, GPL-3.0); adaptador verificado com o code_aster 18.1 nos casos analíticos de referência (consola, pressão, modal, plasticidade uniaxial, elástica, montagem colada, placa em casca)"]
 	};
+}
+/** Critério de rotura que este adaptador pós-processa (estática de sólidos, um corpo; dúcteis só com plasticidade sem fluência). */
+function damageModel(c) {
+	const f = c.material.models?.failure;
+	if (!f?.rows?.length || c.analysis !== "static" || c.shell || c.bodies?.length) return void 0;
+	if (f.type === "maxStress") return f;
+	if (f.type === "hashin" || f.type === "puck") return void 0;
+	return c.nonlinear?.plasticity && !c.nonlinear.creep ? f : void 0;
+}
+/** Maior tensão principal de [xx, yy, zz, xy, yz, xz] (valores próprios analíticos da matriz simétrica). */
+function principalMax(s) {
+	const [xx, yy, zz, xy, yz, xz] = s;
+	const p1 = xy * xy + yz * yz + xz * xz;
+	if (p1 === 0) return Math.max(xx, yy, zz);
+	const q = (xx + yy + zz) / 3;
+	const p = Math.sqrt(((xx - q) ** 2 + (yy - q) ** 2 + (zz - q) ** 2 + 2 * p1) / 6);
+	if (p === 0) return q;
+	const a = (xx - q) / p, b = (yy - q) / p, d = (zz - q) / p, e = xy / p, f = yz / p, g = xz / p;
+	const r = Math.min(1, Math.max(-1, (a * (b * d - f * f) - e * (e * d - f * g) + g * (e * f - b * g)) / 2));
+	return q + 2 * p * Math.cos(Math.acos(r) / 3);
+}
+/** Deformação de rotura εf em função da triaxialidade η (primeira linha da tabela; tab interpola entre linhas). */
+function fractureStrain(f, eta) {
+	const r = f.rows[0];
+	if (f.type === "johnson") return r[0] + r[1] * Math.exp(r[2] * eta);
+	const pts = f.type === "tab" ? f.rows.map((x) => [x[0], x[1]]).sort((x, y) => x[0] - y[0]) : [
+		[-1 / 3, r[0]],
+		[0, r[1]],
+		[1 / 3, r[2]],
+		[1 / Math.sqrt(3), r[3]],
+		[2 / 3, r[4]]
+	];
+	if (eta <= pts[0][0]) return pts[0][1];
+	for (let i = 1; i < pts.length; i++) if (eta <= pts[i][0]) {
+		const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+		return x1 === x0 ? y1 : y0 + (y1 - y0) * (eta - x0) / (x1 - x0);
+	}
+	return pts.at(-1)[1];
+}
+/**
+* Dano nos nós, sem acoplamento (o "início de dano" do Abaqus): dúcteis D = Σ Δεp/εf(η) ao longo dos incrementos,
+* com η = σm/σeq; tensão máxima D = máx. de σ1/σmax. Devolve um bloco "DANO" (componente D) com o valor do último passo.
+*/
+function damageBlocks(f, sig, pe) {
+	if (!sig.length) return [];
+	const D = /* @__PURE__ */ new Map();
+	if (f.type === "maxStress") {
+		const smax = f.rows[0][0];
+		for (const b of sig) for (const [n, s] of b.data) D.set(n, Math.max(D.get(n) ?? 0, principalMax(s) / smax));
+	} else {
+		const peAt = new Map(pe.map((b) => [b.value, b]));
+		const prev = /* @__PURE__ */ new Map();
+		for (const b of sig) {
+			const p = peAt.get(b.value);
+			if (!p) continue;
+			for (const [n, s] of b.data) {
+				const v1 = p.data.get(n)?.[0];
+				if (v1 === void 0 || !Number.isFinite(v1)) continue;
+				const dp = Math.max(0, v1 - (prev.get(n) ?? 0));
+				prev.set(n, v1);
+				const [xx, yy, zz, xy, yz, xz] = s;
+				const sm = (xx + yy + zz) / 3;
+				const seq = Math.sqrt(.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) + 3 * (xy * xy + yz * yz + xz * xz));
+				const ef = fractureStrain(f, seq > 0 ? sm / seq : 0);
+				D.set(n, (D.get(n) ?? 0) + (dp > 0 && ef > 0 ? dp / ef : 0));
+			}
+		}
+	}
+	return D.size ? [{
+		name: "DANO",
+		value: sig.at(-1).value,
+		components: ["D"],
+		data: new Map([...D].map(([n, d]) => [n, [d]]))
+	}] : [];
 }
 // tools/cad-runner-fem.ts
 /** Confere os grupos da malha com as faces do CAD (centroide médio dos triângulos de cada grupo). */

@@ -507,7 +507,7 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
           </>)}
           <label class="check"><input type="checkbox" checked={!!fa.erode} onChange={(e) => put({ failure: { ...fa, erode: (e.target as HTMLInputElement).checked || undefined } })} /> Erosão: retirar os elementos rompidos</label>
           <p class="muted">{failureExported(fa.type)
-            ? "Só no OpenRadioss (explícito, /FAIL). O CalculiX não tem dano: avisa e ignora. Sem erosão, o elemento rompido perde só a tensão desviadora. A energia de rotura depende do tamanho do elemento: use malha próxima de lc."
+            ? "OpenRadioss: dano com /FAIL na dinâmica explícita. code_aster: só o início de rotura (D ≥ 1) na estática, calculado depois, sem erosão. O CalculiX ignora-o. No OpenRadioss, sem erosão, o elemento rompido perde só a tensão desviadora. A energia de rotura depende do tamanho do elemento: use malha próxima de lc."
             : "Critério de compósitos laminados. O GALCAD ainda não exporta cascas compósitas para nenhum solver: fica só guardado."}</p>
         </fieldset>
       )}
