@@ -318,7 +318,7 @@ A  C0 ─ C4                         (Sonnet)          ∥  B  C1a (Opus) → C1
 C  C2a → C2b → C3a → C5 (Opus) → C6, C3b (Sonnet)    ∥  C1b/C1c
 D  C9b → C9a (Opus) → C9c (Sonnet);  C8 (Opus)
 E  C7a (Sonnet) → C7b (Opus, opcional)               ∥  D
-F  C10a → C10e → C10b → C10c → C10d (feitos);  C10f em parte (#345, #346)
+F  C10a → C10e → C10b → C10c → C10d (feitos);  C10f em parte (#345, #346, #357)
    C10g (Opus): CalculiX → code_aster → OpenRadioss  ∥  resto do C10f (Sonnet)
 Depois: P2 (ZZ → fadiga → relatórios FEM automáticos) → F5f…F5k → F8 → T testes → I ideias → F7, F6
 ```
@@ -327,7 +327,7 @@ Depois: P2 (ZZ → fadiga → relatórios FEM automáticos) → F5f…F5k → F8
 
 **Decisões:**
 - Feita: partições (#124–#126), o que desbloqueia o C8.
-- Feito: C10a base de dados de materiais (#324); C10e catálogo de elementos do CalculiX, offset de casca e secções de viga (#328); C10b e C10c leis de material editáveis ao estilo do Abaqus, limitadas ao que o CalculiX aceita (#338); C10d rotura, dano e impacto no OpenRadioss (#347): critérios Johnson, tabelado εf(η), BIQUAD e tensão máxima com erosão opcional, contacto de impacto `/INTER/TYPE7`, escala de massa, gráfico de energias e verificações do passo crítico, massa acrescentada, erro de energia e hourglass. Verificado com o OpenRadioss real em #353 (Johnson-Cook, rotura com erosão, escala de massa, impacto); falta o formato real do `th_to_csv`. C10f em parte: materiais com fonte (S235JR, S355, 5083 H111, 6082 T6, Ti-6Al-4V, #345; 1.4301 e 1.4404, #346), ainda fora da biblioteca da app; faltam polímeros com fonte completa, compósitos e Johnson-Cook.
+- Feito: C10a base de dados de materiais (#324); C10e catálogo de elementos do CalculiX, offset de casca e secções de viga (#328); C10b e C10c leis de material editáveis ao estilo do Abaqus, limitadas ao que o CalculiX aceita (#338); C10d rotura, dano e impacto no OpenRadioss (#347): critérios Johnson, tabelado εf(η), BIQUAD e tensão máxima com erosão opcional, contacto de impacto `/INTER/TYPE7`, escala de massa, gráfico de energias e verificações do passo crítico, massa acrescentada, erro de energia e hourglass. Verificado com o OpenRadioss real em #353 (Johnson-Cook, rotura com erosão, escala de massa, impacto); falta o formato real do `th_to_csv`. C10f em parte: materiais com fonte (S235JR, S355, 5083 H111, 6082 T6, Ti-6Al-4V, #345; 1.4301 e 1.4404, #346), já na biblioteca da app (badge «com fonte»); Johnson-Cook também no CalculiX como curva `*PLASTIC` (#357). Em espera: polímeros (nenhuma ficha encontrada dá ν) e compósitos (as fichas HexPly 8552 dão E1, E2 e ν12 mas não G12, E3, ν13, ν23 — gravar E1 como E isotrópico engana; ramo local `feat/c10f-polymers-composites` parado até haver dados NCAMP ou do Juan).
 - Decididas (Juan, dez. 2026):
   - **C10g pontes de material** entra depois do C10d (`feat/fem-material-bridges` · Opus), um solver de cada vez e só o que cada um aceita:
     1. CalculiX: fluência (`*CREEP`/`*VISCO`) e ajuste dos parâmetros hiperelásticos a curvas de ensaio — **feito (#351)**;
