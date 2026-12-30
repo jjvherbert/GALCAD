@@ -9,7 +9,7 @@
 // Montagens: um GROUP_MA e um material por corpo; contacto colado por LIAISON_MAIL (nós da face
 // escrava presos ao volume do corpo mestre).
 // Unidades: mm, N, MPa, t, s (como no CalculiX).
-import { FAILURE_LABEL, type FailureModel, hasModels, modelsSummary, withoutFailure } from "../doc/material-model.ts";
+import { FAILURE_LABEL, type FailureModel, hasModels, modelsSummary, radiossOnlyLaws, withoutFailure, withoutRadiossLaws } from "../doc/material-model.ts";
 import { creepBlocker } from "./material-deck.ts";
 import { type FemCase, amplitudeIntegral, thermalFieldAt } from "./case.ts";
 import { safeAscii } from "./safe.ts";
@@ -279,7 +279,12 @@ export function asterCase(c: FemCase, m: Msh): AsterFiles {
   const fail = mat.models?.failure;
   if (fail && !dmg) warnings.push(`code_aster: o critério de rotura ${FAILURE_LABEL[fail.type]} de ${mat.name} fica só guardado — ${fail.type === "hashin" || fail.type === "puck" ? "é um critério de compósitos" : c.analysis !== "static" || shell || c.bodies?.length ? "o dano só é calculado na estática de sólidos com um corpo" : "sem plasticidade (ou com fluência) a deformação plástica não acumula dano"}`);
   if (dmg) warnings.push(`code_aster: dano ${FAILURE_LABEL[dmg.type]} calculado depois da análise (início de rotura, D ≥ 1) — sem erosão nem amolecimento${dmg.type === "johnson" && (dmg.rows[0][3] || dmg.rows[0][4]) ? "; D4 (taxa) e D5 (temperatura) ignorados" : ""}${dmg.rows.length > 1 && dmg.type !== "tab" ? "; usa só a primeira linha da tabela" : ""}`);
-  for (const x of c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]) if (hasModels(creep ? { ...withoutFailure(x.models), creep: undefined } : withoutFailure(x.models))) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(x.models)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
+  for (const x of c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]) {
+    const ro = radiossOnlyLaws(x.models);
+    if (ro) warnings.push(`code_aster: leis só do OpenRadioss ignoradas no material ${x.name} (${ro})`);
+    const rest = withoutRadiossLaws(withoutFailure(x.models));
+    if (hasModels(creep ? { ...rest, creep: undefined } : rest)) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(rest)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
+  }
   const trac = plas && (c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]).some((x) => x.plasticCurve?.length);
   const material = (name: string, m2: FemCase["material"]) => {
     if (plas && !(m2.yield! > 0)) throw new Error(`Plasticidade: o material ${m2.name} não tem tensão de cedência`);

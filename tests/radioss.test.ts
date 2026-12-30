@@ -17,16 +17,16 @@ import { studyCase } from "../src/kernel/sim.ts";
 import type { FemCase } from "../src/sim/case.ts";
 import { parseMsh } from "../src/sim/msh.ts";
 import { listingEnergies, parseRadiossListing, parseThCsv, parseVtk, radiossBlocks, radiossDeck, radiossEnergyChecks } from "../src/sim/radioss.ts";
-import type { FailureModel } from "../src/doc/material-model.ts";
+import type { FailureModel, MaterialModels } from "../src/doc/material-model.ts";
 import { runCase, tools } from "../tools/cad-runner.ts";
 
 before(initKernel);
 const T = tools();
 const near = (a: number, b: number, tol: number) => assert.ok(Math.abs(a - b) <= tol * Math.abs(b), `${a} ≉ ${b} (±${tol * 100}%)`);
 
-async function bar() {
+async function bar(L = 100) {
   const s = new SketchBuilder();
-  s.rect(0, 0, 100, 10, 100, 10);
+  s.rect(0, 0, L, 10, L, 10);
   let doc = newDocument();
   doc = addFeature(doc, s.build()).doc;
   doc = addFeature(doc, { type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 10 } }).doc;
@@ -338,6 +338,67 @@ test("OpenRadioss: rotura /FAIL ligada à lei, erosão, compósitos só guardado
   assert.ok(d > 0);
   near(Number(Eg[d + 2].slice(20, 40)), 1e-4, 1e-9);
   assert.ok(sc.warnings.some((w) => /escala de massa ativa/.test(w)));
+});
+
+test("OpenRadioss: espuma → /MAT/FOAM_TAB (LAW70) com curva /FUNCT/300, E_max, Hys", { skip: !T.gmsh && "Gmsh não instalado" }, async () => {
+  const { doc, face } = await bar();
+  const { dir, c } = await solve(doc, study(face, { nonlinear: { plasticity: true } }));
+  spawnSync(T.gmsh!.path, ["mesh.geo", "-3", "-o", "mesh.msh", "-nt", "1"], { cwd: dir, shell: /\.(cmd|bat)$/i.test(T.gmsh!.path) });
+  const m = parseMsh(readFileSync(join(dir, "mesh.msh"), "utf8"));
+  const deck = (models: MaterialModels) => {
+    const mat = { ...SIM_MATERIALS[0], models };
+    return radiossDeck({ ...c, material: mat, bodies: c.bodies?.map((b) => ({ ...b, material: mat })) }, m);
+  };
+  const foam = { E0: 2, nu: 0, hys: 0.5, rows: [[0, 0], [0.05, 0.1], [0.5, 0.15], [0.7, 0.4], [0.8, 1.2]] as [number, number][] };
+  const lines = (txt: string) => txt.split("\n").map((l) => l.replace(/\r$/, ""));
+  const d = deck({ foam });
+  const S = lines(d.starter);
+  const j = S.indexOf("/MAT/FOAM_TAB/1");
+  assert.ok(j > 0, "carta LAW70");
+  assert.ok(!S.some((l) => /^\/MAT\/(ELAST|PLAS_\w+)\/1$/.test(l)), "sem outra lei para o mesmo material");
+  const f = (row: number, a: number, b: number) => Number(S[j + row].slice(a, b));
+  near(f(5, 0, 20), 0.002, 1e-12); // E0 em GPa
+  assert.equal(f(5, 20, 40), 0);
+  near(f(5, 40, 60), 0.008, 1e-12); // maior declive (1.2 − 0.4)/0.1 = 8 MPa
+  near(f(5, 60, 80), 0.8, 1e-12);
+  assert.equal(f(7, 30, 40), 1, "1 curva de carga");
+  assert.equal(f(7, 50, 60), 4, "Iflag 4");
+  near(f(7, 80, 100), 0.5, 1e-12); // Hys = 1 − 0.5
+  assert.equal(f(9, 0, 10), 300);
+  const k = S.indexOf("/FUNCT/300");
+  assert.ok(k > 0);
+  near(Number(S[k + 7].slice(20, 40)), 0.0012, 1e-12); // último ponto, σ em GPa
+  assert.ok(!d.warnings.some((w) => /leis avançadas/.test(w)));
+
+  const N = lines(deck({ foam: { ...foam, hys: undefined } }).starter);
+  near(Number(N[N.indexOf("/MAT/FOAM_TAB/1") + 7].slice(80, 100)), 1, 1e-12);
+
+  const jc = deck({ foam, failure: { type: "johnson", rows: [[0.05, 3.44, -2.12, 0.002, 0.61, 1]] } });
+  assert.ok(jc.warnings.some((w) => /espuma \(LAW70\) não a calcula/.test(w)));
+  const ms = deck({ foam, failure: { type: "maxStress", rows: [[1]] } });
+  assert.ok(!ms.warnings.some((w) => /LAW70/.test(w)));
+});
+
+test("OpenRadioss real: espuma LAW70 — cubo comprimido segue a curva tabelada (a barra 100×10×10 encurva antes do patamar)", { skip: !(T.gmsh && T.openradioss) && "OpenRadioss não instalado (CAD_RADIOSS_DIR)", timeout: 1800000 }, async () => {
+  const { doc, face } = await bar(10);
+  const rows = [[0, 0], [0.05, 0.1], [0.5, 0.15], [0.7, 0.4], [0.8, 1.2]] as [number, number][];
+  const foam = { ...SIM_MATERIALS[0], E: 2, nu: 0, density: 0.05, models: { foam: { E0: 2, nu: 0, rows } } };
+  const run = async (ms: number) => {
+    const S0 = await solve(doc, study((a, v) => face(a, v === 100 ? 10 : v), {
+      material: foam,
+      probes: [{ name: "Ponta", quantity: "ux", at: { kind: "point", point: [10, 5, 5] } }],
+      dynamic: { scheme: "explicit", duration: ms * 1e-3, load: "step", frames: 20 },
+      loads: [{ kind: "fixed", faces: [face(0, 0)] }, { kind: "displacement", faces: [face(0, 10)], ux: -0.1, uy: 0, uz: 0, velocity: true }],
+    }));
+    const r = await S0.run();
+    assert.ok(r.ok, JSON.stringify(r.warnings));
+    const g = (k: string) => r.metrics.find((x) => x.key === k)?.value;
+    return { tip: g("probe1")!, vm: g("vmmax")! };
+  };
+  const a = await run(40);
+  near(a.tip, -4, 0.03); // 0,1 m/s × 40 ms = 4 mm no cubo de 10 mm → ε ≈ 0,4, no patamar
+  const eps = -a.tip / 10, k = rows.findIndex(([e]) => e > eps), [[e0, s0], [e1, s1]] = [rows[k - 1], rows[k]];
+  near(a.vm, s0 + ((eps - e0) / (e1 - e0)) * (s1 - s0), 0.05); // σ da curva (≈ 0,14 MPa), não E0·ε ≈ 0,8 MPa
 });
 
 const LISTING = [

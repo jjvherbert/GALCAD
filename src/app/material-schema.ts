@@ -89,6 +89,7 @@ export const MODELS_SCHEMA = z.strictObject({
     n: z.union([z.literal(1), z.literal(2), z.literal(3)], { error: "Hiperelástico: N tem de ser 1, 2 ou 3." }).optional(),
   }).optional(),
   creep: table("Fluência").optional(),
+  foam: table("Espuma", { E0: z.number({ error: "Espuma: E0 tem de ser número." }), nu: z.number({ error: "Espuma: ν tem de ser número." }), hys: z.number().optional() }).optional(),
   expansion: table("Dilatação", { type: z.enum(["iso", "ortho"], { error: "Dilatação: tipo desconhecido." }), zero: z.number().optional() }).optional(),
   conductivity: table("Condutividade", { type: z.enum(["iso", "ortho"], { error: "Condutividade: tipo desconhecido." }) }).optional(),
   specificHeat: table("Calor específico").optional(),

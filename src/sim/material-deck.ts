@@ -1,7 +1,7 @@
 // Cartões *MATERIAL das leis avançadas (`SimMaterial.models`). Só é chamado quando o material tem
 // `models`; o material simples continua a sair pelo caminho antigo de calculix.ts, byte a byte igual.
 // Todas as palavras-chave daqui foram verificadas com decks mínimos no ccx empacotado.
-import { type ColumnSpec, type MaterialModels, type ModelKind, type TableBlock, HYPER_CCX, hyperHasN, tableColumns } from "../doc/material-model.ts";
+import { type ColumnSpec, type MaterialModels, type ModelKind, type TableBlock, HYPER_CCX, radiossOnlyLaws, hyperHasN, tableColumns } from "../doc/material-model.ts";
 import type { SimMaterial } from "../doc/study.ts";
 
 export interface MaterialDeckContext {
@@ -68,6 +68,8 @@ export function materialModelCards(name: string, mat: SimMaterial, ctx: Material
     if (m.density) L.push("*DENSITY", ...table("density", m.density, ctx));
     else L.push("*DENSITY", fmt(mat.density * 1e-9));
   };
+  const ro = radiossOnlyLaws(m);
+  if (ro) warnings.push(`${who}: leis só do OpenRadioss ignoradas (${ro})`);
   if (m.creep && !ctx.creep) warnings.push(`${who}: a fluência (Norton) só entra numa estática com «Fluência» ligada — ignorada`);
 
   if (ctx.thermal) {

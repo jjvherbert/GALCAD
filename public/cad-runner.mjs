@@ -2256,6 +2256,7 @@ function modelColumns(kind, type, n = 1) {
 			col("α", "α", "", "coeficiente de Ramberg-Osgood (típico 0,4–3/7)")
 		];
 		case "hyperelastic": return hyperColumns(type ?? "neo-hooke", n);
+		case "foam": return [col("ε", "ε", "", "deformação nominal em compressão (0 na 1.ª linha, crescente, < 1)"), MPA("σ", "tensão nominal de compressão (0 na 1.ª linha, não desce)")];
 		case "creep": return [
 			col("A", "A", "MPa⁻ⁿ/s", "ε̇ = A·σⁿ·tᵐ (A > 0)"),
 			col("n", "n", "", "expoente da tensão (> 0, metais 3–8)"),
@@ -2322,11 +2323,15 @@ function withoutFailure(m) {
 	const { failure: _f, ...rest } = m;
 	return rest;
 }
-/** Sem o critério de rotura nem o Johnson-Cook (que só o OpenRadioss exporta, com aviso próprio). */
+/** Sem o critério de rotura, o Johnson-Cook e a espuma (que só o OpenRadioss exporta, com aviso próprio). */
+/** Leis que só o OpenRadioss exporta (Johnson-Cook, espuma), em texto para os avisos dos outros solvers; "" se nenhuma. */
+function radiossOnlyLaws(m) {
+	return [m?.johnsonCook && "Johnson-Cook", m?.foam && "espuma"].filter(Boolean).join(", ");
+}
 function withoutRadiossLaws(m) {
 	const w = withoutFailure(m);
-	if (!w?.johnsonCook) return w;
-	const { johnsonCook: _j, ...rest } = w;
+	if (!w?.johnsonCook && !w?.foam) return w;
+	const { johnsonCook: _j, foam: _f, ...rest } = w;
 	return rest;
 }
 /** Colunas com a da temperatura no fim, se ativa. */
@@ -2358,6 +2363,7 @@ function modelsSummary(m) {
 	if (m.johnsonCook) s.push(`Johnson-Cook (A = ${m.johnsonCook.A} MPa, B = ${m.johnsonCook.B} MPa, n = ${m.johnsonCook.n}, C = ${m.johnsonCook.C}, m = ${m.johnsonCook.m})`);
 	if (m.deformation) s.push("plasticidade de deformação (Ramberg-Osgood)");
 	if (m.creep) s.push("fluência Norton (só numa estática com «Fluência» ligada)");
+	if (m.foam) s.push(`espuma tabelada (${m.foam.rows.length} pontos, E0 = ${m.foam.E0} MPa; só OpenRadioss)`);
 	if (m.expansion) s.push(`dilatação ${m.expansion.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.expansion)}${m.expansion.zero !== void 0 ? `, ZERO = ${m.expansion.zero} °C` : ""}`);
 	if (m.conductivity) s.push(`condutividade ${m.conductivity.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.conductivity)}`);
 	if (m.specificHeat) s.push(`calor específico${withT(m.specificHeat)}`);
@@ -2413,6 +2419,8 @@ function materialModelCards(name, mat, ctx) {
 		if (m.density) L.push("*DENSITY", ...table("density", m.density, ctx));
 		else L.push("*DENSITY", fmt(mat.density * 1e-9));
 	};
+	const ro = radiossOnlyLaws(m);
+	if (ro) warnings.push(`${who}: leis só do OpenRadioss ignoradas (${ro})`);
 	if (m.creep && !ctx.creep) warnings.push(`${who}: a fluência (Norton) só entra numa estática com «Fluência» ligada — ignorada`);
 	if (ctx.thermal) {
 		if (m.conductivity) L.push(m.conductivity.type === "ortho" ? "*CONDUCTIVITY, TYPE=ORTHO" : "*CONDUCTIVITY", ...table("conductivity", m.conductivity, ctx, m.conductivity.type));
@@ -5543,6 +5551,22 @@ function radiossDeck(c, m) {
 	const curves = [];
 	bodies.forEach((b, k) => {
 		const m = b.mat, rho = `${F(m.density * 1e-6)}${F(0)}`;
+		const fo = m.models?.foam;
+		if (fo) {
+			const fid = 300 + k;
+			let emax = fo.E0, epsMax = fo.rows.at(-1)[0];
+			for (let i = 1; i < fo.rows.length; i++) {
+				const s = (fo.rows[i][1] - fo.rows[i - 1][1]) / (fo.rows[i][0] - fo.rows[i - 1][0]);
+				if (s > emax) {
+					emax = s;
+					epsMax = fo.rows[i][0];
+				}
+			}
+			const hys = Math.max(1 - (fo.hys ?? 0), 1e-6);
+			S.push(`/MAT/FOAM_TAB/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho, "#                 E0                  nu               E_max             EPS_max     Itens", `${F(fo.E0 / 1e3)}${F(fo.nu)}${F(emax / 1e3)}${F(epsMax)}${I(0)}`, "#              F_cut   Fsmooth     Nload   Nunload     Iflag               Shape                 Hys", `${F(0)}${I(0)}${I(1)}${I(0)}${I(4)}${F(1)}${F(hys)}`, "#  fct_IDL           Eps_dot_L             Fscale_L", `${I(fid)}${F(0)}${F(1)}`);
+			curves.push(`/FUNCT/${fid}`, title(`espuma ${m.name}`), "#                  X                   Y", ...fo.rows.map(([e, s]) => `${F(e)}${F(s / 1e3)}`));
+			return;
+		}
 		if (!plastic) {
 			S.push(`/MAT/ELAST/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho, "#                  E                  nu", `${F(m.E / 1e3)}${F(m.nu)}`);
 			return;
@@ -5573,7 +5597,8 @@ function radiossDeck(c, m) {
 			warnings.push(`OpenRadioss: o critério ${lbl} é de compósitos laminados e não se aplica aos sólidos isotrópicos deste adaptador — fica só guardado`);
 			return;
 		}
-		if (f.type !== "maxStress" && !plastic) warnings.push(`OpenRadioss: o critério ${lbl} acumula dano com a deformação plástica — sem plasticidade nunca rompe (ative a plasticidade)`);
+		if (f.type !== "maxStress" && b.mat.models?.foam) warnings.push(`OpenRadioss: o critério ${lbl} acumula dano com a deformação plástica — a espuma (LAW70) não a calcula, só a tensão máxima rompe`);
+		else if (f.type !== "maxStress" && !plastic) warnings.push(`OpenRadioss: o critério ${lbl} acumula dano com a deformação plástica — sem plasticidade nunca rompe (ative a plasticidade)`);
 		const id = k + 1, so = f.erode ? 1 : 2, r = f.rows[0] ?? [];
 		if (f.type === "johnson") S.push(`/FAIL/JOHNSON/${id}`, "#                 D1                  D2                  D3                  D4                  D5", [
 			0,
@@ -6434,10 +6459,15 @@ function asterCase(c, m) {
 	const fail = mat.models?.failure;
 	if (fail && !dmg) warnings.push(`code_aster: o critério de rotura ${FAILURE_LABEL[fail.type]} de ${mat.name} fica só guardado — ${fail.type === "hashin" || fail.type === "puck" ? "é um critério de compósitos" : c.analysis !== "static" || shell || c.bodies?.length ? "o dano só é calculado na estática de sólidos com um corpo" : "sem plasticidade (ou com fluência) a deformação plástica não acumula dano"}`);
 	if (dmg) warnings.push(`code_aster: dano ${FAILURE_LABEL[dmg.type]} calculado depois da análise (início de rotura, D ≥ 1) — sem erosão nem amolecimento${dmg.type === "johnson" && (dmg.rows[0][3] || dmg.rows[0][4]) ? "; D4 (taxa) e D5 (temperatura) ignorados" : ""}${dmg.rows.length > 1 && dmg.type !== "tab" ? "; usa só a primeira linha da tabela" : ""}`);
-	for (const x of c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]) if (hasModels(creep ? {
-		...withoutFailure(x.models),
-		creep: void 0
-	} : withoutFailure(x.models))) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(x.models)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
+	for (const x of c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]) {
+		const ro = radiossOnlyLaws(x.models);
+		if (ro) warnings.push(`code_aster: leis só do OpenRadioss ignoradas no material ${x.name} (${ro})`);
+		const rest = withoutRadiossLaws(withoutFailure(x.models));
+		if (hasModels(creep ? {
+			...rest,
+			creep: void 0
+		} : rest)) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(rest)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
+	}
 	const trac = plas && (c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]).some((x) => x.plasticCurve?.length);
 	const material = (name, m2) => {
 		if (plas && !(m2.yield > 0)) throw new Error(`Plasticidade: o material ${m2.name} não tem tensão de cedência`);

@@ -424,3 +424,12 @@ test("dano no code_aster: só na estática de sólidos com um corpo; dúctil só
   const w2 = asterCase({ ...base, material: mat }, parseMsh(MSH)).warnings;
   assert.ok(w2.some((x) => /rotura Johnson-Cook de .* fica só guardado — sem plasticidade/.test(x)), w2.join("\n"));
 });
+
+test("code_aster: espuma e Johnson-Cook (só OpenRadioss) são ignorados com aviso, sem contar como leis avançadas", () => {
+  const foam = { E0: 2, nu: 0, rows: [[0, 0], [0.5, 0.15], [0.8, 1.2]] };
+  const c: FemCase = { ...base, material: { ...base.material, name: "Espuma", models: { foam } } };
+  const { warnings, files } = asterCase(c, parseMsh(MSH));
+  assert.ok(warnings.includes("code_aster: leis só do OpenRadioss ignoradas no material Espuma (espuma)"), JSON.stringify(warnings));
+  assert.ok(!warnings.some((w) => /leis avançadas/.test(w)), JSON.stringify(warnings));
+  assert.match(files["job.comm"], /ELAS=_F\(E=/);
+});
