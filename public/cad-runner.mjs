@@ -6387,8 +6387,11 @@ function asterCase(c, m) {
 	const mat = c.material;
 	const nl = c.analysis === "static" ? c.nonlinear : void 0;
 	const plas = !!c.nonlinear?.plasticity && (c.analysis === "static" || c.analysis === "dynamic");
-	if (springs.length && (nl || plas || c.dynamic?.scheme === "explicit")) throw new Error("code_aster: as molas só estão na estática linear, modal e dinâmica implícita (use o CalculiX)");
-	if (masses.length && (nl || plas || c.dynamic?.scheme === "explicit")) throw new Error("code_aster: as massas só estão na estática linear, modal e dinâmica implícita (use o CalculiX)");
+	const creep = c.analysis === "static" ? c.nonlinear?.creep : void 0;
+	if (creep && plas) throw new Error("code_aster: fluência com plasticidade ainda não (use o CalculiX)");
+	if (creep && c.nonlinear?.geometry) throw new Error("code_aster: fluência com grandes deslocamentos ainda não (use o CalculiX)");
+	if (springs.length && (nl || plas || creep || c.dynamic?.scheme === "explicit")) throw new Error("code_aster: as molas só estão na estática linear, modal e dinâmica implícita (use o CalculiX)");
+	if (masses.length && (nl || plas || creep || c.dynamic?.scheme === "explicit")) throw new Error("code_aster: as massas só estão na estática linear, modal e dinâmica implícita (use o CalculiX)");
 	const discrete = [...springs.map((s) => s.group), ...masses.map((x) => x.group)];
 	const C = [];
 	C.push(`# ${safeAscii(c.title, Infinity)} -- gerado pelo CAD prototipo (unidades: mm, N, MPa, t, s)`);
@@ -6413,7 +6416,10 @@ function asterCase(c, m) {
 	const coque = shell ? `COQUE=_F(GROUP_MA='SOLID', EPAIS=${num(shell.thickness)}, VECTEUR=(1., 0., 0.))` : "";
 	if (dis.length || coque) C.push(`CARA = AFFE_CARA_ELEM(MODELE=MO, ${[dis.length && `DISCRET=(${dis.join(", ")})`, coque].filter(Boolean).join(", ")})`);
 	const cara = discrete.length || shell ? " CARA_ELEM=CARA," : "";
-	for (const x of c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]) if (hasModels(x.models)) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(x.models)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
+	for (const x of c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]) if (hasModels(creep ? {
+		...x.models,
+		creep: void 0
+	} : x.models)) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(x.models)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
 	const trac = plas && (c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]).some((x) => x.plasticCurve?.length);
 	const material = (name, m2) => {
 		if (plas && !(m2.yield > 0)) throw new Error(`Plasticidade: o material ${m2.name} não tem tensão de cedência`);
@@ -6427,7 +6433,18 @@ function asterCase(c, m) {
 		}
 		const damp = c.dynamic && (c.dynamic.alpha || c.dynamic.beta) ? `, AMOR_ALPHA=${num(c.dynamic.beta)}, AMOR_BETA=${num(c.dynamic.alpha)}` : "";
 		const alpha = tField ? `, ALPHA=${num(m2.alpha ?? 0)}` : "";
-		C.push(`${name} = DEFI_MATERIAU(ELAS=_F(E=${num(m2.E)}, NU=${num(m2.nu)}, RHO=${num(m2.density * 1e-9)}${alpha}${damp})${plast})`);
+		let lem = "";
+		if (creep) {
+			const cr = m2.models?.creep, row = cr?.rows[0];
+			if (!cr || !row) throw new Error(`code_aster: o material ${m2.name} não tem lei de fluência (Norton)`);
+			const why = m2.models && creepBlocker(m2.models);
+			if (why) throw new Error(`code_aster: o material ${m2.name} ${why}`);
+			if (cr.temperature || cr.rows.length !== 1 || (row[2] ?? 0) !== 0) throw new Error(`code_aster: a fluência só passa com Norton de uma linha, m = 0 e sem temperatura (material ${m2.name}; use o CalculiX)`);
+			const [A, n] = row;
+			if (!(A > 0) || !(n > 0)) throw new Error(`code_aster: Norton do material ${m2.name} com A ou n não positivos`);
+			lem = `, LEMAITRE=_F(N=${num(n)}, UN_SUR_K=${num(A ** (1 / n))}, UN_SUR_M=0.)`;
+		}
+		C.push(`${name} = DEFI_MATERIAU(ELAS=_F(E=${num(m2.E)}, NU=${num(m2.nu)}, RHO=${num(m2.density * 1e-9)}${alpha}${damp})${plast}${lem})`);
 	};
 	const tField = c.loads.find((l) => l.kind === "thermalField");
 	let varc = "";
@@ -6554,9 +6571,11 @@ function asterCase(c, m) {
 		const excit = [hasBc && "_F(CHARGE=BC)", hasCh && "_F(CHARGE=CH)"].filter(Boolean).join(", ");
 		C.push(`RES = MECA_STATIQUE(MODELE=MO, CHAM_MATER=CM,${cara} EXCIT=(${excit},))`);
 	} else {
-		const rel = nl.plasticity ? trac ? "VMIS_ISOT_TRAC" : "VMIS_ISOT_LINE" : "ELAS";
+		const rel = creep ? "LEMAITRE" : nl.plasticity ? trac ? "VMIS_ISOT_TRAC" : "VMIS_ISOT_LINE" : "ELAS";
+		const t1 = creep ? creep.dtMin : 1;
+		const hold = creep ? `, _F(JUSQU_A=${num(t1 + creep.time)}, NOMBRE=${Math.max(Math.ceil(creep.time / creep.dtMax), Math.min(Math.ceil(creep.time / creep.dt0), 200))})` : "";
 		const def = nl.geometry ? nl.plasticity ? "GDEF_LOG" : "GREEN_LAGRANGE" : "PETIT";
-		C.push("RAMPE = DEFI_FONCTION(NOM_PARA='INST', VALE=(0., 0., 1., 1.))", `LR = DEFI_LIST_REEL(DEBUT=0., INTERVALLE=_F(JUSQU_A=1., NOMBRE=${nl.increments}))`, "LINST = DEFI_LIST_INST(DEFI_LIST=_F(LIST_INST=LR), ECHEC=_F(EVENEMENT='ERREUR', ACTION='DECOUPE', SUBD_METHODE='MANUEL', SUBD_PAS=4, SUBD_NIVEAU=5))", `RES = STAT_NON_LINE(MODELE=MO, CHAM_MATER=CM, EXCIT=(${[
+		C.push(creep ? `RAMPE = DEFI_FONCTION(NOM_PARA='INST', VALE=(0., 0., ${num(t1)}, 1., ${num(t1 + creep.time)}, 1.))` : "RAMPE = DEFI_FONCTION(NOM_PARA='INST', VALE=(0., 0., 1., 1.))", `LR = DEFI_LIST_REEL(DEBUT=0., INTERVALLE=(_F(JUSQU_A=${num(t1)}, NOMBRE=${nl.increments})${hold},))`, "LINST = DEFI_LIST_INST(DEFI_LIST=_F(LIST_INST=LR), ECHEC=_F(EVENEMENT='ERREUR', ACTION='DECOUPE', SUBD_METHODE='MANUEL', SUBD_PAS=4, SUBD_NIVEAU=5))", `RES = STAT_NON_LINE(MODELE=MO, CHAM_MATER=CM, EXCIT=(${[
 			hasBc && "_F(CHARGE=BC)",
 			hasCh && "_F(CHARGE=CH, FONC_MULT=RAMPE)",
 			ddlAmp.length && "_F(CHARGE=BCA, FONC_MULT=RAMPE)"
@@ -6566,7 +6585,7 @@ function asterCase(c, m) {
 	if (shell && c.analysis === "static") {
 		C.push(`RES = CALC_CHAMP(reuse=RES, RESULTAT=RES, CONTRAINTE=('SIGM_ELNO',), FORCE=('REAC_NODA',))`);
 		for (const [r, niv] of [["RSUP", "SUP"], ["RINF", "INF"]]) C.push(`${r} = POST_CHAMP(RESULTAT=RES,${solidOnly} EXTR_COQUE=_F(NOM_CHAM=('SIGM_ELNO',), NUME_COUCHE=1, NIVE_COUCHE='${niv}'))`, `${r} = CALC_CHAMP(reuse=${r}, RESULTAT=${r}, CRITERES=('SIEQ_ELNO', 'SIEQ_NOEU',))`);
-	} else if (c.analysis === "static") C.push(`RES = CALC_CHAMP(reuse=RES, RESULTAT=RES,${solidOnly} CONTRAINTE=('SIGM_NOEU',), CRITERES=('SIEQ_NOEU',), FORCE=('REAC_NODA',)${plas ? ", VARI_INTERNE=('VARI_NOEU',)" : ""})`);
+	} else if (c.analysis === "static") C.push(`RES = CALC_CHAMP(reuse=RES, RESULTAT=RES,${solidOnly} CONTRAINTE=('SIGM_NOEU',), CRITERES=('SIEQ_NOEU',), FORCE=('REAC_NODA',)${plas || creep ? ", VARI_INTERNE=('VARI_NOEU',)" : ""})`);
 	else if (c.dynamic) C.push(`RES = CALC_CHAMP(reuse=RES, RESULTAT=RES,${solidOnly} CONTRAINTE=('SIGM_NOEU',), CRITERES=('SIEQ_NOEU',)${plas ? ", VARI_INTERNE=('VARI_NOEU',)" : ""})`);
 	const orders = c.analysis === "modal" ? `NUME_ORDRE=(${Array.from({ length: c.modes }, (_, i) => i + 1).join(", ")},)` : "TOUT_ORDRE='OUI'";
 	C.push(`TU = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION', INTITULE='U', RESULTAT=RES, NOM_CHAM='DEPL', GROUP_NO='NALL', NOM_CMP=('DX', 'DY', 'DZ'), ${orders}))`, "IMPR_TABLE(TABLE=TU, UNITE=38, FORMAT='TABLEAU')");
@@ -6575,7 +6594,7 @@ function asterCase(c, m) {
 		else C.push("TS = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION', INTITULE='VM', RESULTAT=RES, NOM_CHAM='SIEQ_NOEU', GROUP_NO='NALL', NOM_CMP=('VMIS',), TOUT_ORDRE='OUI'))", "IMPR_TABLE(TABLE=TS, UNITE=39, FORMAT='TABLEAU')");
 		if (!shell && !c.dynamic) C.push("TG = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION', INTITULE='SG', RESULTAT=RES, NOM_CHAM='SIGM_NOEU', GROUP_NO='NALL', NOM_CMP=('SIXX', 'SIYY', 'SIZZ', 'SIXY', 'SIYZ', 'SIXZ'), TOUT_ORDRE='OUI'))", "IMPR_TABLE(TABLE=TG, UNITE=44, FORMAT='TABLEAU')");
 		if (supports.length && !c.dynamic) C.push(`TR = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION', INTITULE='R', RESULTAT=RES, NOM_CHAM='REAC_NODA', GROUP_NO=(${supports.join(", ")},), RESULTANTE=('DX', 'DY', 'DZ'), TOUT_ORDRE='OUI'))`, "IMPR_TABLE(TABLE=TR, UNITE=41, FORMAT='TABLEAU')");
-		if (plas) C.push("TP = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION', INTITULE='P', RESULTAT=RES, NOM_CHAM='VARI_NOEU', GROUP_NO='NALL', NOM_CMP=('V1',), TOUT_ORDRE='OUI'))", "IMPR_TABLE(TABLE=TP, UNITE=42, FORMAT='TABLEAU')");
+		if (plas || creep) C.push("TP = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION', INTITULE='P', RESULTAT=RES, NOM_CHAM='VARI_NOEU', GROUP_NO='NALL', NOM_CMP=('V1',), TOUT_ORDRE='OUI'))", "IMPR_TABLE(TABLE=TP, UNITE=42, FORMAT='TABLEAU')");
 	}
 	C.push(`IMPR_RESU(FORMAT='MED', UNITE=80, RESU=_F(RESULTAT=RES${shell ? ", NOM_CHAM='DEPL'" : ""}))`, "FIN()");
 	return {

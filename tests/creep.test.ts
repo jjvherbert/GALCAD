@@ -105,7 +105,7 @@ test("fluência: sem a opção o *CREEP não entra e avisa; materiais incompatí
 
 test("fluência: verificação do modelo e matriz de capacidades", () => {
   const row = CAPABILITIES.find((x) => x.feature === "Fluência (Norton)")!;
-  assert.deepEqual([row.calculix, row.code_aster, row.openradioss], ["sim", "nao", "nao"]);
+  assert.deepEqual([row.calculix, row.code_aster, row.openradioss], ["sim", "parcial", "nao"]);
   const s = (patch: Partial<FemStudy>): FemStudy => ({ ...newFemStudy("s1", 1), material: { ...steel, models: norton }, ...patch });
   const texts = (x: FemStudy, level?: string) => checkStudy(x).filter((i) => !level || i.level === level).map((i) => i.text).join(" | ");
   const ok = s({ nonlinear: { creep: { time: 3600 } } });
@@ -117,8 +117,15 @@ test("fluência: verificação do modelo e matriz de capacidades", () => {
   assert.match(texts(s({ shell: { thickness: 1 } as never, nonlinear: { creep: { time: 10 } } }), "erro"), /só em sólidos/);
   assert.doesNotMatch(texts(s({ material: { ...steel } }), "info"), /fluência/i);
   assert.match(texts(s({}), "info"), /o estudo não a calcula/);
-  // o solver tem de ser o CalculiX
-  assert.ok(checkStudy({ ...ok, solver: "code_aster" }).some((i) => i.level !== "info" && /Fluência/.test(i.text)));
+  // code_aster: parcial (aviso, sem erro) com Norton simples; erro fora do que o LEMAITRE cobre; OpenRadioss não
+  const ca = (x: FemStudy) => texts({ ...x, solver: "code_aster" }, "erro");
+  assert.doesNotMatch(ca(ok), /Fluência/);
+  assert.ok(checkStudy({ ...ok, solver: "code_aster" }).some((i) => i.level !== "info" && /Fluência \(Norton\): parcial/.test(i.text)));
+  assert.match(ca(s({ material: { ...steel, models: { creep: { rows: [[1e-15, 5, -0.2]] } } }, nonlinear: { creep: { time: 10 } } })), /uma só linha de Norton, com m = 0/);
+  assert.match(ca(s({ material: { ...steel, models: { creep: { rows: [[1e-15, 5, 0], [1e-14, 5, 0]], temperature: [20, 400] } } } as never, nonlinear: { creep: { time: 10 } } })), /uma só linha de Norton/);
+  assert.match(ca(s({ nonlinear: { plasticity: true, creep: { time: 10 } } })), /code_aster: ainda não se combina com plasticidade/);
+  assert.match(ca(s({ nonlinear: { geometry: true, creep: { time: 10 } } })), /code_aster: ainda não se combina com grandes deslocamentos/);
+  assert.ok(checkStudy({ ...ok, solver: "openradioss" }).some((i) => i.level !== "info" && /Fluência/.test(i.text)));
 });
 
 // --- percurso completo (gmsh + ccx): barra 100×10×10 com simetria em x=0, y=0, z=0 e 10 kN em x=100 ---

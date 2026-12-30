@@ -260,7 +260,21 @@ Referência do ciclo (J2, deformação logarítmica, Et = E·H/(E + H)): no fim 
 
 - O cubo testa os cartões de `materialModelCards` diretamente no ccx; a barra passa pelo caminho completo da app (estudo → caso → deck → ccx → leitura do `.frd`), em 2,4 s. Também se verifica que σ11 se mantém em 100 MPa durante o `*VISCO` (±0,1 %).
 - Testes: `tests/material-vv.test.ts` («V&V fluência de Norton») e `tests/creep.test.ts` (incrementos por omissão, deck, aviso sem opção, bloqueio no modelcheck, linha da matriz de capacidades e a barra; saltam sem `CAD_GMSH`/`CAD_CCX`).
-- Não verificado: fluência dependente de T (a tabela com temperatura é escrita, não foi corrida), fluência com `*PLASTIC` no mesmo material, com NLGEOM (só o deck) e com contacto; fluência no code_aster e no OpenRadioss (ignorada com aviso); leis que não sejam Norton (o ccx 2.23 só aceita Norton ou rotina do utilizador).
+- Não verificado: fluência dependente de T (a tabela com temperatura é escrita, não foi corrida), fluência com `*PLASTIC` no mesmo material, com NLGEOM (só o deck) e com contacto; fluência no OpenRadioss (ignorada com aviso); leis que não sejam Norton (o ccx 2.23 só aceita Norton ou rotina do utilizador).
+
+## Fluência de Norton (code_aster)
+
+**O que mudou.** O estudo estático com a opção «Fluência» passa a correr também no code_aster. A lei de Norton entra como `LEMAITRE` (`RELATION='LEMAITRE'`, `DEFORMATION='PETIT'`) com `N = n`, `UN_SUR_K = A^(1/n)` e `UN_SUR_M = 0`: com 1/M = 0 a lei de Lemaitre reduz-se a ε̇ = (σ/K)ᴺ = A·σⁿ. A carga sobe em rampa de 0 a 1 até t = dtMin e mantém-se até dtMin + T; o patamar usa passos iguais de T/dt0 (no máximo 200, mas nunca maiores que dtMax), subdivididos se o Newton falhar. O CETOL não tem equivalente e não é usado. A verificação do modelo marca a fluência no code_aster como «parcial» e bloqueia: material sem Norton, mais de uma linha, m ≠ 0, tabela com temperatura, A ou n ≤ 0, plasticidade no mesmo material e grandes deslocamentos.
+
+**Caso.** Gmsh 4.15.2 e code_aster 18.1.11 locais, 2026-12-30.
+
+| Caso | Grandeza | MEF | Analítico | Erro | Tolerância |
+|---|---|---|---|---|---|
+| Barra 100 mm no GALCAD (tetraedros quadráticos de 5 mm, simetria em 3 faces, 100 MPa à tração), A = 10⁻¹⁵, n = 5, m = 0, T = 1000 s | ux na ponta | 1,04762 mm | L(σ/E + A·σⁿ·T) = 1,04762 mm | 0,000 % | 2 % |
+
+- O teste passa pelo caminho completo da app (estudo → caso → deck → code_aster → leitura) e confere também o último instante do histórico e, se existir, um ponto a meio (400 s < t < 600 s, tolerância 3 %). Correu 102 instantes em cerca de 100 s.
+- Testes: `tests/aster-solver.test.ts` («code_aster: fluência de Norton…», salta sem `CAD_ASTER`/`CAD_GMSH`), `tests/aster.test.ts` (deck `LEMAITRE`) e `tests/creep.test.ts` (matriz de capacidades).
+- Não verificado / fora: fluência com tempo (m ≠ 0), com temperatura, com plasticidade, com grandes deslocamentos, em cascas e vigas, com contacto e com vários passos de carga (tudo bloqueado ou não oferecido); dano no code_aster (ainda não feito).
 
 ## Ajuste hiperelástico a ensaios
 

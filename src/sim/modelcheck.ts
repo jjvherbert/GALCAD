@@ -35,7 +35,7 @@ export const CAPABILITIES: Capability[] = [
   { group: "Não linear", feature: "Grandes deslocamentos", calculix: "sim", code_aster: "sim", openradioss: "nao" },
   { group: "Análise", feature: "Passos de carga múltiplos", calculix: "sim", code_aster: "nao", openradioss: "nao", note: "só na estática; code_aster ainda sem adaptador de passos" },
   { group: "Não linear", feature: "Plasticidade (von Mises bilinear)", calculix: "sim", code_aster: "sim", openradioss: "sim", note: "também curva multilinear; na estática não linear e na dinâmica (OpenRadioss: LAW2/LAW36)" },
-  { group: "Não linear", feature: "Fluência (Norton)", calculix: "sim", code_aster: "nao", openradioss: "nao", note: "estática com a carga mantida num 2.º passo *VISCO; sem cascas nem passos múltiplos" },
+  { group: "Não linear", feature: "Fluência (Norton)", calculix: "sim", code_aster: "parcial", openradioss: "nao", note: "estática com a carga mantida (CalculiX: 2.º passo *VISCO); code_aster: LEMAITRE só com uma linha de Norton, m = 0, sem temperatura, plasticidade nem grandes deslocamentos; sem cascas nem passos múltiplos" },
   { group: "Elementos", feature: "Tetraedros lineares (4 nós)", calculix: "sim", code_aster: "sim", openradioss: "sim" },
   { group: "Elementos", feature: "Tetraedros quadráticos (10 nós)", calculix: "sim", code_aster: "sim", openradioss: "nao", note: "o explícito do OpenRadioss usa elementos lineares" },
   { group: "Elementos", feature: "Hexaedros lineares (8 nós)", calculix: "sim", code_aster: "sim", openradioss: "sim", note: "CalculiX: C3D8I por omissão; code_aster: 3D_SI; OpenRadioss: Isolid 24" },
@@ -148,6 +148,15 @@ function checkFem(s: FemStudy, assembly: boolean, names?: TopoNames): CheckItem[
     for (const x of new Set(mats.filter((x) => x.models?.creep))) { const why = creepBlocker(x.models!); if (why) add("erro", "material", `Fluência: o material ${x.name} ${why}`); }
     if (s.shell) add("erro", "study", "Fluência: só em sólidos — as cascas ainda não têm o passo *VISCO");
     if ((s.steps?.length ?? 0) > 1) add("erro", "study", "Fluência: ainda não se combina com vários passos de carga — deixe um só");
+    // code_aster: Norton passa a LEMAITRE com UN_SUR_M = 0, que só cobre m = 0, uma linha e sem temperatura
+    if (s.solver === "code_aster") {
+      for (const x of new Set(mats.filter((x) => x.models?.creep))) {
+        const cr = x.models!.creep!;
+        if (cr.temperature || cr.rows.length !== 1 || (cr.rows[0]?.[2] ?? 0) !== 0) add("erro", "material", `Fluência no code_aster: o material ${x.name} tem de ter uma só linha de Norton, com m = 0 e sem temperatura — ou use o CalculiX`);
+      }
+      if (s.nonlinear?.plasticity) add("erro", "study", "Fluência no code_aster: ainda não se combina com plasticidade — use o CalculiX");
+      if (s.nonlinear?.geometry) add("erro", "study", "Fluência no code_aster: ainda não se combina com grandes deslocamentos — use o CalculiX");
+    }
   } else if (s.nonlinear?.creep) add("info", "study", "A fluência só entra na estática: nesta análise fica desligada");
   else if (s.analysis === "static" && mats.some((x) => x.models?.creep)) add("info", "material", "O material tem lei de fluência, mas o estudo não a calcula — ligue «Fluência» em Não linear");
 

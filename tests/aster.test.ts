@@ -349,3 +349,28 @@ test("trimNum: tira zeros só da mantissa (o expoente fica intacto)", () => {
   assert.equal(trimNum((100.5).toPrecision(10)), "100.5");
   assert.equal(trimNum("1200"), "1200");
 });
+
+test("fluência no code_aster: LEMAITRE com UN_SUR_K = A^(1/n), rampa até dtMin e carga mantida", () => {
+  const m = parseMsh(MSH);
+  const steel = SIM_MATERIALS.find((x) => /S235/.test(x.name))!;
+  const mat = { ...steel, models: { creep: { rows: [[1e-15, 5, 0]] } } };
+  const cr = { time: 1000, dt0: 10, dtMin: 0.001, dtMax: 100, cetol: 1e-4 };
+  const comm = asterCase({ ...base, material: mat, nonlinear: { geometry: false, plasticity: false, increments: 4, creep: cr } }, m).files["job.comm"];
+  const k = Number(/UN_SUR_K=([^,]+),/.exec(comm)?.[1]);
+  assert.ok(Math.abs(k / 1e-15 ** (1 / 5) - 1) < 1e-6, String(k));
+  assert.match(comm, /LEMAITRE=_F\(N=5\., UN_SUR_K=[^,]+, UN_SUR_M=0\.\)\)/);
+  assert.match(comm, /RELATION='LEMAITRE', DEFORMATION='PETIT'/);
+  assert.match(comm, /RAMPE = DEFI_FONCTION\(NOM_PARA='INST', VALE=\(0\., 0\., 0\.001, 1\., 1000\.001, 1\.\)\)/);
+  assert.match(comm, /INTERVALLE=\(_F\(JUSQU_A=0\.001, NOMBRE=4\), _F\(JUSQU_A=1000\.001, NOMBRE=100\),\)/);
+  assert.match(comm, /VARI_INTERNE=\('VARI_NOEU',\)/);
+  // sem fluência o deck não linear fica como estava
+  const nl = asterCase({ ...base, material: mat, nonlinear: { geometry: false, plasticity: false, increments: 4 } }, m).files["job.comm"];
+  assert.doesNotMatch(nl, /LEMAITRE/);
+  assert.match(nl, /VALE=\(0\., 0\., 1\., 1\.\)/);
+  // fora do que o LEMAITRE cobre: pára com mensagem clara
+  const bad = (mat2: FemCase["material"], nl2: Partial<NonNullable<FemCase["nonlinear"]>> = {}) => () => asterCase({ ...base, material: mat2, nonlinear: { geometry: false, plasticity: false, increments: 4, creep: cr, ...nl2 } }, m);
+  assert.throws(bad({ ...steel, models: { creep: { rows: [[1e-15, 5, -0.2]] } } }), /só passa com Norton de uma linha, m = 0/);
+  assert.throws(bad({ ...steel }), /não tem lei de fluência/);
+  assert.throws(bad(mat, { plasticity: true }), /fluência com plasticidade/);
+  assert.throws(bad(mat, { geometry: true }), /fluência com grandes deslocamentos/);
+});

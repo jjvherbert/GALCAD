@@ -10,6 +10,7 @@
 // escrava presos ao volume do corpo mestre).
 // Unidades: mm, N, MPa, t, s (como no CalculiX).
 import { hasModels, modelsSummary } from "../doc/material-model.ts";
+import { creepBlocker } from "./material-deck.ts";
 import { type FemCase, amplitudeIntegral, thermalFieldAt } from "./case.ts";
 import { safeAscii } from "./safe.ts";
 import { type Msh, edgeBlocks, elementsOf, faceBlocks, shellBlocks, solidBlocks } from "./msh.ts";
@@ -235,8 +236,12 @@ export function asterCase(c: FemCase, m: Msh): AsterFiles {
   const nl = c.analysis === "static" ? c.nonlinear : undefined;
   // plasticidade: na estática não linear e na dinâmica (DYNA_NON_LINE)
   const plas = !!c.nonlinear?.plasticity && (c.analysis === "static" || c.analysis === "dynamic");
-  if (springs.length && (nl || plas || c.dynamic?.scheme === "explicit")) throw new Error("code_aster: as molas só estão na estática linear, modal e dinâmica implícita (use o CalculiX)");
-  if (masses.length && (nl || plas || c.dynamic?.scheme === "explicit")) throw new Error("code_aster: as massas só estão na estática linear, modal e dinâmica implícita (use o CalculiX)");
+  // fluência de Norton (só estática): LEMAITRE com UN_SUR_M = 0, a carga em rampa até t1 e mantida `time` s
+  const creep = c.analysis === "static" ? c.nonlinear?.creep : undefined;
+  if (creep && plas) throw new Error("code_aster: fluência com plasticidade ainda não (use o CalculiX)");
+  if (creep && c.nonlinear?.geometry) throw new Error("code_aster: fluência com grandes deslocamentos ainda não (use o CalculiX)");
+  if (springs.length && (nl || plas || creep || c.dynamic?.scheme === "explicit")) throw new Error("code_aster: as molas só estão na estática linear, modal e dinâmica implícita (use o CalculiX)");
+  if (masses.length && (nl || plas || creep || c.dynamic?.scheme === "explicit")) throw new Error("code_aster: as massas só estão na estática linear, modal e dinâmica implícita (use o CalculiX)");
   const discrete = [...springs.map((s) => s.group), ...masses.map((x) => x.group)];
   const C: string[] = [];
   C.push(`# ${safeAscii(c.title, Infinity)} -- gerado pelo CAD prototipo (unidades: mm, N, MPa, t, s)`);
@@ -270,7 +275,7 @@ export function asterCase(c: FemCase, m: Msh): AsterFiles {
   const cara = discrete.length || shell ? " CARA_ELEM=CARA," : "";
   // plasticidade: com alguma curva multilinear, todos os materiais passam à curva de tração
   // (VMIS_ISOT_TRAC, uma só relação para o modelo); senão, encruamento linear (VMIS_ISOT_LINE)
-  for (const x of c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]) if (hasModels(x.models)) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(x.models)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
+  for (const x of c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]) if (hasModels(creep ? { ...x.models, creep: undefined } : x.models)) warnings.push(`code_aster: as leis avançadas do material ${x.name} (${modelsSummary(x.models)}) não são exportadas — usa E = ${x.E} MPa, ν = ${x.nu} e a cedência; para as usar escolha o CalculiX`);
   const trac = plas && (c.bodies?.length ? c.bodies.map((b) => b.material) : [mat]).some((x) => x.plasticCurve?.length);
   const material = (name: string, m2: FemCase["material"]) => {
     if (plas && !(m2.yield! > 0)) throw new Error(`Plasticidade: o material ${m2.name} não tem tensão de cedência`);
@@ -287,7 +292,19 @@ export function asterCase(c: FemCase, m: Msh): AsterFiles {
     // Rayleigh no code_aster: AMOR_ALPHA multiplica a rigidez e AMOR_BETA a massa (C = AMOR_BETA·M + AMOR_ALPHA·K)
     const damp = c.dynamic && (c.dynamic.alpha || c.dynamic.beta) ? `, AMOR_ALPHA=${num(c.dynamic.beta)}, AMOR_BETA=${num(c.dynamic.alpha)}` : "";
     const alpha = tField ? `, ALPHA=${num(m2.alpha ?? 0)}` : "";
-    C.push(`${name} = DEFI_MATERIAU(ELAS=_F(E=${num(m2.E)}, NU=${num(m2.nu)}, RHO=${num(m2.density * 1e-9)}${alpha}${damp})${plast})`);
+    // Norton ε̇ = A·σⁿ como LEMAITRE com UN_SUR_M = 0: ṗ = (σeq·UN_SUR_K)^N, N = n e UN_SUR_K = A^(1/n)
+    let lem = "";
+    if (creep) {
+      const cr = m2.models?.creep, row = cr?.rows[0];
+      if (!cr || !row) throw new Error(`code_aster: o material ${m2.name} não tem lei de fluência (Norton)`);
+      const why = m2.models && creepBlocker(m2.models);
+      if (why) throw new Error(`code_aster: o material ${m2.name} ${why}`);
+      if (cr.temperature || cr.rows.length !== 1 || (row[2] ?? 0) !== 0) throw new Error(`code_aster: a fluência só passa com Norton de uma linha, m = 0 e sem temperatura (material ${m2.name}; use o CalculiX)`);
+      const [A, n] = row;
+      if (!(A > 0) || !(n > 0)) throw new Error(`code_aster: Norton do material ${m2.name} com A ou n não positivos`);
+      lem = `, LEMAITRE=_F(N=${num(n)}, UN_SUR_K=${num(A ** (1 / n))}, UN_SUR_M=0.)`;
+    }
+    C.push(`${name} = DEFI_MATERIAU(ELAS=_F(E=${num(m2.E)}, NU=${num(m2.nu)}, RHO=${num(m2.density * 1e-9)}${alpha}${damp})${plast}${lem})`);
   };
   // campo de temperatura: calculado aqui em cada nó (pela ordem da malha) e passado como variável de comando TEMP
   const tField = c.loads.find((l) => l.kind === "thermalField");
@@ -411,12 +428,15 @@ export function asterCase(c: FemCase, m: Msh): AsterFiles {
     const excit = [hasBc && "_F(CHARGE=BC)", hasCh && "_F(CHARGE=CH)"].filter(Boolean).join(", ");
     C.push(`RES = MECA_STATIQUE(MODELE=MO, CHAM_MATER=CM,${cara} EXCIT=(${excit},))`);
   } else {
-    const rel = nl.plasticity ? (trac ? "VMIS_ISOT_TRAC" : "VMIS_ISOT_LINE") : "ELAS";
+    const rel = creep ? "LEMAITRE" : nl.plasticity ? (trac ? "VMIS_ISOT_TRAC" : "VMIS_ISOT_LINE") : "ELAS";
+    // fluência: rampa até t1 = dtMin (resposta elástica, fluência desprezável) e carga mantida até t1 + time
+    const t1 = creep ? creep.dtMin : 1;
+    const hold = creep ? `, _F(JUSQU_A=${num(t1 + creep.time)}, NOMBRE=${Math.max(Math.ceil(creep.time / creep.dtMax), Math.min(Math.ceil(creep.time / creep.dt0), 200))})` : "";
     // grandes deslocamentos: GREEN_LAGRANGE em elasticidade (o GROT_GDEP não aceita TETRA10), GDEF_LOG com plasticidade
     const def = nl.geometry ? (nl.plasticity ? "GDEF_LOG" : "GREEN_LAGRANGE") : "PETIT";
     C.push(
-      "RAMPE = DEFI_FONCTION(NOM_PARA='INST', VALE=(0., 0., 1., 1.))",
-      `LR = DEFI_LIST_REEL(DEBUT=0., INTERVALLE=_F(JUSQU_A=1., NOMBRE=${nl.increments}))`,
+      creep ? `RAMPE = DEFI_FONCTION(NOM_PARA='INST', VALE=(0., 0., ${num(t1)}, 1., ${num(t1 + creep.time)}, 1.))` : "RAMPE = DEFI_FONCTION(NOM_PARA='INST', VALE=(0., 0., 1., 1.))",
+      `LR = DEFI_LIST_REEL(DEBUT=0., INTERVALLE=(_F(JUSQU_A=${num(t1)}, NOMBRE=${nl.increments})${hold},))`,
       "LINST = DEFI_LIST_INST(DEFI_LIST=_F(LIST_INST=LR), ECHEC=_F(EVENEMENT='ERREUR', ACTION='DECOUPE', SUBD_METHODE='MANUEL', SUBD_PAS=4, SUBD_NIVEAU=5))",
       `RES = STAT_NON_LINE(MODELE=MO, CHAM_MATER=CM, EXCIT=(${[hasBc && "_F(CHARGE=BC)", hasCh && "_F(CHARGE=CH, FONC_MULT=RAMPE)", ddlAmp.length && "_F(CHARGE=BCA, FONC_MULT=RAMPE)"].filter(Boolean).join(", ")},), COMPORTEMENT=_F(RELATION='${rel}', DEFORMATION='${def}', TOUT='OUI'), INCREMENT=_F(LIST_INST=LINST), NEWTON=_F(REAC_ITER=1), CONVERGENCE=_F(ITER_GLOB_MAXI=25))`,
     );
@@ -429,7 +449,7 @@ export function asterCase(c: FemCase, m: Msh): AsterFiles {
     C.push(`RES = CALC_CHAMP(reuse=RES, RESULTAT=RES, CONTRAINTE=('SIGM_ELNO',), FORCE=('REAC_NODA',))`);
     for (const [r, niv] of [["RSUP", "SUP"], ["RINF", "INF"]]) C.push(`${r} = POST_CHAMP(RESULTAT=RES,${solidOnly} EXTR_COQUE=_F(NOM_CHAM=('SIGM_ELNO',), NUME_COUCHE=1, NIVE_COUCHE='${niv}'))`, `${r} = CALC_CHAMP(reuse=${r}, RESULTAT=${r}, CRITERES=('SIEQ_ELNO', 'SIEQ_NOEU',))`);
   } else if (c.analysis === "static") {
-    C.push(`RES = CALC_CHAMP(reuse=RES, RESULTAT=RES,${solidOnly} CONTRAINTE=('SIGM_NOEU',), CRITERES=('SIEQ_NOEU',), FORCE=('REAC_NODA',)${plas ? ", VARI_INTERNE=('VARI_NOEU',)" : ""})`);
+    C.push(`RES = CALC_CHAMP(reuse=RES, RESULTAT=RES,${solidOnly} CONTRAINTE=('SIGM_NOEU',), CRITERES=('SIEQ_NOEU',), FORCE=('REAC_NODA',)${plas || creep ? ", VARI_INTERNE=('VARI_NOEU',)" : ""})`);
   } else if (c.dynamic) C.push(`RES = CALC_CHAMP(reuse=RES, RESULTAT=RES,${solidOnly} CONTRAINTE=('SIGM_NOEU',), CRITERES=('SIEQ_NOEU',)${plas ? ", VARI_INTERNE=('VARI_NOEU',)" : ""})`);
   const orders = c.analysis === "modal" ? `NUME_ORDRE=(${Array.from({ length: c.modes }, (_, i) => i + 1).join(", ")},)` : "TOUT_ORDRE='OUI'";
   C.push(`TU = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION', INTITULE='U', RESULTAT=RES, NOM_CHAM='DEPL', GROUP_NO='NALL', NOM_CMP=('DX', 'DY', 'DZ'), ${orders}))`, "IMPR_TABLE(TABLE=TU, UNITE=38, FORMAT='TABLEAU')");
@@ -439,7 +459,7 @@ export function asterCase(c: FemCase, m: Msh): AsterFiles {
     // componentes do tensor (estático em sólidos), mesma ordem do bloco STRESS do CalculiX
     if (!shell && !c.dynamic) C.push("TG = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION', INTITULE='SG', RESULTAT=RES, NOM_CHAM='SIGM_NOEU', GROUP_NO='NALL', NOM_CMP=('SIXX', 'SIYY', 'SIZZ', 'SIXY', 'SIYZ', 'SIXZ'), TOUT_ORDRE='OUI'))", "IMPR_TABLE(TABLE=TG, UNITE=44, FORMAT='TABLEAU')");
     if (supports.length && !c.dynamic) C.push(`TR = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION', INTITULE='R', RESULTAT=RES, NOM_CHAM='REAC_NODA', GROUP_NO=(${supports.join(", ")},), RESULTANTE=('DX', 'DY', 'DZ'), TOUT_ORDRE='OUI'))`, "IMPR_TABLE(TABLE=TR, UNITE=41, FORMAT='TABLEAU')");
-    if (plas) C.push("TP = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION', INTITULE='P', RESULTAT=RES, NOM_CHAM='VARI_NOEU', GROUP_NO='NALL', NOM_CMP=('V1',), TOUT_ORDRE='OUI'))", "IMPR_TABLE(TABLE=TP, UNITE=42, FORMAT='TABLEAU')");
+    if (plas || creep) C.push("TP = POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION', INTITULE='P', RESULTAT=RES, NOM_CHAM='VARI_NOEU', GROUP_NO='NALL', NOM_CMP=('V1',), TOUT_ORDRE='OUI'))", "IMPR_TABLE(TABLE=TP, UNITE=42, FORMAT='TABLEAU')");
   }
   // casca: só os deslocamentos no .rmed (os campos com sub-pontos do TRIA7 não se exportam em MED)
   C.push(`IMPR_RESU(FORMAT='MED', UNITE=80, RESU=_F(RESULTAT=RES${shell ? ", NOM_CHAM='DEPL'" : ""}))`, "FIN()");
