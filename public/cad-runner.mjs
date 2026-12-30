@@ -2349,7 +2349,7 @@ function modelsSummary(m) {
 	if (m.orientation) s.push(`orientação ${m.orientation.type === "cyl" ? "cilíndrica" : "retangular"}`);
 	if (m.plastic) s.push(`plástico ${HARDENING_LABEL[m.plastic.hardening]} (${m.plastic.rows.length} pontos σ–εp${m.plastic.temperature ? " em T" : ""}${m.plastic.cyclic ? ", cíclico" : ""})`);
 	if (m.deformation) s.push("plasticidade de deformação (Ramberg-Osgood)");
-	if (m.creep) s.push("fluência Norton (guardada, sem passo viscoso)");
+	if (m.creep) s.push("fluência Norton (só numa estática com «Fluência» ligada)");
 	if (m.expansion) s.push(`dilatação ${m.expansion.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.expansion)}${m.expansion.zero !== void 0 ? `, ZERO = ${m.expansion.zero} °C` : ""}`);
 	if (m.conductivity) s.push(`condutividade ${m.conductivity.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.conductivity)}`);
 	if (m.specificHeat) s.push(`calor específico${withT(m.specificHeat)}`);

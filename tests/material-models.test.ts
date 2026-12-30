@@ -165,7 +165,7 @@ test("modelsSummary: uma frase curta por comportamento", () => {
   assert.equal(modelsSummary(undefined), "");
   const s = modelsSummary({ hyperelastic: { model: "ogden", n: 2, rows: [[1, 2, 1, -2, 0, 0]] }, creep: { rows: [[1e-20, 5, 0]] }, damping: { alpha: 0.1, beta: 0 } });
   assert.match(s, /hiperelástico Ogden N=2/);
-  assert.match(s, /fluência Norton \(guardada/);
+  assert.match(s, /fluência Norton \(só numa estática/);
   assert.match(s, /Rayleigh/);
 });
 
