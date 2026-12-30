@@ -371,6 +371,15 @@ Verificado com o OpenRadioss real (instalação local na máquina de desenvolvim
 - Tolerâncias: os testes de deck comparam texto e números lidos (igualdade ou erro relativo ≤ 10⁻⁹); os reais as faixas acima.
 - Não verificado: energia de hourglass e de contacto do T01 com um ficheiro real (a instalação local não tem `th_to_csv`; o leitor só foi testado com CSV sintético); `/FAIL/TAB1`, `/FAIL/BIQUAD` e `/FAIL/TBUTCHER` só no deck, não com o solver; nenhum caso de impacto de referência publicado (ex.: barra de Taylor, perfuração de placa); a regularização é só um aviso, não corrige εf; o CalculiX não tem dano nem eliminação de elementos (a rotura é ignorada com aviso); o code_aster só calcula o início de rotura, sem erosão (ver «Início de rotura (code_aster)»).
 
+### Espuma tabelada (LAW70, `/MAT/FOAM_TAB`)
+
+- Deck (`tests/radioss.test.ts`): a curva de compressão vai para `/FUNCT/300+k` em GPa; E0, ν, Emax (o maior declive da curva, pelo menos E0) e εmax (o último ponto) para o cartão; Iflag 4, Shape 1, Hys = 1 − histerese. O CalculiX e o code_aster ignoram a espuma e avisam.
+- Caso real: cubo 10×10×10 mm, 64 hex8, ν = 0, face x = 0 encastrada, face x = 10 empurrada em −x a 0,1 m/s (sem deslocamento lateral nas duas faces) durante 40 ms (ε ≈ 0,41, no patamar da curva 0,05→0,5 com σ 0,10→0,15 MPa).
+  - Tensão de von Mises máxima 0,140 MPa; a curva dá 0,140 MPa nesse ε. Elástico com E0 daria ≈ 0,82 MPa. Aceita ±5 % da curva interpolada.
+  - Ponta −4,10 mm (aceita −4 mm ± 3 %). Energia cinética ≈ 10⁻⁷ J, interna = trabalho externo ≈ 0,039 J aos 36 ms (estimativa à mão pela curva ≈ 0,045 J até ε 0,36; conferência grosseira).
+  - Porque um cubo: a barra 100×10×10 encurva (carga de Euler ≈ 0,066 MPa, abaixo do patamar) e a resposta deixa de ser a da curva.
+- Não verificado: descarga e histerese (o mapeamento para Hys só foi lido da documentação), a densificação para lá de ε 0,5, o lado da tração (Itens 0) e os critérios de rotura com a LAW70 (só a tensão máxima é escrita; os outros avisam).
+
 ## O que falta para "uso profissional"
 
 - Casca e filetes em peças reais (ver a secção anterior).

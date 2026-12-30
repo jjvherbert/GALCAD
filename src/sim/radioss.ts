@@ -15,6 +15,8 @@
 // Rotura: /FAIL/JOHNSON, /FAIL/TAB1 (εf(η) em /FUNCT), /FAIL/BIQUAD e /FAIL/TBUTCHER (tensão máxima),
 // ligados à lei do material; com erosão retira os elementos rompidos. Impacto: /INTER/TYPE7 com
 // remoção dos nós erodidos, escala de massa por /DT/NODA/CST e energias globais em /TFILE (T01).
+// Espuma: /MAT/FOAM_TAB (LAW70) com a curva de compressão σ(ε) em /FUNCT; substitui as leis elástica e
+// plástica e não acumula deformação plástica (só a rotura por tensão máxima atua).
 import { FAILURE_LABEL, failureExported, hasModels, modelsSummary, withoutRadiossLaws } from "../doc/material-model.ts";
 import { type FemCase } from "./case.ts";
 import { safeAscii } from "./safe.ts";
@@ -53,6 +55,25 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
   const curves: string[] = [];
   bodies.forEach((b, k) => {
     const m = b.mat, rho = `${F(m.density * 1e-6)}${F(0)}`;
+    const fo = m.models?.foam;
+    if (fo) {
+      // LAW70: curva de carga única (ε̇ = 0), mesma em tração (Itens = 0); a descarga segue a carga reduzida
+      // pela histerese (Iflag = 4, sem curvas de descarga). Hys do Radioss = 1 − histerese (1 = elástica).
+      // E_max = maior declive da curva, atingido em EPS_max; o passo de tempo usa-o.
+      const fid = 300 + k;
+      let emax = fo.E0, epsMax = fo.rows.at(-1)![0];
+      for (let i = 1; i < fo.rows.length; i++) {
+        const s = (fo.rows[i][1] - fo.rows[i - 1][1]) / (fo.rows[i][0] - fo.rows[i - 1][0]);
+        if (s > emax) { emax = s; epsMax = fo.rows[i][0]; }
+      }
+      const hys = Math.max(1 - (fo.hys ?? 0), 1e-6);
+      S.push(`/MAT/FOAM_TAB/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho,
+        "#                 E0                  nu               E_max             EPS_max     Itens", `${F(fo.E0 / 1000)}${F(fo.nu)}${F(emax / 1000)}${F(epsMax)}${I(0)}`,
+        "#              F_cut   Fsmooth     Nload   Nunload     Iflag               Shape                 Hys", `${F(0)}${I(0)}${I(1)}${I(0)}${I(4)}${F(1)}${F(hys)}`,
+        "#  fct_IDL           Eps_dot_L             Fscale_L", `${I(fid)}${F(0)}${F(1)}`);
+      curves.push(`/FUNCT/${fid}`, title(`espuma ${m.name}`), "#                  X                   Y", ...fo.rows.map(([e, s]) => `${F(e)}${F(s / 1000)}`));
+      return;
+    }
     if (!plastic) {
       S.push(`/MAT/ELAST/${k + 1}`, title(m.name), "#        Init. dens.          Ref. dens.", rho, "#                  E                  nu", `${F(m.E / 1000)}${F(m.nu)}`);
       return;
@@ -96,7 +117,8 @@ export function radiossDeck(c: FemCase, m: Msh): RadiossFiles {
     if (!f) return;
     const lbl = `${FAILURE_LABEL[f.type]} (${b.mat.name})`;
     if (!failureExported(f.type)) { warnings.push(`OpenRadioss: o critério ${lbl} é de compósitos laminados e não se aplica aos sólidos isotrópicos deste adaptador — fica só guardado`); return; }
-    if (f.type !== "maxStress" && !plastic) warnings.push(`OpenRadioss: o critério ${lbl} acumula dano com a deformação plástica — sem plasticidade nunca rompe (ative a plasticidade)`);
+    if (f.type !== "maxStress" && b.mat.models?.foam) warnings.push(`OpenRadioss: o critério ${lbl} acumula dano com a deformação plástica — a espuma (LAW70) não a calcula, só a tensão máxima rompe`);
+    else if (f.type !== "maxStress" && !plastic) warnings.push(`OpenRadioss: o critério ${lbl} acumula dano com a deformação plástica — sem plasticidade nunca rompe (ative a plasticidade)`);
     const id = k + 1, so = f.erode ? 1 : 2, r = f.rows[0] ?? [];
     if (f.type === "johnson") {
       S.push(`/FAIL/JOHNSON/${id}`,

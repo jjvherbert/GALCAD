@@ -15,15 +15,15 @@ import {
 /** Valores do formulário básico (unidades mostradas) para pré-preencher tabelas novas. */
 export interface ModelSeed { E: number; nu: number; rho: number; alpha: number; k: number; cp: number; yield: number }
 
-type Section = "elastic" | "plastic" | "hyperelastic" | "creep" | "expansion" | "conductivity" | "specificHeat" | "density" | "damping" | "failure";
+type Section = "elastic" | "plastic" | "hyperelastic" | "creep" | "foam" | "expansion" | "conductivity" | "specificHeat" | "density" | "damping" | "failure";
 
 const SECTION_LABEL: Record<Section, string> = {
-  elastic: "Elástico", plastic: "Plástico", hyperelastic: "Hiperelástico", creep: "Fluência",
+  elastic: "Elástico", plastic: "Plástico", hyperelastic: "Hiperelástico", creep: "Fluência", foam: "Espuma (OpenRadioss)",
   expansion: "Expansão térmica", conductivity: "Condutividade", specificHeat: "Calor específico",
   density: "Densidade (tabela)", damping: "Amortecimento", failure: "Rotura e dano",
 };
 const GROUPS: [string, Section[]][] = [
-  ["Mecânico", ["elastic", "plastic", "hyperelastic", "creep", "failure"]],
+  ["Mecânico", ["elastic", "plastic", "hyperelastic", "creep", "foam", "failure"]],
   ["Térmico", ["expansion", "conductivity", "specificHeat"]],
   ["Outros", ["density", "damping"]],
 ];
@@ -81,6 +81,7 @@ export function defaultRows(kind: ModelKind, s: ModelSeed, type?: string, n = 1)
       })];
     }
     case "creep": return [[1e-10, 5, 0]];
+    case "foam": return [[0, 0], [0.05, 0.1], [0.5, 0.15], [0.7, 0.4], [0.8, 1.2]]; // espuma de exemplo (~100 kg/m³), substituir pela curva do ensaio
     case "expansion": { const a = fin(s.alpha, 12); return type === "ortho" ? [[a, a, a]] : [[a]]; }
     case "conductivity": { const k = fin(s.k, 50); return type === "ortho" ? [[k, k, k]] : [[k]]; }
     case "specificHeat": return [[fin(s.cp, 460)]];
@@ -354,6 +355,7 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
       case "plastic": return put({ plastic: { hardening: "isotropic", rows: defaultRows("plastic", seed) } });
       case "hyperelastic": return put({ hyperelastic: { model: "neo-hooke", rows: defaultRows("hyperelastic", seed, "neo-hooke") } });
       case "creep": return put({ creep: { rows: defaultRows("creep", seed) } });
+      case "foam": return put({ foam: { E0: 2, nu: 0, rows: defaultRows("foam", seed) } });
       case "expansion": return put({ expansion: { type: "iso", rows: defaultRows("expansion", seed, "iso") } });
       case "conductivity": return put({ conductivity: { type: "iso", rows: defaultRows("conductivity", seed, "iso") } });
       case "specificHeat": return put({ specificHeat: { rows: defaultRows("specificHeat", seed) } });
@@ -481,6 +483,23 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
           <p class="muted">Lei de Norton ε̇ = A·σⁿ·tᵐ (t = tempo total). Entra numa estática do CalculiX com «Fluência» ligada no estudo (passo viscoso); sem isso fica guardada e é ignorada com aviso.</p>
         </fieldset>
       )}
+
+      {models.foam && (() => { const fo = models.foam; return (
+        <fieldset class="mat-section">{head("foam")}
+          <label class="row"><span>E0<small>MPa; módulo inicial (declive do início da curva)</small></span>
+            <input inputMode="decimal" defaultValue={showCell(fo.E0)} onInput={(e) => { const v = num((e.target as HTMLInputElement).value); put({ foam: { ...fo, E0: v } }); }} />
+          </label>
+          <label class="row"><span>ν<small>0 em espumas de células abertas</small></span>
+            <input inputMode="decimal" defaultValue={showCell(fo.nu)} onInput={(e) => { const v = num((e.target as HTMLInputElement).value); put({ foam: { ...fo, nu: v } }); }} />
+          </label>
+          <label class="row"><span>Histerese<small>0 a 1; perda de rigidez na descarga (0 = descarga pela curva, 1 = máxima)</small></span>
+            <input inputMode="decimal" defaultValue={showCell(fo.hys ?? NaN)} placeholder="0" onInput={(e) => { const v = num((e.target as HTMLInputElement).value); put({ foam: { ...fo, hys: Number.isFinite(v) && v !== 0 ? v : undefined } }); }} />
+          </label>
+          <ModelTable kind="foam" block={fo} label="Curva de compressão" noTemp onChange={(b) => put({ foam: { ...fo, rows: b.rows } })} />
+          <Preview pts={fo.rows.map((r) => [r[0], r[1]])} xl="ε" yl="σ (MPa)" />
+          <p class="muted">Ensaio de compressão uniaxial, valores nominais positivos. Só o OpenRadioss (LAW70) a usa e substitui as leis elástica e plástica; o CalculiX e o code_aster ignoram-na com aviso.</p>
+        </fieldset>
+      ); })()}
 
       {fa && (
         <fieldset class="mat-section">{head("failure")}

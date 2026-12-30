@@ -32,6 +32,12 @@ export interface HyperelasticModel extends TableBlock { model: HyperModel; n?: 1
 /** Norton: ε̇ = A·σⁿ·tᵐ — A, n, m [, T]. */
 export type CreepModel = TableBlock;
 
+/**
+ * Espuma tabelada (OpenRadioss /MAT/FOAM_TAB, LAW70): ε nominal, σ nominal (MPa) em compressão, valores
+ * positivos, uma só velocidade. E0 (MPa) e ν do início da curva; `hys` (0–1) = histerese na descarga.
+ */
+export interface FoamModel extends TableBlock { E0: number; nu: number; hys?: number }
+
 export interface ExpansionModel extends TableBlock { type: "iso" | "ortho"; zero?: number }
 export interface ConductivityModel extends TableBlock { type: "iso" | "ortho" }
 
@@ -74,6 +80,7 @@ export interface MaterialModels {
   deformation?: DeformationModel;
   hyperelastic?: HyperelasticModel;
   creep?: CreepModel;
+  foam?: FoamModel;
   expansion?: ExpansionModel;
   conductivity?: ConductivityModel;
   /** cp em J/(kg·K) */
@@ -85,7 +92,7 @@ export interface MaterialModels {
   failure?: FailureModel;
 }
 
-export type ModelKind = "elastic" | "plastic" | "cyclic" | "deformation" | "hyperelastic" | "creep" | "expansion" | "conductivity" | "specificHeat" | "density" | "failure";
+export type ModelKind = "elastic" | "plastic" | "cyclic" | "deformation" | "hyperelastic" | "creep" | "foam" | "expansion" | "conductivity" | "specificHeat" | "density" | "failure";
 
 export interface ColumnSpec { key: string; label: string; unit: string; help: string; scale: number }
 
@@ -145,6 +152,7 @@ export function modelColumns(kind: ModelKind, type?: string, n = 1): ColumnSpec[
     case "deformation": return [MPA("E", "módulo de Young"), col("ν", "ν", "", "coeficiente de Poisson"), MPA("σ0", "tensão de referência (cedência)"),
       col("n", "n", "", "expoente de encruamento (> 1, metais 5–20)"), col("α", "α", "", "coeficiente de Ramberg-Osgood (típico 0,4–3/7)")];
     case "hyperelastic": return hyperColumns((type as HyperModel) ?? "neo-hooke", n);
+    case "foam": return [col("ε", "ε", "", "deformação nominal em compressão (0 na 1.ª linha, crescente, < 1)"), MPA("σ", "tensão nominal de compressão (0 na 1.ª linha, não desce)")];
     case "creep": return [col("A", "A", "MPa⁻ⁿ/s", "ε̇ = A·σⁿ·tᵐ (A > 0)"), col("n", "n", "", "expoente da tensão (> 0, metais 3–8)"), col("m", "m", "", "expoente do tempo (−1 < m ≤ 0; 0 = estacionária)")];
     case "expansion": return type === "ortho"
       ? ["α11", "α22", "α33"].map((k) => col(k, k, "10⁻⁶/K", "dilatação secante a partir de ZERO", 1e-6))
@@ -196,11 +204,17 @@ export function withoutFailure(m?: MaterialModels): MaterialModels | undefined {
   const { failure: _f, ...rest } = m;
   return rest;
 }
-/** Sem o critério de rotura nem o Johnson-Cook (que só o OpenRadioss exporta, com aviso próprio). */
+/** Sem o critério de rotura, o Johnson-Cook e a espuma (que só o OpenRadioss exporta, com aviso próprio). */
+/** Leis que só o OpenRadioss exporta (Johnson-Cook, espuma), em texto para os avisos dos outros solvers; "" se nenhuma. */
+export function radiossOnlyLaws(m?: MaterialModels): string {
+  const n = [m?.johnsonCook && "Johnson-Cook", m?.foam && "espuma"].filter(Boolean);
+  return n.join(", ");
+}
+
 export function withoutRadiossLaws(m?: MaterialModels): MaterialModels | undefined {
   const w = withoutFailure(m);
-  if (!w?.johnsonCook) return w;
-  const { johnsonCook: _j, ...rest } = w;
+  if (!w?.johnsonCook && !w?.foam) return w;
+  const { johnsonCook: _j, foam: _f, ...rest } = w;
   return rest;
 }
 
@@ -459,9 +473,31 @@ export function validateModels(m: MaterialModels | undefined): string[] {
   positiveTable("Massa volúmica", "density", m.density);
   e.push(...failureErrors(m.failure));
   e.push(...johnsonCookErrors(m.johnsonCook));
+  e.push(...foamErrors(m.foam));
+  if (m.foam && m.johnsonCook) e.push("Use a espuma ou o Johnson-Cook, não os dois.");
   const dm = m.damping;
   if (dm && !(Number.isFinite(dm.alpha) && Number.isFinite(dm.beta) && dm.alpha >= 0 && dm.beta >= 0)) e.push("Amortecimento: α e β têm de ser números ≥ 0.");
   return [...new Set(e)];
+}
+
+/** Erros (pt-PT) da espuma tabelada; [] se válida. */
+export function foamErrors(f?: FoamModel): string[] {
+  if (!f) return [];
+  const e: string[] = [];
+  if (!(typeof f.E0 === "number" && f.E0 > 0)) e.push("Espuma: E0 tem de ser positivo.");
+  if (!(typeof f.nu === "number" && f.nu >= 0 && f.nu < 0.5)) e.push("Espuma: ν tem de estar em [0; 0,5[.");
+  if (f.hys !== undefined && !(f.hys >= 0 && f.hys <= 1)) e.push("Espuma: a histerese tem de estar entre 0 e 1.");
+  const t = tableErrors("Espuma", "foam", { ...f, temperature: false }, undefined, undefined, { groups: true });
+  if (t.length) return [...e, ...t];
+  const r = f.rows;
+  if (r.length < 2) e.push("Espuma: são precisos pelo menos 2 pontos.");
+  else if (r[0][0] !== 0 || r[0][1] !== 0) e.push("Espuma: a primeira linha tem de ser ε = 0, σ = 0.");
+  for (let i = 1; i < r.length; i++) {
+    if (!(r[i][0] > r[i - 1][0])) { e.push(`Espuma, linha ${i + 1}: ε tem de crescer.`); break; }
+    if (!(r[i][1] >= r[i - 1][1])) { e.push(`Espuma, linha ${i + 1}: σ não pode descer.`); break; }
+  }
+  if (r.some(([x]) => x >= 1)) e.push("Espuma: ε nominal tem de ser < 1.");
+  return e;
 }
 
 /** Erros (pt-PT) dos parâmetros Johnson-Cook; [] se válidos. */
@@ -540,6 +576,7 @@ export function modelsSummary(m: MaterialModels | undefined): string {
   if (m.johnsonCook) s.push(`Johnson-Cook (A = ${m.johnsonCook.A} MPa, B = ${m.johnsonCook.B} MPa, n = ${m.johnsonCook.n}, C = ${m.johnsonCook.C}, m = ${m.johnsonCook.m})`);
   if (m.deformation) s.push("plasticidade de deformação (Ramberg-Osgood)");
   if (m.creep) s.push("fluência Norton (só numa estática com «Fluência» ligada)");
+  if (m.foam) s.push(`espuma tabelada (${m.foam.rows.length} pontos, E0 = ${m.foam.E0} MPa; só OpenRadioss)`);
   if (m.expansion) s.push(`dilatação ${m.expansion.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.expansion)}${m.expansion.zero !== undefined ? `, ZERO = ${m.expansion.zero} °C` : ""}`);
   if (m.conductivity) s.push(`condutividade ${m.conductivity.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.conductivity)}`);
   if (m.specificHeat) s.push(`calor específico${withT(m.specificHeat)}`);

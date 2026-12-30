@@ -6,7 +6,7 @@ import { calculixDeck } from "../src/sim/calculix.ts";
 import { parseMsh } from "../src/sim/msh.ts";
 import type { FemCase } from "../src/sim/case.ts";
 import type { SimMaterial } from "../src/doc/study.ts";
-import { type MaterialModels, hasModels, modelsSummary, normalizeMaterial, validateModels } from "../src/doc/material-model.ts";
+import { type FoamModel, type MaterialModels, foamErrors, hasModels, modelsSummary, normalizeMaterial, radiossOnlyLaws, validateModels } from "../src/doc/material-model.ts";
 
 const MSH = `$MeshFormat
 4.1 0 8
@@ -197,4 +197,33 @@ test("rotura: o CalculiX não a exporta (sem dano nem erosão) e avisa; o resumo
   assert.ok(hasModels({ failure }));
   assert.match(modelsSummary({ failure }), /rotura Johnson-Cook com erosão, lc = 2 mm$/);
   assert.match(modelsSummary({ failure: { type: "hashin", rows: [[1500, 1200, 50, 200, 70]] } }), /rotura Hashin \(só guardado\)$/);
+});
+
+test("espuma (C10g): validação da curva, só OpenRadioss, resumo e aviso no CalculiX", () => {
+  const foam: FoamModel = { E0: 2, nu: 0, rows: [[0, 0], [0.05, 0.1], [0.5, 0.15], [0.7, 0.4], [0.8, 1.2]] };
+  assert.deepEqual(foamErrors(foam), []);
+  assert.deepEqual(foamErrors({ ...foam, hys: 0.5 }), []);
+  const bad: Partial<FoamModel>[] = [
+    { E0: 0 }, { nu: 0.5 }, { nu: -0.1 }, { hys: 1.2 }, { hys: -0.1 },
+    { rows: [[0, 0]] },
+    { rows: [[0.01, 0], [0.5, 1]] },
+    { rows: [[0, 0], [0.5, 1], [0.5, 2]] },
+    { rows: [[0, 0], [0.5, 1], [0.6, 0.8]] },
+    { rows: [[0, 0], [0.5, 1], [1, 2]] },
+  ];
+  for (const b of bad) assert.ok(foamErrors({ ...foam, ...b }).length > 0, JSON.stringify(b));
+  const jc = { A: 300, B: 500, n: 0.4, C: 0.02, epsDot0: 1, m: 1, Tmelt: 1800, Troom: 293 };
+  assert.ok(validateModels({ foam, johnsonCook: jc }).some((e) => /espuma ou o Johnson-Cook/.test(e)));
+  assert.deepEqual(validateModels({ foam }), []);
+  assert.equal(radiossOnlyLaws({ foam, johnsonCook: jc }), "Johnson-Cook, espuma");
+  assert.equal(radiossOnlyLaws({ foam }), "espuma");
+  assert.equal(radiossOnlyLaws({}), "");
+  assert.equal(radiossOnlyLaws(undefined), "");
+  assert.ok(hasModels({ foam }));
+  assert.match(modelsSummary({ foam }), /espuma tabelada \(5 pontos, E0 = 2 MPa; só OpenRadioss\)/);
+  // CalculiX: ignora a espuma com aviso, mas o material continua com o cartão elástico clássico
+  const d = deck({ foam });
+  assert.ok(d.warnings.some((w) => /leis só do OpenRadioss ignoradas \(espuma\)/.test(w)), d.warnings.join("\n"));
+  assert.match(d.inp, /\*ELASTIC\n210000, 0\.3/);
+  assert.doesNotMatch(d.inp, /FOAM|HYPERFOAM/);
 });
