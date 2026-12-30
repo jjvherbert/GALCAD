@@ -2323,11 +2323,11 @@ function withoutFailure(m) {
 	const { failure: _f, ...rest } = m;
 	return rest;
 }
-/** Sem o critério de rotura, o Johnson-Cook e a espuma (que só o OpenRadioss exporta, com aviso próprio). */
 /** Leis que só o OpenRadioss exporta (Johnson-Cook, espuma), em texto para os avisos dos outros solvers; "" se nenhuma. */
 function radiossOnlyLaws(m) {
 	return [m?.johnsonCook && "Johnson-Cook", m?.foam && "espuma"].filter(Boolean).join(", ");
 }
+/** Sem o Johnson-Cook nem a espuma (que só o OpenRadioss exporta por inteiro, com aviso próprio). */
 function withoutRadiossLaws(m) {
 	const w = withoutFailure(m);
 	if (!w?.johnsonCook && !w?.foam) return w;
@@ -2337,6 +2337,20 @@ function withoutRadiossLaws(m) {
 /** Colunas com a da temperatura no fim, se ativa. */
 const tableColumns = (kind, b, type, n) => [...modelColumns(kind, type, n), ...b.temperature ? [T_COL] : []];
 Object.keys(HYPER_LABELS);
+/**
+* Curva σ–εp (σ em MPa) do Johnson-Cook à velocidade de referência (ε̇ = ε̇0) e a Troom: os fatores de
+* taxa e de temperatura valem 1 e fica σ = A + B·εpⁿ. É a única parte que um solver sem JC (CalculiX,
+* *PLASTIC isotrópico) consegue usar; a dependência da taxa e da temperatura perde-se.
+* Pontos de εp = 0 até `epMax`, mais densos no início (onde a curva muda mais).
+*/
+function johnsonCookCurve(j, epMax = .5, points = 12) {
+	const out = [[j.A, 0]];
+	for (let i = 1; i < points; i++) {
+		const ep = epMax * (i / (points - 1)) ** 2;
+		out.push([j.A + j.B * ep ** j.n, ep]);
+	}
+	return out;
+}
 Object.keys(FAILURE_LABEL);
 /** Há algum bloco definido? (um objeto vazio não conta) */
 const hasModels = (m) => !!m && Object.values(m).some((v) => v !== void 0);
@@ -2419,8 +2433,7 @@ function materialModelCards(name, mat, ctx) {
 		if (m.density) L.push("*DENSITY", ...table("density", m.density, ctx));
 		else L.push("*DENSITY", fmt(mat.density * 1e-9));
 	};
-	const ro = radiossOnlyLaws(m);
-	if (ro) warnings.push(`${who}: leis só do OpenRadioss ignoradas (${ro})`);
+	if (m.foam) warnings.push(`${who}: a espuma só entra no OpenRadioss — ignorada`);
 	if (m.creep && !ctx.creep) warnings.push(`${who}: a fluência (Norton) só entra numa estática com «Fluência» ligada — ignorada`);
 	if (ctx.thermal) {
 		if (m.conductivity) L.push(m.conductivity.type === "ortho" ? "*CONDUCTIVITY, TYPE=ORTHO" : "*CONDUCTIVITY", ...table("conductivity", m.conductivity, ctx, m.conductivity.type));
@@ -2439,6 +2452,10 @@ function materialModelCards(name, mat, ctx) {
 		};
 	}
 	const deformation = !!m.deformation && ctx.plasticity && !m.hyperelastic;
+	const jc = m.johnsonCook;
+	const jcUsed = !!jc && ctx.plasticity && !m.hyperelastic && !deformation && !m.plastic;
+	if (jc && !jcUsed) warnings.push(`${who}: Johnson-Cook ignorado — ${!ctx.plasticity ? "só entra com «Plasticidade» ligada" : "já há outra lei plástica ou hiperelástica"}`);
+	if (jcUsed) warnings.push(`${who}: Johnson-Cook no CalculiX só como curva σ = A + B·εpⁿ (até εp = 0,5) — sem efeito da taxa nem da temperatura`);
 	if (m.deformation && !ctx.plasticity) warnings.push(`${who}: a plasticidade por deformação (Ramberg-Osgood) só entra com «Plasticidade» ligada — calculado elástico`);
 	if (m.hyperelastic) {
 		const h = m.hyperelastic, n = h.n ?? 1;
@@ -2483,7 +2500,8 @@ function materialModelCards(name, mat, ctx) {
 		if (p) {
 			L.push(`*PLASTIC${p.hardening === "kinematic" ? ", HARDENING=KINEMATIC" : p.hardening === "combined" ? ", HARDENING=COMBINED" : ""}`, ...table("plastic", p, ctx));
 			if (p.hardening === "combined" && p.cyclic) L.push("*CYCLIC HARDENING", ...table("cyclic", p.cyclic, ctx));
-		} else {
+		} else if (jc) L.push("*PLASTIC", ...johnsonCookCurve(jc).map(([s, ep]) => `${fmt(s)}, ${fmt(ep)}`));
+		else {
 			if (!(mat.yield > 0)) throw new Error(`Plasticidade: o material ${mat.name} não tem tensão de cedência`);
 			if (mat.plasticCurve?.length) L.push("*PLASTIC", ...mat.plasticCurve.map(([s, ep]) => `${fmt(s)}, ${fmt(ep)}`));
 			else {

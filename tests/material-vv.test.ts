@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tools } from "../tools/cad-runner.ts";
 import type { SimMaterial } from "../src/doc/study.ts";
-import type { MaterialModels } from "../src/doc/material-model.ts";
+import { type MaterialModels, johnsonCookCurve } from "../src/doc/material-model.ts";
 import { materialModelCards } from "../src/sim/material-deck.ts";
 
 const ccx = tools().calculix?.path;
@@ -116,6 +116,22 @@ test("V&V Bauschinger: ciclo ±0,4 % com encruamento cinemático vs. isotrópico
   near(s11(dI), iso, 5e-3, "isotrópico σ11 final");
   near(s11(dK), kin, 5e-3, "cinemático σ11 final");
   assert.ok(Math.abs(s11(dK)) < Math.abs(s11(dI)) - 5, "efeito de Bauschinger: o cinemático cede antes na inversão");
+});
+
+test("V&V Johnson-Cook (curva σ = A + B·εpⁿ): tração uniaxial até ε = ln 1,02", { skip, timeout: 120000 }, () => {
+  // O CalculiX recebe a curva tabelada (12 pontos) e interpola linearmente entre eles: o analítico usa a mesma
+  // tabela; ponto fixo εp = ε − σ/E. Erro da tabela face à lei contínua reportado à parte (tolerância 2 %).
+  const jc = { A: 300, B: 500, n: 0.4, C: 0.02, epsDot0: 1, m: 1, Tmelt: 1800, Troom: 293 };
+  const tab = johnsonCookCurve(jc), E = 200000, e = Math.log(1.02);
+  const interp = (ep: number) => {
+    for (let i = 1; i < tab.length; i++) if (ep <= tab[i][1]) return tab[i - 1][0] + ((tab[i][0] - tab[i - 1][0]) * (ep - tab[i - 1][1])) / (tab[i][1] - tab[i - 1][1]);
+    return tab[tab.length - 1][0];
+  };
+  let s = jc.A;
+  for (let k = 0; k < 50; k++) s = interp(e - s / E);
+  const d = solve({ johnsonCook: jc }, pull(0.02, true), { plasticity: true });
+  near(s11(d), s, 5e-3, "JC σ11 (curva tabelada)");
+  near(s11(d), jc.A + jc.B * (e - s / E) ** jc.n, 2e-2, "JC σ11 (lei contínua)");
 });
 
 test("V&V hiperelástico: tração uniaxial λ = 1,5, Neo-Hooke e Mooney-Rivlin vs. forma fechada", { skip, timeout: 120000 }, () => {

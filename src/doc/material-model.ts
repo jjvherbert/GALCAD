@@ -66,7 +66,7 @@ export interface FailureModel extends TableBlock {
 /**
  * Johnson-Cook (plasticidade com taxa e temperatura): σ = (A + B·εpⁿ)·(1 + C·ln ε̇*)·(1 − T*ᵐ),
  * ε̇* = ε̇/ε̇0, T* = (T − Troom)/(Tmelt − Troom). A, B em MPa; ε̇0 em 1/s; Tmelt e Troom em K (como o OpenRadioss).
- * O OpenRadioss exporta-o como /MAT/PLAS_JOHNS (LAW2); o CalculiX não o tem (ver `johnsonCookCurve`).
+ * O OpenRadioss exporta-o como /MAT/PLAS_JOHNS (LAW2); o CalculiX só usa a curva à taxa de referência e Troom (`johnsonCookCurve`).
  */
 export interface JohnsonCookModel {
   A: number; B: number; n: number; C: number; epsDot0: number; m: number; Tmelt: number; Troom: number;
@@ -204,13 +204,13 @@ export function withoutFailure(m?: MaterialModels): MaterialModels | undefined {
   const { failure: _f, ...rest } = m;
   return rest;
 }
-/** Sem o critério de rotura, o Johnson-Cook e a espuma (que só o OpenRadioss exporta, com aviso próprio). */
 /** Leis que só o OpenRadioss exporta (Johnson-Cook, espuma), em texto para os avisos dos outros solvers; "" se nenhuma. */
 export function radiossOnlyLaws(m?: MaterialModels): string {
   const n = [m?.johnsonCook && "Johnson-Cook", m?.foam && "espuma"].filter(Boolean);
   return n.join(", ");
 }
 
+/** Sem o Johnson-Cook nem a espuma (que só o OpenRadioss exporta por inteiro, com aviso próprio). */
 export function withoutRadiossLaws(m?: MaterialModels): MaterialModels | undefined {
   const w = withoutFailure(m);
   if (!w?.johnsonCook && !w?.foam) return w;

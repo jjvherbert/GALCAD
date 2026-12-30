@@ -1,7 +1,7 @@
 // Cartões *MATERIAL das leis avançadas (`SimMaterial.models`). Só é chamado quando o material tem
 // `models`; o material simples continua a sair pelo caminho antigo de calculix.ts, byte a byte igual.
 // Todas as palavras-chave daqui foram verificadas com decks mínimos no ccx empacotado.
-import { type ColumnSpec, type MaterialModels, type ModelKind, type TableBlock, HYPER_CCX, radiossOnlyLaws, hyperHasN, tableColumns } from "../doc/material-model.ts";
+import { type ColumnSpec, type MaterialModels, type ModelKind, type TableBlock, HYPER_CCX, johnsonCookCurve, hyperHasN, tableColumns } from "../doc/material-model.ts";
 import type { SimMaterial } from "../doc/study.ts";
 
 export interface MaterialDeckContext {
@@ -68,8 +68,7 @@ export function materialModelCards(name: string, mat: SimMaterial, ctx: Material
     if (m.density) L.push("*DENSITY", ...table("density", m.density, ctx));
     else L.push("*DENSITY", fmt(mat.density * 1e-9));
   };
-  const ro = radiossOnlyLaws(m);
-  if (ro) warnings.push(`${who}: leis só do OpenRadioss ignoradas (${ro})`);
+  if (m.foam) warnings.push(`${who}: a espuma só entra no OpenRadioss — ignorada`);
   if (m.creep && !ctx.creep) warnings.push(`${who}: a fluência (Norton) só entra numa estática com «Fluência» ligada — ignorada`);
 
   if (ctx.thermal) {
@@ -84,6 +83,10 @@ export function materialModelCards(name: string, mat: SimMaterial, ctx: Material
   }
 
   const deformation = !!m.deformation && ctx.plasticity && !m.hyperelastic;
+  const jc = m.johnsonCook;
+  const jcUsed = !!jc && ctx.plasticity && !m.hyperelastic && !deformation && !m.plastic;
+  if (jc && !jcUsed) warnings.push(`${who}: Johnson-Cook ignorado — ${!ctx.plasticity ? "só entra com «Plasticidade» ligada" : "já há outra lei plástica ou hiperelástica"}`);
+  if (jcUsed) warnings.push(`${who}: Johnson-Cook no CalculiX só como curva σ = A + B·εpⁿ (até εp = 0,5) — sem efeito da taxa nem da temperatura`);
   if (m.deformation && !ctx.plasticity) warnings.push(`${who}: a plasticidade por deformação (Ramberg-Osgood) só entra com «Plasticidade» ligada — calculado elástico`);
   if (m.hyperelastic) {
     const h = m.hyperelastic, n = h.n ?? 1;
@@ -122,6 +125,8 @@ export function materialModelCards(name: string, mat: SimMaterial, ctx: Material
     if (p) {
       L.push(`*PLASTIC${p.hardening === "kinematic" ? ", HARDENING=KINEMATIC" : p.hardening === "combined" ? ", HARDENING=COMBINED" : ""}`, ...table("plastic", p, ctx));
       if (p.hardening === "combined" && p.cyclic) L.push("*CYCLIC HARDENING", ...table("cyclic", p.cyclic, ctx));
+    } else if (jc) {
+      L.push("*PLASTIC", ...johnsonCookCurve(jc).map(([s, ep]) => `${fmt(s)}, ${fmt(ep)}`));
     } else {
       // sem tabela: a cedência simples do material (curva multilinear ou bilinear), como no caminho antigo
       if (!(mat.yield! > 0)) throw new Error(`Plasticidade: o material ${mat.name} não tem tensão de cedência`);
