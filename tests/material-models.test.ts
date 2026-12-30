@@ -223,7 +223,7 @@ test("espuma (C10g): validação da curva, só OpenRadioss, resumo e aviso no Ca
   assert.match(modelsSummary({ foam }), /espuma tabelada \(5 pontos, E0 = 2 MPa; só OpenRadioss\)/);
   // CalculiX: ignora a espuma com aviso, mas o material continua com o cartão elástico clássico
   const d = deck({ foam });
-  assert.ok(d.warnings.some((w) => /leis só do OpenRadioss ignoradas \(espuma\)/.test(w)), d.warnings.join("\n"));
+  assert.ok(d.warnings.some((w) => /a espuma só entra no OpenRadioss — ignorada/.test(w)), d.warnings.join("\n"));
   assert.match(d.inp, /\*ELASTIC\n210000, 0\.3/);
   assert.doesNotMatch(d.inp, /FOAM|HYPERFOAM/);
 });
