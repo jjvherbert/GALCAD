@@ -564,6 +564,14 @@ export function femResultFrom(c: FemCase, m: Msh, blocks: FrdBlock[], d: ReturnT
         }
       }
       plasticOut();
+      const db = lastOf("DANO");
+      if (db) {
+        const d = field(db, (v) => v[0]);
+        fields.push({ name: "Dano (início de rotura)", unit: "", values: d });
+        const dm = max(d);
+        summary.push(["Dano máx.", `${dm.toFixed(3)}${dm >= 1 ? " — início de rotura" : ""}`]);
+        metrics.push({ key: "dmg", label: "Dano máx.", unit: "", value: dm });
+      }
       summary.unshift(["Deslocamento máx.", `${max(U).toFixed(4)} mm`]);
       metrics.unshift({ key: "umax", label: "Deslocamento máx.", unit: "mm", value: max(U) });
     }

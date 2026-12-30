@@ -137,6 +137,29 @@ test("code_aster: plasticidade multilinear em tração uniaxial (VMIS_ISOT_TRAC,
   near(f.history.at(-1)!.time, 1, 1e-9);
 });
 
+// Dano dúctil (Johnson-Cook, desacoplado): em tração uniaxial η = 1/3 em toda a barra, por isso D = εp/εf(1/3)
+// nó a nó; εf baixo de propósito para D passar 1 e o resumo marcar o início de rotura.
+test("code_aster: dano Johnson-Cook calculado depois da análise — D = εp/εf(η = 1/3) em tração uniaxial", { skip: !has && "code_aster não instalado", timeout: 600000 }, async () => {
+  const { doc, face } = await bar();
+  const jc: [number, number, number, number, number, number] = [0.01, 0.02, -1, 0, 0, 1];
+  const ef = jc[0] + jc[1] * Math.exp(jc[2] / 3);
+  const material = { ...SIM_MATERIALS[0], models: { failure: { type: "johnson" as const, rows: [jc] } } };
+  const sym: FemStudy["loads"] = [{ kind: "displacement", faces: [face(0, 0)], ux: 0 }, { kind: "displacement", faces: [face(1, 0)], uy: 0 }, { kind: "displacement", faces: [face(2, 0)], uz: 0 }];
+  const study = fem({ material, mesh: { size: 5, order: 2, curvature: 0 }, nonlinear: { plasticity: true, increments: 6 }, loads: [...sym, { kind: "displacement", faces: [face(0, 100)], ux: 3 }] });
+  const r = await run(doc, study);
+  assert.ok(r.warnings.some((w) => /dano Johnson-Cook calculado depois da análise/.test(w)), r.warnings.join(" | "));
+  const f = r.fem!;
+  const peeq = f.fields.find((x) => /plástica/.test(x.name))!.values;
+  const dmg = f.fields.find((x) => x.name === "Dano (início de rotura)")!.values;
+  assert.equal(dmg.length, peeq.length);
+  let worst = 0;
+  for (let i = 0; i < dmg.length; i++) worst = Math.max(worst, Math.abs(dmg[i] - peeq[i] / ef));
+  assert.ok(worst < 0.02 * Math.max(...Array.from(dmg)), `|D − εp/εf| máx. = ${worst}`);
+  const dm = r.metrics.find((m) => m.key === "dmg")!.value;
+  assert.ok(dm > 1, `D máx. = ${dm}`);
+  assert.ok(r.summary.some(([k, v]) => k === "Dano máx." && /início de rotura/.test(v)));
+});
+
 test("code_aster: grandes deslocamentos (GREEN_LAGRANGE) — elástica de Bisshopp–Drucker, PL²/EI = 1", { skip: !has && "code_aster não instalado", timeout: 600000 }, async () => {
   const { doc, face } = await bar();
   const E = 210000, I = (10 * 10 ** 3) / 12, L = 100, P = (E * I) / L ** 2;

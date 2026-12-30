@@ -2,7 +2,7 @@
 // está instalado nesta máquina; a verificação numérica fica por fazer).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asterCase, asterMesh, asterNode, asterResult, parseAsterTable } from "../src/sim/aster.ts";
+import { asterCase, asterMesh, asterNode, asterResult, damageBlocks, damageModel, fractureStrain, parseAsterTable, principalMax } from "../src/sim/aster.ts";
 import { calculixDeck, springWeights, trimNum } from "../src/sim/calculix.ts";
 import { parseMsh } from "../src/sim/msh.ts";
 import { parseDat } from "../src/sim/calculix-result.ts";
@@ -373,4 +373,54 @@ test("fluência no code_aster: LEMAITRE com UN_SUR_K = A^(1/n), rampa até dtMin
   assert.throws(bad({ ...steel }), /não tem lei de fluência/);
   assert.throws(bad(mat, { plasticity: true }), /fluência com plasticidade/);
   assert.throws(bad(mat, { geometry: true }), /fluência com grandes deslocamentos/);
+});
+
+test("dano no code_aster: εf(η) Johnson-Cook, tabela e bilinear-quadrática; σ1 analítico", () => {
+  const jc = { type: "johnson" as const, rows: [[0.05, 3.44, -2.12, 0, 0]] };
+  assert.ok(Math.abs(fractureStrain(jc, 1 / 3) - (0.05 + 3.44 * Math.exp(-2.12 / 3))) < 1e-12);
+  const tab = { type: "tab" as const, rows: [[0.6, 0.2], [0.2, 0.6], [0.4, 0.33]] };
+  assert.equal(fractureStrain(tab, 0), 0.6);
+  assert.ok(Math.abs(fractureStrain(tab, 0.3) - 0.465) < 1e-12);
+  assert.equal(fractureStrain(tab, 1), 0.2, "fora da tabela fica no extremo");
+  const bq = { type: "biquad" as const, rows: [[0.9, 0.5, 0.3, 0.2, 0.15]] };
+  for (const [eta, e] of [[-1 / 3, 0.9], [0, 0.5], [1 / 3, 0.3], [1 / Math.sqrt(3), 0.2], [2 / 3, 0.15]]) assert.ok(Math.abs(fractureStrain(bq, eta) - e) < 1e-9, `η=${eta}`);
+  assert.ok(Math.abs(principalMax([100, 0, 0, 0, 0, 0]) - 100) < 1e-9);
+  assert.ok(Math.abs(principalMax([0, 0, 0, 50, 0, 0]) - 50) < 1e-9, "corte puro: σ1 = τ");
+  assert.ok(Math.abs(principalMax([-10, -20, -30, 0, 0, 0]) + 10) < 1e-9);
+});
+
+test("dano no code_aster: D = Σ Δεp/εf(η) na tração uniaxial e máx. σ1/σmax no histórico", () => {
+  const blk = (name: string, value: number, v: number[]) => ({ name, value, components: [], data: new Map([[1, v]]) });
+  const sig = [blk("STRESS", 0.5, [200, 0, 0, 0, 0, 0]), blk("STRESS", 1, [300, 0, 0, 0, 0, 0])];
+  const pe = [blk("PE", 0.5, [0.02]), blk("PE", 1, [0.1])];
+  const jc = { type: "johnson" as const, rows: [[0.05, 3.44, -2.12, 0, 0]] };
+  const d = damageBlocks(jc, sig, pe);
+  assert.equal(d.length, 1);
+  assert.equal(d[0].name, "DANO");
+  assert.equal(d[0].value, 1);
+  assert.ok(Math.abs(d[0].data.get(1)![0] - 0.1 / fractureStrain(jc, 1 / 3)) < 1e-12, "uniaxial: η = 1/3 constante → D = εp/εf");
+  // descarga (εp a descer) não tira dano
+  const d2 = damageBlocks(jc, [...sig, blk("STRESS", 2, [100, 0, 0, 0, 0, 0])], [...pe, blk("PE", 2, [0.09])]);
+  assert.equal(d2[0].data.get(1)![0], d[0].data.get(1)![0]);
+  const ms = damageBlocks({ type: "maxStress", rows: [[400]] }, sig, []);
+  assert.ok(Math.abs(ms[0].data.get(1)![0] - 0.75) < 1e-12);
+  assert.deepEqual(damageBlocks(jc, [], pe), []);
+});
+
+test("dano no code_aster: só na estática de sólidos com um corpo; dúctil só com plasticidade sem fluência", () => {
+  const jc = { type: "johnson" as const, rows: [[0.05, 3.44, -2.12, 0.002, 0]] };
+  const mat = { ...base.material, models: { failure: jc } };
+  const pl = { geometry: false, plasticity: true, increments: 4 };
+  assert.equal(damageModel({ ...base, material: mat, nonlinear: pl }), jc);
+  assert.equal(damageModel({ ...base, material: mat }), undefined, "sem plasticidade");
+  assert.equal(damageModel({ ...base, material: mat, nonlinear: { ...pl, creep: { time: 1, dt0: 0.1, dtMin: 0.01, dtMax: 1, cetol: 1e-4 } } }), undefined, "com fluência V1 é a deformação viscosa");
+  assert.equal(damageModel({ ...base, material: mat, nonlinear: pl, analysis: "modal" }), undefined);
+  assert.equal(damageModel({ ...base, material: mat, nonlinear: pl, shell: { thickness: 2 } } as FemCase), undefined);
+  const ms = { type: "maxStress" as const, rows: [[400]] };
+  assert.equal(damageModel({ ...base, material: { ...base.material, models: { failure: ms } } }), ms, "tensão máxima não precisa de plasticidade");
+  assert.equal(damageModel({ ...base, material: { ...base.material, models: { failure: { type: "hashin" as const, rows: [[1, 1, 1, 1, 1, 1]] } } } }), undefined);
+  const w = asterCase({ ...base, material: mat, nonlinear: pl }, parseMsh(MSH)).warnings;
+  assert.ok(w.some((x) => /dano Johnson-Cook calculado depois da análise .*D4 \(taxa\)/.test(x)), w.join("\n"));
+  const w2 = asterCase({ ...base, material: mat }, parseMsh(MSH)).warnings;
+  assert.ok(w2.some((x) => /rotura Johnson-Cook de .* fica só guardado — sem plasticidade/.test(x)), w2.join("\n"));
 });
