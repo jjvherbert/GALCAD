@@ -228,3 +228,20 @@ for (const order of [1, 2] as const) {
     near(ma.fem!.frequencies[0], mc.fem!.frequencies[0], 0.05);
   });
 }
+
+// Fluência de Norton (LEMAITRE com 1/M = 0): barra em tração com σ = F/A mantida; ε(t) = σ/E + A·σⁿ·t.
+test("code_aster: fluência de Norton sob tensão mantida (LEMAITRE) — ux = L·(σ/E + A·σⁿ·t)", { skip: !has && "code_aster não instalado", timeout: 600000 }, async () => {
+  const { doc, face } = await bar();
+  const A = 1e-15, n = 5, sigma = 100, time = 1000, L = 100, E = SIM_MATERIALS[0].E;
+  const material = { ...SIM_MATERIALS[0], models: { creep: { rows: [[A, n, 0]] as [number, number, number][] } } };
+  const sym: FemStudy["loads"] = [{ kind: "displacement", faces: [face(0, 0)], ux: 0 }, { kind: "displacement", faces: [face(1, 0)], uy: 0 }, { kind: "displacement", faces: [face(2, 0)], uz: 0 }];
+  const creep = { time, dt0: 10, dtMin: 0.001, dtMax: 100, cetol: 1e-4 };
+  const r = await run(doc, fem({ material, mesh: { size: 5, order: 2, curvature: 0 }, nonlinear: { plasticity: false, geometry: false, increments: 2, creep }, loads: [...sym, { kind: "force", faces: [face(0, 100)], f: [sigma * 100, 0, 0] }] }));
+  assert.equal(r.solver, "code_aster");
+  const f = r.fem!;
+  const eps = (t: number) => sigma / E + A * sigma ** n * t;
+  near(tipMean(f, 0), L * eps(time), 0.02);
+  near(f.history.at(-1)!.time, creep.dtMin + time, 1e-6);
+  const mid = f.history.find((h) => h.time > 400 && h.time < 600);
+  if (mid) near(mid.umax, L * eps(mid.time - creep.dtMin), 0.03);
+});

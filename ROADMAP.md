@@ -330,8 +330,8 @@ Depois: P2 (ZZ → fadiga → relatórios FEM automáticos) → F5f…F5k → F8
 - Feito: C10a base de dados de materiais (#324); C10e catálogo de elementos do CalculiX, offset de casca e secções de viga (#328); C10b e C10c leis de material editáveis ao estilo do Abaqus, limitadas ao que o CalculiX aceita (#338); C10d rotura, dano e impacto no OpenRadioss (#347): critérios Johnson, tabelado εf(η), BIQUAD e tensão máxima com erosão opcional, contacto de impacto `/INTER/TYPE7`, escala de massa, gráfico de energias e verificações do passo crítico, massa acrescentada, erro de energia e hourglass. Não verificado com o OpenRadioss real (não está instalado) nem o formato do `th_to_csv`. C10f em parte: materiais com fonte (S235JR, S355, 5083 H111, 6082 T6, Ti-6Al-4V, #345; 1.4301 e 1.4404, #346), ainda fora da biblioteca da app; faltam polímeros com fonte completa, compósitos e Johnson-Cook.
 - Decididas (Juan, dez. 2026):
   - **C10g pontes de material** entra depois do C10d (`feat/fem-material-bridges` · Opus), um solver de cada vez e só o que cada um aceita:
-    1. CalculiX: fluência (`*CREEP`/`*VISCO`) e ajuste dos parâmetros hiperelásticos a curvas de ensaio;
-    2. code_aster: dano e fluência;
+    1. CalculiX: fluência (`*CREEP`/`*VISCO`) e ajuste dos parâmetros hiperelásticos a curvas de ensaio — **feito (#351)**;
+    2. code_aster: dano e fluência — **fluência feita** (`LEMAITRE` com 1/M = 0, verificada no code_aster real); falta o dano;
     3. OpenRadioss: espumas e rotura.
   - **C9b fechado.** A malha ao vivo (#131–#133, #222) fica como está.
   - **C7b (rosca modelada) não entra agora.** Fica na lista de ideias; a rosca cosmética continua.
