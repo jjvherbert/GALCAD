@@ -193,7 +193,7 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
     if (hasModels(withoutFailure(mat.models))) {
       mat = { ...mat, models: withoutFailure(mat.models) };
       const dyn = c.dynamic ? { alpha: c.dynamic.alpha, beta: c.dynamic.beta } : undefined;
-      const out = materialModelCards(name, mat, { thermal, plasticity: !!c.nonlinear?.plasticity, dynamic: dyn, tRef: tField?.tRef, shell, fmt, warnings });
+      const out = materialModelCards(name, mat, { thermal, plasticity: !!c.nonlinear?.plasticity, creep: c.analysis === "static" && !!c.nonlinear?.creep, dynamic: dyn, tRef: tField?.tRef, shell, fmt, warnings });
       L.push(...out.pre, ...head, ...out.lines);
       return out.section;
     }
@@ -627,6 +627,7 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
     else if (c.analysis === "buckling") L.push("*STEP", "*BUCKLE", String(c.modes));
     else L.push("*STEP", "*HEAT TRANSFER, STEADY STATE");
     cardsOf(cd, k);
+    const outStart = L.length;
     if (thermal) L.push("*NODE FILE", "NT");
     else if (dyn) {
       // instantes guardados (o CalculiX usa a mesma frequência em todos os ficheiros)
@@ -638,7 +639,8 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
       // laminado: OUTPUT=2D — deslocamentos nos nós da malha, tensões nos nós expandidos (3 níveis por camada); com uma só camada o OUTPUT=2D deixa as tensões vazias, por isso fica a saída expandida de casca (lida em shellFrdBlocks)
       const o2 = plies && shellLayerCount(c) > 1 ? ", OUTPUT=2D" : "";
       L.push(`*NODE FILE${o2}`, "U");
-      if (c.analysis === "static") L.push(`*EL FILE${o2}`, nl?.plasticity ? "S, PEEQ" : "S");
+      // com fluência o PEEQ do ccx é a deformação inelástica equivalente (fluência + plástica)
+      if (c.analysis === "static") L.push(`*EL FILE${o2}`, nl?.plasticity || nl?.creep ? "S, PEEQ" : "S");
       // reações nos apoios (verificação do equilíbrio)
       if (c.analysis === "static") dofSets.forEach((sets, k) => { if (sets.length) L.push(`*NODE PRINT, NSET=N_R${"XYZ"[k]}, TOTALS=ONLY${glob}`, "RF"); });
       // reações por apoio (ex.: força de atrito transmitida a uma face com deslocamento imposto)
@@ -647,6 +649,14 @@ export function calculixDeck(c: FemCase, m: Msh): Deck {
       if (c.analysis === "static") for (const ld of c.loads) if (ld.kind === "fixed" || ld.kind === "displacement") L.push(`*NODE PRINT, NSET=N_${ld.group}, ${ld.kind === "displacement" && ld.csys ? "GLOBAL=YES" : `TOTALS=ONLY${glob}`}`, "RF");
     }
     L.push("*END STEP");
+    // fluência: 2.º passo *VISCO que mantém as cargas do passo anterior durante `time` s (Norton do
+    // material); dados dt0, T, dtMin, dtMax — verificado no ccx (cubo à tração: ε = A·σⁿ·t exato)
+    if (nl?.creep && k === cards.length - 1) {
+      const cr = nl.creep;
+      const out = L.slice(outStart, -1);
+      L.push(`*STEP${nl.geometry ? ", NLGEOM" : ""}, INC=${Math.max(1000, Math.ceil((2 * cr.time) / cr.dtMax))}`, `*VISCO, CETOL=${fmt(cr.cetol)}`,
+        `${fmt(cr.dt0)}, ${fmt(cr.time)}, ${fmt(cr.dtMin)}, ${fmt(cr.dtMax)}`, ...out, "*END STEP");
+    }
   });
   if (c.analysis === "static" && !c.loads.some((l) => l.kind === "fixed" || l.kind === "displacement" || l.kind === "spring")) warnings.push("Sem apoios: o modelo pode ter movimento de corpo rígido");
   return { inp: L.join("\n") + "\n", nodes: used.size, elements: elems.length, groupArea, groupLength, supportLoad: cards[cards.length - 1].supportLoad, ...(nSteps > 1 ? { stepSupport: cards.map((x) => x.supportLoad) } : {}), warnings: [...new Set(warnings)], dynamic: dyn };

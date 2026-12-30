@@ -538,7 +538,7 @@ export function modelsSummary(m: MaterialModels | undefined): string {
   if (m.plastic) s.push(`plástico ${HARDENING_LABEL[m.plastic.hardening]} (${m.plastic.rows.length} pontos σ–εp${m.plastic.temperature ? " em T" : ""}${m.plastic.cyclic ? ", cíclico" : ""})`);
   if (m.johnsonCook) s.push(`Johnson-Cook (A = ${m.johnsonCook.A} MPa, B = ${m.johnsonCook.B} MPa, n = ${m.johnsonCook.n}, C = ${m.johnsonCook.C}, m = ${m.johnsonCook.m})`);
   if (m.deformation) s.push("plasticidade de deformação (Ramberg-Osgood)");
-  if (m.creep) s.push("fluência Norton (guardada, sem passo viscoso)");
+  if (m.creep) s.push("fluência Norton (só numa estática com «Fluência» ligada)");
   if (m.expansion) s.push(`dilatação ${m.expansion.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.expansion)}${m.expansion.zero !== undefined ? `, ZERO = ${m.expansion.zero} °C` : ""}`);
   if (m.conductivity) s.push(`condutividade ${m.conductivity.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.conductivity)}`);
   if (m.specificHeat) s.push(`calor específico${withT(m.specificHeat)}`);

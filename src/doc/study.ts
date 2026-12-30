@@ -277,6 +277,43 @@ export interface FemNonlinear {
   incMin?: number;
   /** Incremento máximo, em fração do passo (por omissão 1/incrementos). */
   incMax?: number;
+  /** Fluência (lei de Norton do material): passo viscoso depois da carga. Omisso = sem fluência. */
+  creep?: FemCreep;
+}
+
+/**
+ * Fluência com a carga mantida (só CalculiX): passo 1 *STATIC aplica a carga (t = 0…1 s, elástico/plástico),
+ * passo 2 *VISCO mantém-na durante `time` s com a lei de Norton do material (ε̇ = A·σⁿ·tᵐ). Tempos em s.
+ */
+export interface FemCreep {
+  /** Duração da fluência (s). */
+  time: number;
+  /** Incremento inicial (s); por omissão time/100. */
+  dt0?: number;
+  /** Incremento mínimo (s); por omissão time·1e-6. */
+  dtMin?: number;
+  /** Incremento máximo (s); por omissão time/10. */
+  dtMax?: number;
+  /** Tolerância da taxa de fluência por incremento (CETOL do *VISCO); por omissão 1e-4. */
+  cetol?: number;
+}
+
+/** Fluência pedida numa estática (a opção só vale aí). */
+export const hasCreep = (s: { analysis: string; nonlinear?: FemNonlinear }): boolean => s.analysis === "static" && !!s.nonlinear?.creep;
+
+/** Incrementos do passo de fluência (s) com os valores por omissão; `errors` vazio quando válidos. */
+export function creepIncrements(cr: FemCreep): { time: number; dt0: number; dtMin: number; dtMax: number; cetol: number; errors: string[] } {
+  const time = cr.time, dt0 = cr.dt0 ?? time / 100, dtMin = cr.dtMin ?? time * 1e-6, dtMax = cr.dtMax ?? time / 10, cetol = cr.cetol ?? 1e-4;
+  const errors: string[] = [];
+  if (!(Number.isFinite(time) && time > 0)) errors.push("A duração da fluência tem de ser positiva.");
+  else {
+    if (!(Number.isFinite(dtMin) && dtMin > 0)) errors.push("O incremento mínimo da fluência tem de ser positivo.");
+    else if (!(dtMin <= dt0)) errors.push("O incremento mínimo da fluência não pode passar o inicial.");
+    if (!(Number.isFinite(dt0) && dt0 > 0 && dt0 <= time)) errors.push("O incremento inicial da fluência tem de estar entre 0 e a duração.");
+    if (!(Number.isFinite(dtMax) && dtMax >= dt0 && dtMax <= time)) errors.push("O incremento máximo da fluência tem de estar entre o inicial e a duração.");
+  }
+  if (!(Number.isFinite(cetol) && cetol > 0)) errors.push("A tolerância da fluência (CETOL) tem de ser positiva.");
+  return { time, dt0, dtMin, dtMax, cetol, errors };
 }
 
 /**

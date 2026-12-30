@@ -240,8 +240,46 @@ Referência do ciclo (J2, deformação logarítmica, Et = E·H/(E + H)): no fim 
 
 - Tolerâncias dos testes: elástico e dilatação 0,1 %, ciclo plástico 0,5 %, hiperelástico 0,2 % (o D1 = 0,001 deixa uma pequena compressibilidade, daí os −0,05 %). O teste exige ainda |σ cinemático| < |σ isotrópico| − 5 MPa e tensão nula no cubo livre.
 - Verificado só à mão (decks de um elemento, sem teste automático): orientação local `*ORIENTATION` (σ22 local = 50 MPa como esperado), `TYPE=ANISO` com os 21 Dij de um isotrópico (σ11 = 199,9997 vs. 200 MPa), `COMBINED` + `*CYCLIC HARDENING` e `*DEFORMATION PLASTICITY` correm (sem referência fechada); YEOH, OGDEN, ARRUDA-BOYCE, POLYNOMIAL e REDUCED POLYNOMIAL N = 1..3 correm; `*CONDUCTIVITY`, `*SPECIFIC HEAT`, `*DENSITY` com T e `*DAMPING` são aceites.
-- Recusado ou não oferecido: HYPERFOAM (o ccx aborta), hiperelástico em encurvadura (o ccx falha: a validação bloqueia), `*CREEP` (precisa de `*VISCO`: guardado e avisado, não escrito), dano (não existe no ccx).
+- Recusado ou não oferecido: HYPERFOAM (o ccx aborta), hiperelástico em encurvadura (o ccx falha: a validação bloqueia), dano (não existe no ccx).
 - Não verificado: as leis avançadas em code_aster e OpenRadioss (ignoradas com aviso, usam E/ν/ρ representativos), em camadas de laminado (idem), e o encruamento cinemático com tabela multilinear além de dois pontos.
+
+## Fluência de Norton (CalculiX)
+
+**O que mudou.** A lei de Norton (ε̇cr = A·σⁿ·tᵐ, com σ de von Mises em MPa e t em s) passa a ser escrita no ccx: `*CREEP, LAW=NORTON` com a linha `A, n, m` a seguir ao `*ELASTIC`/`*PLASTIC`. O estudo estático ganha a opção «Fluência»: tempo mantido T, incremento inicial, mínimo e máximo, e CETOL. Com ela, o deck junta ao passo estático (de 0 a 1 s) um segundo passo `*STEP, INC=…` + `*VISCO, CETOL=1.E-4` com a linha `dt0, T, dtMin, dtMax`. As cargas do primeiro passo mantêm-se. Por omissão: dt0 = T/100, dtMin = T·10⁻⁶, dtMax = T/10. Os resultados guardam a deformação de fluência equivalente (PEEQ → `PE` no `.frd`) e o histórico carga · tempo. Um estudo antigo, sem a opção, gera o mesmo deck de antes: os decks de referência não mudaram. Sem a opção, um material com fluência dá aviso e não entra no cálculo; noutras análises que não a estática a opção fica desligada. A verificação do modelo bloqueia a fluência com material hiperelástico, Ramberg-Osgood, elástico não isotrópico ou dilatação ortotrópica, em cascas e com vários passos de carga.
+
+**Sintaxe confirmada com o ccx 2.23 local.** `*CREEP, LAW=NORTON` com `A, n, m`; `*VISCO, CETOL=` num segundo passo (também com `NLGEOM`, só no deck); `PEEQ` em `*EL FILE`. O t da lei é o tempo **total**: o passo estático soma 1 s antes do `*VISCO`, por isso a deformação integrada é εcr = A·σⁿ·[t^(m+1)/(m+1)] entre t0 e t0 + T. Com m = 0 isto é indiferente; com m < 0 conta.
+
+**Casos.** Gmsh 4.15.2 e ccx 2.23 locais, 2026-12-29.
+
+| Caso | Grandeza | MEF | Analítico | Erro | Tolerância |
+|---|---|---|---|---|---|
+| Cubo C3D8 de 1 mm, σ = 100 MPa (CLOAD), A = 10⁻¹⁵, n = 5, m = 0, T = 1000 s | εcr | 1,000·10⁻³ | A·σⁿ·T = 10⁻³ | 0,00 % | 0,5 % |
+| Idem, A = 10⁻¹⁴, n = 4, m = −0,5, t0 = 1000 s, T = 1000 s | εcr | 2,611·10⁻⁵ | A·σⁿ·2(√2000 − √1000) = 2,620·10⁻⁵ | −0,34 % | 1 % |
+| Barra 100 mm no GALCAD (malha hexaédrica de 5 mm, simetria em 3 faces, 100 MPa à tração), A = 10⁻¹⁶, n = 5, m = 0, T = 1000 s | ux na ponta | 0,147619 mm | L(σ/E + A·σⁿ·T) = 0,147619 mm | −0,000 % | 1 % |
+| | εcr equivalente (CEEQ) | 9,9996·10⁻⁴ | 10⁻³ | −0,004 % | 1 % |
+
+- O cubo testa os cartões de `materialModelCards` diretamente no ccx; a barra passa pelo caminho completo da app (estudo → caso → deck → ccx → leitura do `.frd`), em 2,4 s. Também se verifica que σ11 se mantém em 100 MPa durante o `*VISCO` (±0,1 %).
+- Testes: `tests/material-vv.test.ts` («V&V fluência de Norton») e `tests/creep.test.ts` (incrementos por omissão, deck, aviso sem opção, bloqueio no modelcheck, linha da matriz de capacidades e a barra; saltam sem `CAD_GMSH`/`CAD_CCX`).
+- Não verificado: fluência dependente de T (a tabela com temperatura é escrita, não foi corrida), fluência com `*PLASTIC` no mesmo material, com NLGEOM (só o deck) e com contacto; fluência no code_aster e no OpenRadioss (ignorada com aviso); leis que não sejam Norton (o ccx 2.23 só aceita Norton ou rotina do utilizador).
+
+## Ajuste hiperelástico a ensaios
+
+**O que mudou.** O editor de modelos do material ganha «Ajustar a ensaio». Coladas uma ou mais curvas de extensão nominal–tensão nominal (uniaxial, equibiaxial, corte puro), o GALCAD ajusta neo-Hooke, Mooney-Rivlin, Yeoh ou Ogden N = 1–3, admitindo incompressibilidade, e escreve os coeficientes na tabela do modelo; os D mantêm-se. Os modelos lineares nos coeficientes usam mínimos quadrados. No Ogden procuram-se os αᵢ (Nelder-Mead, vários arranques) e, para cada conjunto, os μᵢ por mínimos quadrados com μᵢαᵢ ≥ 0. Mostra o erro RMS, o μ₀ inicial e a estabilidade de Drucker (λ de 0,1 a 10 nos três modos), com aviso quando a instabilidade cai dentro da gama dos ensaios.
+
+**Verificação (analítica, sem solver).** As curvas são geradas pelos próprios modelos, com coeficientes conhecidos, e o ajuste tem de os recuperar. Teste: `tests/hyper-fit.test.ts`.
+
+| Caso | Resultado | Tolerância |
+|---|---|---|
+| Mooney-Rivlin (C10 = 0,3, C01 = 0,05) uniaxial até λ = 3 | C10, C01 e μ₀ = 0,7 recuperados | 10⁻⁸ |
+| Idem, só equibiaxial + corte puro | C10, C01 recuperados | 10⁻⁸ |
+| Idem, uniaxial com ruído de ±1 % | C10 a < 3 %, C01 a < 10 %, erro máximo < 3 % | — |
+| neo-Hooke (C10 = 0,4); Yeoh (0,5; −0,01; 0,0005) uniaxial + equibiaxial | coeficientes recuperados | 10⁻⁸; 10⁻⁶ |
+| Ogden N = 1 (μ = 0,6, α = 2,5) | μ e α recuperados | 10⁻⁴ |
+| Ogden de 3 termos tipo Treloar, três ensaios | N = 3: RMS relativo < 10⁻⁶; N = 2: < 5 %; μᵢαᵢ ≥ 0 | — |
+| Mooney-Rivlin C10 = 0,1, C01 = −0,08 | instável em compressão (Drucker), assinalado dentro da gama | — |
+
+- Também se testa a leitura das curvas coladas: vírgula decimal, tabulação, `;`, cabeçalho, comentários e linhas com erro.
+- Não verificado: os coeficientes ajustados não foram corridos no ccx contra os pontos do ensaio (a resposta do ccx a coeficientes dados está verificada na secção «Leis de material avançadas»); dados de ensaio reais (só curvas sintéticas); ajuste com compressibilidade (D) e Arruda-Boyce, polinomial e Marlow (não oferecidos).
 
 ## Propriedades de contacto por par (Gmsh + CalculiX)
 

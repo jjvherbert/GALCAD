@@ -7,6 +7,10 @@ import {
   ANISO_KEYS, FAILURE_LABEL, HYPER_LABELS, failureExported, hyperHasN, tableColumns,
   type ElasticType, type FailureType, type HyperModel, type MaterialModels, type ModelKind, type TableBlock, type V3t,
 } from "../doc/material-model.ts";
+import {
+  FIT_MODELS, FIT_MODES, FIT_MODE_LABEL, fitHyperelastic, fitRow, nominalStress, parseCurve,
+  type FitMode, type FitModel, type HyperFit, type TestCurve,
+} from "../sim/hyper-fit.ts";
 
 /** Valores do formulário básico (unidades mostradas) para pré-preencher tabelas novas. */
 export interface ModelSeed { E: number; nu: number; rho: number; alpha: number; k: number; cp: number; yield: number }
@@ -212,6 +216,124 @@ function Preview({ pts, xl, yl }: { pts: [number, number][]; xl: string; yl: str
   );
 }
 
+// ---------- ajuste a ensaio (hiperelástico) ----------
+
+interface CurveInput { mode: FitMode; text: string }
+const FIT_COLOR: Record<FitMode, string> = { uniaxial: "var(--accent)", biaxial: "var(--good)", planar: "var(--warn)" };
+const sig = (v: number, d = 4) => Number(v.toPrecision(d)).toString();
+
+/** Pontos do ensaio (círculos) e curva ajustada (linha) para cada modo, em tensão nominal. */
+function FitPreview({ fit, curves }: { fit: HyperFit; curves: TestCurve[] }) {
+  const W = 300, H = 150, P = 8;
+  const all = curves.flatMap((c) => c.points);
+  const x0 = Math.min(1, ...all.map((p) => p.stretch)), x1 = Math.max(...all.map((p) => p.stretch));
+  const lines = curves.map((c) => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 60; i++) { const l = x0 + ((x1 - x0) * i) / 60; pts.push([l, nominalStress(fit.model, fit.n, fit.coeffs, c.mode, l)]); }
+    return { mode: c.mode, pts: pts.filter(([, y]) => Number.isFinite(y)) };
+  });
+  const ys = [...all.map((p) => p.stress), ...lines.flatMap((l) => l.pts.map((p) => p[1]))];
+  const y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys);
+  if (!(x1 > x0) || !(y1 > y0)) return null;
+  const sx = (x: number) => P + ((x - x0) / (x1 - x0)) * (W - 2 * P);
+  const sy = (y: number) => H - P - ((y - y0) / (y1 - y0)) * (H - 2 * P);
+  return (
+    <figure class="mat-preview mat-fit-preview">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Ensaio (pontos) e modelo ajustado (linha)">
+        <line x1={P} y1={sy(0)} x2={W - P} y2={sy(0)} class="axis" />
+        <line x1={sx(x0)} y1={P} x2={sx(x0)} y2={H - P} class="axis" />
+        {lines.map((l, k) => <polyline key={k} style={{ stroke: FIT_COLOR[l.mode] }} points={l.pts.map(([x, y]) => `${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join(" ")} />)}
+        {curves.map((c, k) => c.points.map((p, j) => <circle key={`${k}:${j}`} cx={sx(p.stretch)} cy={sy(p.stress)} r={2.5} style={{ stroke: FIT_COLOR[c.mode] }} />))}
+      </svg>
+      <figcaption class="muted">
+        {[...new Set(curves.map((c) => c.mode))].map((m) => <span key={m} class="mat-fit-key" style={{ color: FIT_COLOR[m] }}>■ {FIT_MODE_LABEL[m]}</span>)}
+        {" "}P nominal {sig(y0, 3)} a {sig(y1, 3)} MPa · λ {sig(x0, 3)} a {sig(x1, 3)}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** «Ajustar a ensaio»: mínimos quadrados dos coeficientes a curvas tensão nominal–extensão (incompressível). */
+function HyperFitPanel({ current, onApply }: { current: { model: HyperModel; n?: number; rows: number[][] }; onApply: (h: { model: FitModel; n?: 1 | 2 | 3; rows: number[][] }) => void }) {
+  const [curves, setCurves] = useState<CurveInput[]>([{ mode: "uniaxial", text: "" }]);
+  const [model, setModel] = useState<FitModel>((FIT_MODELS as string[]).includes(current.model) ? (current.model as FitModel) : "mooney-rivlin");
+  const [n, setN] = useState<1 | 2 | 3>(current.model === "ogden" ? ((current.n ?? 2) as 1 | 2 | 3) : 2);
+  const [relative, setRelative] = useState(false);
+  const [res, setRes] = useState<{ fit?: HyperFit; error?: string; used: TestCurve[]; parse: string[] } | null>(null);
+
+  const setCurve = (i: number, c: Partial<CurveInput>) => { setCurves(curves.map((x, k) => (k === i ? { ...x, ...c } : x))); setRes(null); };
+  const run = () => {
+    const parse: string[] = [];
+    const used: TestCurve[] = [];
+    curves.forEach((c, i) => {
+      const p = parseCurve(c.text);
+      for (const e of p.errors) parse.push(`Curva ${i + 1}: ${e}`);
+      if (p.points.length) used.push({ mode: c.mode, points: p.points });
+    });
+    if (!used.length) return setRes({ error: "Sem pontos: cole pares extensão nominal; tensão nominal (MPa), um por linha.", used, parse });
+    const r = fitHyperelastic(used, model, n, { relative });
+    setRes({ fit: r.fit, error: r.error, used, parse });
+  };
+  const keepsD = (f: HyperFit) => current.model === f.model && (f.model !== "ogden" || (current.n ?? 1) === f.n);
+  const apply = (f: HyperFit) => {
+    const ds = keepsD(f) ? (current.rows[0] ?? []).slice(f.coeffs.length) : [];
+    onApply({ model: f.model, n: f.model === "ogden" ? (f.n as 1 | 2 | 3) : undefined, rows: [fitRow(f.model, f.n, f.coeffs, ds)] });
+  };
+  const fit = res?.fit;
+  const st = fit?.stability;
+
+  return (
+    <div class="mat-fit">
+      {curves.map((c, i) => (
+        <div key={i} class="mat-fit-curve">
+          <div class="row">
+            <span>Ensaio {curves.length > 1 ? i + 1 : ""}<small>ε nominal; P nominal (MPa), um par por linha</small></span>
+            <select aria-label={`Modo do ensaio ${i + 1}`} value={c.mode} onChange={(e) => setCurve(i, { mode: (e.target as HTMLSelectElement).value as FitMode })}>
+              {FIT_MODES.map((m) => <option key={m} value={m}>{FIT_MODE_LABEL[m]}</option>)}
+            </select>
+          </div>
+          <textarea rows={5} spellcheck={false} aria-label={`Pontos do ensaio ${i + 1}`} placeholder={"0,1; 0,35\n0,5; 1,2\n1,0; 1,9"} value={c.text}
+            onInput={(e) => setCurve(i, { text: (e.target as HTMLTextAreaElement).value })} />
+          {curves.length > 1 && <button class="icon danger" title="Remover ensaio" aria-label={`Remover ensaio ${i + 1}`} onClick={() => { setCurves(curves.filter((_, k) => k !== i)); setRes(null); }}>✕</button>}
+        </div>
+      ))}
+      {curves.length < 3 && <button onClick={() => setCurves([...curves, { mode: FIT_MODES.find((m) => !curves.some((c) => c.mode === m)) ?? "uniaxial", text: "" }])}>+ Outro modo de ensaio</button>}
+      <label class="row"><span>Modelo a ajustar</span>
+        <select value={model} onChange={(e) => { setModel((e.target as HTMLSelectElement).value as FitModel); setRes(null); }}>
+          {FIT_MODELS.map((m) => <option key={m} value={m}>{HYPER_LABELS[m]}</option>)}
+        </select>
+      </label>
+      {model === "ogden" && (
+        <label class="row"><span>Ordem N</span>
+          <select value={String(n)} onChange={(e) => { setN(Number((e.target as HTMLSelectElement).value) as 1 | 2 | 3); setRes(null); }}>
+            {[1, 2, 3].map((k) => <option key={k} value={k}>{k}</option>)}
+          </select>
+        </label>
+      )}
+      <label class="check"><input type="checkbox" checked={relative} onChange={(e) => { setRelative((e.target as HTMLInputElement).checked); setRes(null); }} /> Minimizar o erro relativo (pesa mais as pequenas extensões)</label>
+      <div class="mat-tools"><button class="primary" onClick={run}>Ajustar</button></div>
+      {res && res.parse.length > 0 && <ul class="mat-errors">{res.parse.slice(0, 5).map((e) => <li key={e}>{e}</li>)}{res.parse.length > 5 && <li>… mais {res.parse.length - 5}</li>}</ul>}
+      {res?.error && <p class="mat-errors">{res.error}</p>}
+      {fit && st && (<>
+        <FitPreview fit={fit} curves={res.used} />
+        <table class="mat-props"><tbody>
+          {fit.columns.slice(0, fit.coeffs.length).map((col, j) => <tr key={col.key}><td>{col.label}{col.unit ? ` (${col.unit})` : ""}</td><td>{sig(fit.coeffs[j], 5)}</td></tr>)}
+          <tr><td>μ₀ inicial</td><td>{sig(fit.mu0, 4)} MPa</td></tr>
+          <tr><td>Erro rms</td><td>{sig(fit.rms, 3)} MPa ({sig(fit.relRms * 100, 2)} % do máximo; pior ponto {sig(fit.maxRel * 100, 2)} %)</td></tr>
+        </tbody></table>
+        <p class={st.stable ? "muted" : "warn"}>{st.stable
+          ? `Estável (Drucker) nos 3 modos para λ de ${st.range[0]} a ${st.range[1]}.`
+          : `Instável (Drucker): ${st.modes.filter((m) => m.tension !== undefined || m.compression !== undefined).map((m) => `${FIT_MODE_LABEL[m.mode].toLowerCase()} ${m.tension !== undefined ? `λ ≥ ${sig(m.tension, 3)}` : `λ ≤ ${sig(m.compression ?? 0, 3)}`}`).join("; ")}. Fora dessa gama o solver pode não convergir.`}</p>
+        {fit.unstableInData.length > 0 && <p class="mat-errors">A instabilidade cai dentro da gama do próprio ensaio ({fit.unstableInData.map((m) => FIT_MODE_LABEL[m].toLowerCase()).join(", ")}): escolha outro modelo ou junte outro modo de ensaio.</p>}
+        <div class="mat-tools">
+          <button class="primary" onClick={() => apply(fit)}>Aplicar à tabela</button>
+          <small class="muted">Substitui os coeficientes{keepsD(fit) ? " (mantém D)" : " (D = 0, incompressível)"}.</small>
+        </div>
+      </>)}
+    </div>
+  );
+}
+
 const firstGroup = (b: TableBlock) => (b.temperature && b.rows.length ? b.rows.filter((r) => r[r.length - 1] === b.rows[0][r.length - 1]) : b.rows);
 
 // ---------- editor ----------
@@ -249,6 +371,8 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
   const shown = GROUPS.flatMap(([, ss]) => ss).filter(has);
   const num = (v: string) => parseCell(v);
 
+  const [fitOpen, setFitOpen] = useState(false);
+  const [fitVer, setFitVer] = useState(0);
   const fa = models.failure;
   const el = models.elastic, pl = models.plastic, dp = models.deformation, hy = models.hyperelastic, ori = models.orientation;
   const plType: PlType = dp ? "deformation" : pl?.hardening ?? "isotropic";
@@ -338,7 +462,7 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
               </select>
             </label>
           )}
-          <ModelTable key={`hy:${hy.model}:${hy.n ?? 1}`} kind="hyperelastic" type={hy.model} n={hy.n ?? 1} block={hy} label="Coeficientes hiperelásticos" onChange={(b) => put({ hyperelastic: { ...hy, ...b } })} />
+          <ModelTable key={`hy:${hy.model}:${hy.n ?? 1}:${fitVer}`} kind="hyperelastic" type={hy.model} n={hy.n ?? 1} block={hy} label="Coeficientes hiperelásticos" onChange={(b) => put({ hyperelastic: { ...hy, ...b } })} />
           {(() => {
             const r = hy.rows[0] ?? [];
             const pts: [number, number][] = [];
@@ -346,13 +470,15 @@ export function MaterialModelsEditor({ models, seed, onChange }: Props) {
             return <Preview pts={pts} xl="λ" yl="P nominal (MPa)" />;
           })()}
           <p class="muted">Tração uniaxial incompressível. Os estudos ativam a não linearidade geométrica (NLGEOM) e ignoram as leis elástica e plástica. Não serve para encurvadura.</p>
+          <button class={fitOpen ? "on" : ""} aria-expanded={fitOpen} onClick={() => setFitOpen(!fitOpen)}>Ajustar a ensaio</button>
+          {fitOpen && <HyperFitPanel current={hy} onApply={(h) => { put({ hyperelastic: h }); setFitVer(fitVer + 1); }} />}
         </fieldset>
       )}
 
       {models.creep && (
         <fieldset class="mat-section">{head("creep")}
           <ModelTable kind="creep" block={models.creep} label="Fluência de Norton" onChange={(b) => put({ creep: b })} />
-          <p class="muted">Lei de Norton. Fica guardada, mas o CalculiX só a usa num passo viscoso, que o GALCAD ainda não tem: os estudos avisam e ignoram-na.</p>
+          <p class="muted">Lei de Norton ε̇ = A·σⁿ·tᵐ (t = tempo total). Entra numa estática do CalculiX com «Fluência» ligada no estudo (passo viscoso); sem isso fica guardada e é ignorada com aviso.</p>
         </fieldset>
       )}
 

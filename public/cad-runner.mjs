@@ -511,6 +511,8 @@ function csysAxes(c, p = [
 }
 const csysToLocal = (ax, v) => ax.map((e) => dot(e, v));
 /** Fator da amplitude no instante t (interpolação linear; constante fora da tabela). Sem dinâmica: 1. */
+/** Tempo em segundos para o texto (com horas a partir de 1 h): «7200 s (2 h)». */
+const fmtTime = (t) => `${+t.toPrecision(4)} s${t >= 3600 ? ` (${+(t / 3600).toPrecision(3)} h)` : ""}`;
 function amplitudeAt(c, t) {
 	const a = c.dynamic?.amplitude;
 	if (!a?.length) return 1;
@@ -2355,7 +2357,7 @@ function modelsSummary(m) {
 	if (m.plastic) s.push(`plástico ${HARDENING_LABEL[m.plastic.hardening]} (${m.plastic.rows.length} pontos σ–εp${m.plastic.temperature ? " em T" : ""}${m.plastic.cyclic ? ", cíclico" : ""})`);
 	if (m.johnsonCook) s.push(`Johnson-Cook (A = ${m.johnsonCook.A} MPa, B = ${m.johnsonCook.B} MPa, n = ${m.johnsonCook.n}, C = ${m.johnsonCook.C}, m = ${m.johnsonCook.m})`);
 	if (m.deformation) s.push("plasticidade de deformação (Ramberg-Osgood)");
-	if (m.creep) s.push("fluência Norton (guardada, sem passo viscoso)");
+	if (m.creep) s.push("fluência Norton (só numa estática com «Fluência» ligada)");
 	if (m.expansion) s.push(`dilatação ${m.expansion.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.expansion)}${m.expansion.zero !== void 0 ? `, ZERO = ${m.expansion.zero} °C` : ""}`);
 	if (m.conductivity) s.push(`condutividade ${m.conductivity.type === "ortho" ? "ortotrópica" : "isotrópica"}${withT(m.conductivity)}`);
 	if (m.specificHeat) s.push(`calor específico${withT(m.specificHeat)}`);
@@ -2411,7 +2413,7 @@ function materialModelCards(name, mat, ctx) {
 		if (m.density) L.push("*DENSITY", ...table("density", m.density, ctx));
 		else L.push("*DENSITY", fmt(mat.density * 1e-9));
 	};
-	if (m.creep) warnings.push(`${who}: a fluência (Norton) fica guardada, mas o GALCAD não tem passo viscoso (*VISCO) — não entra no cálculo`);
+	if (m.creep && !ctx.creep) warnings.push(`${who}: a fluência (Norton) só entra numa estática com «Fluência» ligada — ignorada`);
 	if (ctx.thermal) {
 		if (m.conductivity) L.push(m.conductivity.type === "ortho" ? "*CONDUCTIVITY, TYPE=ORTHO" : "*CONDUCTIVITY", ...table("conductivity", m.conductivity, ctx, m.conductivity.type));
 		else {
@@ -2482,11 +2484,23 @@ function materialModelCards(name, mat, ctx) {
 			}
 		}
 	}
+	if (ctx.creep && m.creep) {
+		const why = creepBlocker(m);
+		if (why) throw new Error(`Fluência: o material ${mat.name} ${why}`);
+		L.push("*CREEP, LAW=NORTON", ...table("creep", m.creep, ctx));
+	}
 	return {
 		pre,
 		lines: L,
 		section
 	};
+}
+/** Porque é que a fluência de Norton não se combina com as leis do material (ou undefined se combina). */
+function creepBlocker(m) {
+	if (m.hyperelastic) return "é hiperelástico (a fluência de Norton só se combina com o elástico isotrópico)";
+	if (m.deformation) return "usa plasticidade por deformação (Ramberg-Osgood), que não se combina com a fluência";
+	if (m.elastic && m.elastic.type !== "iso") return "tem elástico não isotrópico (a fluência de Norton só se combina com o elástico isotrópico)";
+	if (m.expansion?.type === "ortho") return "tem dilatação ortotrópica (escrita como elástico não isotrópico, incompatível com a fluência)";
 }
 /** O material (ou algum dos corpos) é hiperelástico? */
 const isHyperelastic = (mat) => !!mat?.models?.hyperelastic;
@@ -3350,23 +3364,26 @@ function femResultFrom(c, m, blocks, d) {
 	const atTime = (name, t) => r.blocks.find((b) => b.name === name && sameT(b.value, t));
 	let timeHistory;
 	let steps;
+	const creep = c.analysis === "static" ? c.nonlinear?.creep : void 0;
 	const plasticOut = () => {
 		const pe = lastOf("PE");
 		if (!pe) return;
 		const peeq = field(pe, (v) => v[0]);
+		const name = creep ? c.nonlinear?.plasticity ? "Deformação inelástica equiv. (fluência + plástica)" : "Deformação de fluência equivalente" : "Deformação plástica equivalente";
+		const short = creep ? c.nonlinear?.plasticity ? "Deformação inelástica equiv. máx." : "Deformação de fluência equiv. máx." : "Deformação plástica equiv. máx.";
 		fields.push({
-			name: "Deformação plástica equivalente",
+			name,
 			unit: "—",
 			values: peeq
 		});
-		summary.push(["Deformação plástica equiv. máx.", `${(100 * max(peeq)).toFixed(3)} %`]);
+		summary.push([short, `${(100 * max(peeq)).toFixed(3)} %`]);
 		metrics.push({
-			key: "peeq",
-			label: "Deformação plástica equiv. máx.",
+			key: creep ? "ceeq" : "peeq",
+			label: short,
 			unit: "",
 			value: max(peeq)
 		});
-		if (max(peeq) > 0) summary.push(["Zona plastificada", "sim — ver o campo da deformação plástica"]);
+		if (!creep && max(peeq) > 0) summary.push(["Zona plastificada", "sim — ver o campo da deformação plástica"]);
 	};
 	if (c.analysis === "dynamic") {
 		const plastic = !!c.nonlinear?.plasticity;
@@ -3685,8 +3702,11 @@ function femResultFrom(c, m, blocks, d) {
 		umax: [...b.data.values()].reduce((m, v) => Math.max(m, Math.hypot(v[0], v[1], v[2])), 0),
 		reaction: d.reactionHistory.find((h) => Math.abs(h.time - b.value) < 1e-5 * Math.max(1, Math.abs(b.value)))?.f ?? null
 	})) : [];
-	if (history.length) summary.push(["Incrementos", `${history.length} (até ${(100 * history.at(-1).time).toFixed(0)} % da carga)`]);
-	if (c.nonlinear && history.length && history.at(-1).time < 1 - 1e-6) summary.push(["Aviso", "O cálculo parou antes de aplicar toda a carga"]);
+	const tEnd = history.at(-1)?.time ?? 0;
+	if (history.length && creep && tEnd > 1 + 1e-9) summary.push(["Incrementos", `${history.length} (carga toda + ${fmtTime(tEnd - 1)} de fluência)`]);
+	else if (history.length) summary.push(["Incrementos", `${history.length} (até ${(100 * Math.min(tEnd, 1)).toFixed(0)} % da carga)`]);
+	if (c.nonlinear && history.length && tEnd < 1 - 1e-6) summary.push(["Aviso", "O cálculo parou antes de aplicar toda a carga"]);
+	else if (creep && history.length && tEnd < 1 + creep.time * .99999) summary.push(["Aviso", `A fluência parou aos ${fmtTime(tEnd - 1)} de ${fmtTime(creep.time)} — o CalculiX não convergiu até ao fim`]);
 	if (d.reactions.length) {
 		const R = d.reactions.reduce((a, b) => [
 			a[0] + b[0],
@@ -3773,6 +3793,7 @@ function femResultFrom(c, m, blocks, d) {
 		summary,
 		metrics,
 		history,
+		...creep ? { creepTime: creep.time } : {},
 		timeHistory,
 		...steps ? { steps } : {},
 		hypotheses: c.hypotheses,
@@ -3987,6 +4008,7 @@ function calculixDeck(c, m) {
 			const out = materialModelCards(name, mat, {
 				thermal,
 				plasticity: !!c.nonlinear?.plasticity,
+				creep: c.analysis === "static" && !!c.nonlinear?.creep,
 				dynamic: dyn,
 				tRef: tField?.tRef,
 				shell,
@@ -4505,6 +4527,7 @@ function calculixDeck(c, m) {
 		else if (c.analysis === "buckling") L.push("*STEP", "*BUCKLE", String(c.modes));
 		else L.push("*STEP", "*HEAT TRANSFER, STEADY STATE");
 		cardsOf(cd, k);
+		const outStart = L.length;
 		if (thermal) L.push("*NODE FILE", "NT");
 		else if (dyn) {
 			const f = `, FREQUENCY=${dyn.frequency}`;
@@ -4516,7 +4539,7 @@ function calculixDeck(c, m) {
 		} else {
 			const o2 = plies && shellLayerCount(c) > 1 ? ", OUTPUT=2D" : "";
 			L.push(`*NODE FILE${o2}`, "U");
-			if (c.analysis === "static") L.push(`*EL FILE${o2}`, nl?.plasticity ? "S, PEEQ" : "S");
+			if (c.analysis === "static") L.push(`*EL FILE${o2}`, nl?.plasticity || nl?.creep ? "S, PEEQ" : "S");
 			if (c.analysis === "static") dofSets.forEach((sets, k) => {
 				if (sets.length) L.push(`*NODE PRINT, NSET=N_R${"XYZ"[k]}, TOTALS=ONLY${glob}`, "RF");
 			});
@@ -4525,6 +4548,11 @@ function calculixDeck(c, m) {
 			}
 		}
 		L.push("*END STEP");
+		if (nl?.creep && k === cards.length - 1) {
+			const cr = nl.creep;
+			const out = L.slice(outStart, -1);
+			L.push(`*STEP${nl.geometry ? ", NLGEOM" : ""}, INC=${Math.max(1e3, Math.ceil(2 * cr.time / cr.dtMax))}`, `*VISCO, CETOL=${fmt$1(cr.cetol)}`, `${fmt$1(cr.dt0)}, ${fmt$1(cr.time)}, ${fmt$1(cr.dtMin)}, ${fmt$1(cr.dtMax)}`, ...out, "*END STEP");
+		}
 	});
 	if (c.analysis === "static" && !c.loads.some((l) => l.kind === "fixed" || l.kind === "displacement" || l.kind === "spring")) warnings.push("Sem apoios: o modelo pode ter movimento de corpo rígido");
 	return {

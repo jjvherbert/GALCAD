@@ -261,11 +261,11 @@ function RunBox({ s, doc, part }: { s: Study; doc: string; part: "run" | "result
           {r.fem?.energies && <TimePlot h={r.fem.energies} title="Balanço de energia" first={0} />}
           {r.fem && r.fem.history.length > 1 && (
             <details class="history">
-              <summary>Curva carga–deslocamento ({r.fem.history.length} incrementos)</summary>
+              <summary>{r.fem.creepTime ? "Curva carga–deslocamento e fluência no tempo" : "Curva carga–deslocamento"} ({r.fem.history.length} incrementos)</summary>
               <table class="info-table">
                 <tbody>
-                  <tr><td>Carga</td><td>Desl. máx. (mm) · reação (N)</td></tr>
-                  {r.fem.history.map((h) => <tr key={h.time}><td>{dec((100 * h.time).toFixed(1))} %</td><td>{num(h.umax)} · {h.reaction ? num(Math.hypot(...h.reaction)) : "—"}</td></tr>)}
+                  <tr><td>{r.fem.creepTime ? "Carga · tempo" : "Carga"}</td><td>Desl. máx. (mm) · reação (N)</td></tr>
+                  {r.fem.history.map((h) => <tr key={h.time}><td>{h.time > 1 + 1e-9 ? `100 % + ${dec(String(+(h.time - 1).toPrecision(4)))} s` : `${dec((100 * h.time).toFixed(1))} %`}</td><td>{num(h.umax)} · {h.reaction ? num(Math.hypot(...h.reaction)) : "—"}</td></tr>)}
                 </tbody>
               </table>
             </details>
