@@ -562,7 +562,7 @@ export const hasModels = (m?: MaterialModels): m is MaterialModels => !!m && Obj
 // ---------- resumo e normalização ----------
 
 const ELASTIC_LABEL: Record<ElasticType, string> = { iso: "isotrópico", engineering: "constantes de engenharia", ortho: "ortotrópico", aniso: "anisotrópico" };
-const HARDENING_LABEL: Record<Hardening, string> = { isotropic: "isotrópico", kinematic: "cinemático", combined: "combinado" };
+export const HARDENING_LABEL: Record<Hardening, string> = { isotropic: "isotrópico", kinematic: "cinemático", combined: "combinado" };
 const withT = (b: TableBlock) => (b.temperature ? ` em T (${b.rows.length} linhas)` : "");
 
 /** Resumo curto (pt-PT) das leis avançadas, para as hipóteses do relatório; "" se não houver. */
