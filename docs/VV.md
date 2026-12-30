@@ -336,20 +336,26 @@ Ensaios à parte com dois cubos C3D8 de 1 mm e o ccx diretamente: linear K = 1e4
 
 ## Rotura, dano e impacto (OpenRadioss)
 
-**Sem verificação com o solver.** Não há OpenRadioss instalado na máquina de desenvolvimento nem no CI, por isso não há problema de referência com valor esperado: esta parte está testada só por testes unitários de escrita do deck e de leitura dos resultados. Testes: `tests/radioss.test.ts` (deck com rotura, salta sem gmsh; leitura de listagem e de T01), `tests/material-models.test.ts` (validação dos critérios, o CalculiX não os exporta) e `tests/plasticity.test.ts` (verificação do modelo).
+Verificado com o OpenRadioss real (instalação local na máquina de desenvolvimento; na CI corre no teste do instalador Windows). Barra de aço 10×10×40 mm, malha hex8 de 189 nós e 80 elementos, 1 ms, unidades kg–mm–ms. Os testes reais saltam sem `CAD_RADIOSS_DIR` e gmsh. Testes: `tests/radioss.test.ts` (deck com rotura, salta sem gmsh; leitura de listagem e de T01), `tests/material-models.test.ts` (validação dos critérios, o CalculiX não os exporta) e `tests/plasticity.test.ts` (verificação do modelo).
 
 | O que o teste confirma | Como |
 |---|---|
 | Johnson-Cook → `/FAIL/JOHNSON`, εf(η) → `/FAIL/TAB1` + `/FUNCT`, biquadrático → `/FAIL/BIQUAD`, tensão máxima → `/FAIL/TBUTCHER` (σ em GPa) | cartões no deck, ligados ao `/MAT/PLAS_*` certo; Hashin/Puck só guardados com aviso |
 | Erosão, dano crítico e amolecimento, lc | campos do cartão; sem plasticidade avisa que nunca rompe |
 | Impacto com contacto → `/INTER/TYPE7` (em vez do TYPE24); escala de massa → `/DT/NODA/CST/0` | deck |
-| Balanço de energia sempre pedido (`/TFILE/4`), `/ANIM/ELEM/FAIL` quando há rotura | deck |
+| Balanço de energia sempre pedido (`/TFILE/4`); sem `/ANIM/ELEM/FAIL` (o Engine instalado recusa-o, ID 73) | deck |
+| Johnson-Cook com C > 0 liga o filtro da taxa (Fsmooth = 1, Fcut = 10/ms); sem ele o starter termina «WITH WARNING» (ID 1220) | deck; o runner aceita essa terminação com 0 erros e passa os avisos ao utilizador |
 | Δt crítico, massa acrescentada e erro de energia lidos de `*_0001.out` | listagem sintética no formato da fonte do OpenRadioss |
 | Energias interna, cinética, hourglass, contacto e externa lidas do T01 (`th_to_csv`) | CSV sintético; o formato do CSV foi tirado da fonte, não de um ficheiro real |
 | Avisos: hourglass > 10 % da interna, erro de energia > 5 %, massa acrescentada > 5 %; elemento fora de [0,5; 2]·lc | limiares nos testes |
 
-- Tolerâncias: os testes comparam texto do deck e números lidos (igualdade ou erro relativo ≤ 10⁻⁹).
-- Não verificado: nenhum caso de impacto real (ex.: barra de Taylor, perfuração de placa); a regularização é só um aviso, não corrige εf; o CalculiX não tem dano nem eliminação de elementos (a rotura é ignorada com aviso); code_aster idem.
+- Casos reais (barra puxada a 1 m/s durante 1 ms, ε ≈ 1 %):
+  - Johnson-Cook, taxa: σ(C = 0) = 375,4 MPa, σ(C = 0,1) = 467,9 MPa, razão 1,246; teoria 1 + 0,1·ln 10 = 1,230 (1,3 %). Aceita razão em [1,1; 1,4].
+  - Rotura `/FAIL/JOHNSON` com erosão, εf = 0,003: PEEQ máxima 0,302 % (sem rotura ≈ 1 %) e deslocamento máximo 2,35 mm, acima do 1 mm imposto (um pedaço solto). Aceita PEEQ em (0,25 %; 0,5 %) e umax > 1,5 mm. Erro de energia 3,9 %.
+  - Escala de massa: massa acrescentada 0,0772 kg (49,6 % de 0,1558 kg), Δt = 1,000·10⁻⁶ s imposto, erro de energia 0,0 %, ponta 1,0000 mm. Aceita massa acrescentada > 1 % e o aviso.
+  - Impacto com contacto `/INTER/TYPE7` (`tests/sim-assembly.test.ts`): o contacto começa ≈ 1,6 ms; topo da base a −0,687 mm no fim, aceita (−1,05; −0,1) mm.
+- Tolerâncias: os testes de deck comparam texto e números lidos (igualdade ou erro relativo ≤ 10⁻⁹); os reais as faixas acima.
+- Não verificado: energia de hourglass e de contacto do T01 com um ficheiro real (a instalação local não tem `th_to_csv`; o leitor só foi testado com CSV sintético); `/FAIL/TAB1`, `/FAIL/BIQUAD` e `/FAIL/TBUTCHER` só no deck, não com o solver; nenhum caso de impacto de referência publicado (ex.: barra de Taylor, perfuração de placa); a regularização é só um aviso, não corrige εf; o CalculiX não tem dano nem eliminação de elementos (a rotura é ignorada com aviso); code_aster idem.
 
 ## O que falta para "uso profissional"
 

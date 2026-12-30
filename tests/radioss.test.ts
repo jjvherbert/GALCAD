@@ -213,6 +213,8 @@ test("OpenRadioss: Johnson-Cook → /MAT/PLAS_JOHNS com A, B, n, C, ε̇0, m, Tm
   const f = (row: number, col: number) => Number(S[j + row].slice(col * 20, col * 20 + 20));
   assert.equal(f(7, 0), 0.3); assert.equal(f(7, 1), 0.5); assert.equal(f(7, 2), 0.4);
   assert.equal(f(9, 0), 0.02); assert.equal(f(9, 1), 0.002);
+  // com C > 0 o filtro da taxa fica ligado (Fsmooth = 1, Fcut = 10/ms): sem ele o starter avisa (ID 1220)
+  assert.equal(Number(S[j + 9].slice(50, 60)), 1); assert.equal(Number(S[j + 9].slice(60, 80)), 10);
   assert.equal(f(11, 0), 1); assert.equal(f(11, 1), 1800); assert.equal(f(11, 3), 293);
 });
 
@@ -243,6 +245,50 @@ test("OpenRadioss real: barra puxada a 1 m/s durante 1 ms (ε ≈ 1 %) plastific
   assert.ok(peeq > 0.004 && peeq < 0.05, `PEEQ ${peeq}`);
 });
 
+// C10d no solver real: a mesma barra puxada (ε̇ ≈ 10 /s) com Johnson–Cook, rotura com erosão e escala de massa.
+const pulled = (face: (a: 0 | 1 | 2, v: number) => TopoRef, patch: Partial<FemStudy> = {}) => study(face, {
+  mesh: { size: 5, order: 1, curvature: 0, element: "hex", integration: "reduced" }, nonlinear: { plasticity: true },
+  dynamic: { scheme: "explicit", duration: 1e-3, load: "step", frames: 20 },
+  loads: [{ kind: "fixed", faces: [face(0, 0)] }, { kind: "displacement", faces: [face(0, 100)], ux: 1, velocity: true }],
+  probes: [{ name: "Ponta", quantity: "ux", at: { kind: "point", point: [100, 5, 5] } }], ...patch,
+});
+const jc = (C: number) => ({ ...SIM_MATERIALS[0], models: { johnsonCook: { A: 300, B: 500, n: 0.4, C, epsDot0: 1, m: 1, Tmelt: 1800, Troom: 293 } } });
+
+test("OpenRadioss real: Johnson–Cook — a taxa (C = 0,1 a ε̇ ≈ 10 /s) sobe a tensão ≈ 1 + C·ln 10", { skip: !(T.gmsh && T.openradioss) && "OpenRadioss não instalado (CAD_RADIOSS_DIR)", timeout: 1800000 }, async () => {
+  const { doc, face } = await bar();
+  const run = async (C: number) => {
+    const r = await (await solve(doc, pulled(face, { material: jc(C) }))).run();
+    assert.ok(r.ok, JSON.stringify(r.warnings));
+    near(r.metrics.find((x) => x.key === "probe1")!.value, 1, 0.02);
+    assert.ok(r.metrics.find((x) => x.key === "peeq")!.value > 0.002);
+    return r.metrics.find((x) => x.key === "vmmax")!.value;
+  };
+  const s0 = await run(0), s1 = await run(0.1);
+  assert.ok(s0 > 300 && s0 < 500, `σ ${s0}`);
+  assert.ok(s1 / s0 > 1.1 && s1 / s0 < 1.4, `razão ${s1 / s0}`);
+});
+
+test("OpenRadioss real: /FAIL/JOHNSON com erosão parte a barra puxada", { skip: !(T.gmsh && T.openradioss) && "OpenRadioss não instalado (CAD_RADIOSS_DIR)", timeout: 1800000 }, async () => {
+  const { doc, face } = await bar();
+  const mat = (failure?: FailureModel) => ({ ...SIM_MATERIALS[0], ...(failure ? { models: { failure } } : {}) });
+  const r = await (await solve(doc, pulled(face, { material: mat({ type: "johnson", rows: [[0.003, 0, 0, 0, 0, 1]], erode: true, lc: 5 } as FailureModel) }))).run();
+  assert.ok(r.ok, JSON.stringify(r.warnings));
+  // sem rotura a deformação plástica chega a ≈ 1 %; com εf = 0,003 os elementos saem ao atingi-la e a ponta solta passa o 1 mm imposto
+  const peeq = r.metrics.find((x) => x.key === "peeq")!.value, umax = r.metrics.find((x) => x.key === "umax")!.value;
+  assert.ok(peeq > 0.0025 && peeq < 0.005, `peeq ${peeq}`);
+  assert.ok(umax > 1.5, `umax ${umax}`);
+});
+
+test("OpenRadioss real: escala de massa — corre, avisa e mostra a massa acrescentada", { skip: !(T.gmsh && T.openradioss) && "OpenRadioss não instalado (CAD_RADIOSS_DIR)", timeout: 1800000 }, async () => {
+  const { doc, face } = await bar();
+  const r = await (await solve(doc, pulled(face, { dynamic: { scheme: "explicit", duration: 1e-3, load: "step", frames: 20, massScaling: 1e-6 } }))).run();
+  assert.ok(r.ok, JSON.stringify(r.warnings));
+  assert.ok(r.warnings.some((w) => /escala de massa ativa/.test(w)), JSON.stringify(r.warnings));
+  const added = r.summary.find(([k]) => k === "Massa acrescentada")?.[1] ?? "";
+  assert.ok(Number(/\(([\d.]+) %/.exec(added)?.[1]) > 1, added);
+  near(r.metrics.find((x) => x.key === "probe1")!.value, 1, 0.05);
+});
+
 test("OpenRadioss: rotura /FAIL ligada à lei, erosão, compósitos só guardados, escala de massa", { skip: !T.gmsh && "Gmsh não instalado" }, async () => {
   const { doc, face } = await bar();
   const { dir, c } = await solve(doc, study(face, { nonlinear: { plasticity: true } }));
@@ -261,7 +307,7 @@ test("OpenRadioss: rotura /FAIL ligada à lei, erosão, compósitos só guardado
   // ε̇0 em 1/ms; Ifail_so = 1 (erosão)
   assert.equal(Number(S[j + 4].slice(0, 20)), 1e-3);
   assert.equal(Number(S[j + 4].slice(30, 40)), 1);
-  assert.ok(jc.engine.includes("/ANIM/ELEM/FAIL") && jc.engine.includes("/TFILE/4"));
+  assert.ok(!jc.engine.includes("/ANIM/ELEM/FAIL") && jc.engine.includes("/TFILE/4"));
   assert.ok(!jc.warnings.some((w) => /leis avançadas/.test(w)), "a rotura sozinha não é «lei avançada»");
 
   const tab = withFail({ type: "tab", rows: [[-0.33, 0.8], [0, 0.4], [0.33, 0.25]], lc: 2.5, dcrit: 0.9, fade: 2 });
