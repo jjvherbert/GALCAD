@@ -71,6 +71,9 @@ export function femGeo(c: FemCase, o: GeoOpts = {}): string {
   );
   for (const l of c.mesh.local) out.push(`MeshSize{ PointsOf{ Surface${list(c.groups[l.group])}; } } = ${l.size};`);
   out.push(...meshControls(c, order), ...compoundLines(c));
+  // refinamento adaptativo: tamanhos do estimador de erro numa malha de fundo (bgm.pos na pasta do
+  // caso); o Gmsh usa o menor entre esta e os tamanhos pedidos (global, locais, curvatura)
+  if (c.mesh.background) out.push(`Merge "bgm.pos";`, `Background Mesh View[0];`);
   return out.join("\n") + "\n";
 }
 

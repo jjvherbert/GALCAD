@@ -3,6 +3,7 @@
 //
 //   node cad-runner.mjs <pasta-do-caso>          corre um caso exportado (case.json + model.brep …)
 //        [--convergence 1.5]                     … em três malhas (h, 1,5·h, 2,25·h) com o GCI
+//        [--adaptive 0.05]                       … com refinamento adaptativo (erro ZZ alvo 5 %)
 //   node cad-runner.mjs --serve [--port 8765]    servidor em 127.0.0.1 para a aplicação ("Calcular")
 //   node cad-runner.mjs --status                 solvers encontrados
 //
@@ -25,6 +26,10 @@ import { type ConvergenceLevel, type ConvergenceReport, type GciResult, type Met
 import { type XfoilRequest, type XfoilResult, XFOIL_HYPOTHESES, parsePolar, polarSummary, xfoilCommands, xfoilRetryCommands } from "../src/sim/xfoil.ts";
 import { type Log, type Job, jobState, cancelJob, CancelledError, safeRm, sweepStale, tail, tools } from "./cad-runner-proc.ts";
 import { checkGroups, gmshMesh, runFem } from "./cad-runner-fem.ts";
+import type { FemCase } from "../src/sim/case.ts";
+import { parseMsh } from "../src/sim/msh.ts";
+import { parseFrd } from "../src/sim/calculix-result.ts";
+import { type ZzEstimate, bgmPos, zzEstimate, zzIneligible } from "../src/sim/zz.ts";
 import { runOpenfoam, runSu2 } from "./cad-runner-cfd.ts";
 export { tools, safeRm, sweepStale } from "./cad-runner-proc.ts";
 export { gmshError } from "./cad-runner-fem.ts";
@@ -65,6 +70,12 @@ export interface RunOptions {
    * para a mais fina, a parar antes de passar `maxCells`.
    */
   convergence?: { ratio: number; target?: number; metric?: string; maxLevels?: number; maxCells?: number; sweep?: number };
+  /**
+   * Refinamento adaptativo (FEM estático linear, CalculiX): estimador de erro ZZ na malha corrida,
+   * malha de fundo com os tamanhos novos e nova corrida, até o erro relativo η ≤ `target` (fração),
+   * `maxLevels` malhas (4, entre 2 e 6) ou `maxCells` elementos. O resultado é o da última malha.
+   */
+  adaptive?: { target: number; maxLevels?: number; maxCells?: number };
 }
 
 async function runOnce(c: SimCase, dir: string, log: Log, regenerate: boolean) {
@@ -121,6 +132,7 @@ export async function runCase(dir: string, log: Log = () => {}, regenerate = fal
   const c = JSON.parse(readFileSync(join(dir, "case.json"), "utf8")) as SimCase;
   if (c.format !== "cadp-sim-case") throw new Error("case.json inválido");
   let r: Omit<RunResult, "seconds" | "hypotheses">;
+  const extra: string[] = [];
   const prepare = (k: number, name: string) => {
     const sub = join(dir, name);
     mkdirSync(sub, { recursive: true });
@@ -223,8 +235,45 @@ export async function runCase(dir: string, log: Log = () => {}, regenerate = fal
     report.levels = all;
     report.setup = { mode: "three", ratio };
     r = { ...runs[0], convergence: report, warnings: [...runs[0].warnings, ...report.rows.flatMap((x) => x.gci.notes.map((n) => `${x.label}: ${n}`))] };
+  } else if (opts.adaptive) {
+    const { target } = opts.adaptive;
+    if (c.physics !== "fem") throw new Error("Refinamento adaptativo: só no FEM");
+    if (!(target > 0 && target < 1)) throw new Error("Erro alvo fora de ]0; 1[ (fração, ex. 0,05 = 5 %)");
+    const why = zzIneligible(c);
+    if (why) throw new Error(`Refinamento adaptativo indisponível: ${why}`);
+    const maxLevels = Math.min(6, Math.max(2, Math.round(opts.adaptive.maxLevels ?? 4))), maxCells = opts.adaptive.maxCells ?? 1.5e6;
+    const steps: { cells: number; eta: number }[] = [];
+    let last: Omit<RunResult, "seconds" | "hypotheses"> | undefined, est: ZzEstimate | undefined, prevMesh: ReturnType<typeof parseMsh> | undefined;
+    let achieved = false, stop = "";
+    for (let k = 0; k < maxLevels; k++) {
+      const { sub, ck } = prepare(1, `adapt${k + 1}`);
+      const fk = ck as FemCase;
+      if (est && prevMesh) {
+        writeFileSync(join(sub, "bgm.pos"), bgmPos(prevMesh, est.elements));
+        fk.mesh.background = true;
+        writeFileSync(join(sub, "case.json"), JSON.stringify(fk));
+      }
+      log(`— nível adaptativo ${k + 1}${est ? ` (η anterior ${(100 * est.eta).toFixed(2)} %)` : ""}`);
+      last = await runOnce(fk, sub, log, true);
+      prevMesh = parseMsh(readFileSync(join(sub, "mesh.msh")));
+      est = zzEstimate(fk, prevMesh, parseFrd(readFileSync(join(sub, "job.frd"), "utf8")).blocks, target);
+      steps.push({ cells: last.cells, eta: est.eta });
+      if (est.eta <= target) { achieved = true; stop = `η ${(100 * est.eta).toFixed(2)} % ≤ ${(100 * target).toFixed(2)} %`; break; }
+      // estimativa dos elementos da malha seguinte: Σ (h/h_novo)³ por elemento
+      const next = est.elements.reduce((a, x) => a + (x.h / x.hNew) ** 3, 0);
+      if (next > maxCells) { stop = `a malha seguinte passaria de ${maxCells.toExponential(1)} elementos`; break; }
+      if (k > 0 && est.eta >= steps[k - 1].eta * 0.98) { stop = "o erro deixou de baixar (tamanho mínimo ou singularidade)"; break; }
+    }
+    if (!stop) stop = `atingido o máximo de ${maxLevels} malhas`;
+    const fine = last!;
+    extra.push(`Refinamento adaptativo (Zienkiewicz–Zhu 1987): erro em energia η = ‖σ* − σh‖ / √(‖σh‖² + ‖σ* − σh‖²), com σ* as tensões nodais médias do CalculiX; tamanhos novos h·(erro do elemento / erro admissível)^(−1/p), limitados a [0,2; 2]·h e ao tamanho global pedido. ${steps.length} malha(s): ${stop}.`);
+    r = {
+      ...fine,
+      summary: [...fine.summary, ["Erro estimado (ZZ)", steps.map((x, i) => `${i + 1}: ${(100 * x.eta).toFixed(2)} % (${x.cells} el.)`).join(" · ")]],
+      warnings: [...fine.warnings, ...(achieved ? [] : [`Refinamento adaptativo: erro alvo ${(100 * target).toFixed(2)} % não atingido — ${stop}`])],
+    };
   } else r = await runOnce(c, dir, log, regenerate);
-  const res: RunResult = { ...r, summary: [...r.summary], hypotheses: c.hypotheses, seconds: (Date.now() - t0) / 1000 };
+  const res: RunResult = { ...r, summary: [...r.summary], hypotheses: [...c.hypotheses, ...extra], seconds: (Date.now() - t0) / 1000 };
   writeFileSync(join(dir, "results.json"), JSON.stringify(res));
   return res;
 }
@@ -319,7 +368,7 @@ export function jobLimits(body: { meshTimeout?: unknown; solveTimeout?: unknown 
   return out;
 }
 
-export interface RunRequest { case: SimCase; brep: string; stl?: Record<string, string>; convergence?: RunOptions["convergence"]; /** limite por tentativa de malha, s */ meshTimeout?: number; /** limite de cada passo do solver, s */ solveTimeout?: number }
+export interface RunRequest { case: SimCase; brep: string; stl?: Record<string, string>; convergence?: RunOptions["convergence"]; adaptive?: RunOptions["adaptive"]; /** limite por tentativa de malha, s */ meshTimeout?: number; /** limite de cada passo do solver, s */ solveTimeout?: number }
 
 export function serve(port = 8765, token = randomBytes(12).toString("hex")) {
   // pastas de jobs deixadas por um agente que não fechou bem (best effort)
@@ -385,7 +434,9 @@ export function serve(port = 8765, token = randomBytes(12).toString("hex")) {
       const cv = body.convergence;
       const fin = (x: unknown) => (x === undefined || x === null ? undefined : Number.isFinite(Number(x)) ? Number(x) : undefined);
       const conv = cv && Number.isFinite(Number(cv.ratio)) ? { ratio: Number(cv.ratio), target: fin(cv.target), metric: typeof cv.metric === "string" ? cv.metric : undefined, maxLevels: fin(cv.maxLevels), maxCells: fin(cv.maxCells), sweep: fin(cv.sweep) } : undefined;
-      const r = req.url === "/mesh" ? await previewMesh(dir, log) : await runCase(dir, log, true, { convergence: conv });
+      const av = body.adaptive;
+      const ad = av && Number.isFinite(Number(av.target)) ? { target: Number(av.target), maxLevels: fin(av.maxLevels), maxCells: fin(av.maxCells) } : undefined;
+      const r = req.url === "/mesh" ? await previewMesh(dir, log) : await runCase(dir, log, true, { convergence: conv, adaptive: ad });
       send(200, r);
     } catch (e) {
       fail(e, dir ? { log: tail(join(dir, "log.ccx")) || tail(join(dir, "log.gmsh")) } : {});
@@ -425,8 +476,9 @@ if (isMain) {
     process.on("SIGTERM", () => shutdown());
     console.log(`Agente CAD a escutar em http://127.0.0.1:${port}\nToken (copie para a aplicação, Simulação → Agente local): ${token}\nSolvers: ${JSON.stringify(tools())}`);
   } else if (args[0]) {
-    const ri = args.indexOf("--convergence");
-    runCase(resolve(args[0]), (s) => console.log(s), args.includes("--regenerate"), ri > 0 ? { convergence: { ratio: Number(args[ri + 1]) || 1.5 } } : {})
+    const ri = args.indexOf("--convergence"), ai = args.indexOf("--adaptive");
+    const opts: RunOptions = ri > 0 ? { convergence: { ratio: Number(args[ri + 1]) || 1.5 } } : ai > 0 ? { adaptive: { target: Number(args[ai + 1]) || 0.05 } } : {};
+    runCase(resolve(args[0]), (s) => console.log(s), args.includes("--regenerate"), opts)
       .then((r) => {
         for (const [k, v] of r.summary) console.log(`${k}: ${v}`);
         for (const x of r.convergence?.rows ?? []) console.log(`${x.label}: ${x.values.map((v) => v.toPrecision(5)).join(" / ")} → extrapolado ${x.gci.extrapolated.toPrecision(5)} ${x.unit}, p = ${x.gci.p.toFixed(2)}, GCI = ${(100 * x.gci.gciFine).toFixed(2)} %`);

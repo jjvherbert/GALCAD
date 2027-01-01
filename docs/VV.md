@@ -382,6 +382,36 @@ Verificado com o OpenRadioss real (instalação local na máquina de desenvolvim
   - Porque um cubo: a barra 100×10×10 encurva (carga de Euler ≈ 0,066 MPa, abaixo do patamar) e a resposta deixa de ser a da curva.
 - Não verificado: descarga e histerese (o mapeamento para Hys só foi lido da documentação), a densificação para lá de ε 0,5, o lado da tração (Itens 0) e os critérios de rotura com a LAW70 (só a tensão máxima é escrita; os outros avisam).
 
+## Erro estimado e refinamento adaptativo (ZZ, Gmsh + CalculiX)
+
+**O que mudou.** Com `adaptive` no pedido ao runner (ou `--adaptive <alvo>` na linha de comandos), o estudo estático corre em níveis: em cada nível estima o erro em energia pelo método de Zienkiewicz e Zhu (IJNME 24 (1987) 337–357), escreve uma malha de fundo do Gmsh (`bgm.pos`, `Background Mesh View[0]`) com o tamanho novo por nó e volta a malhar. σ* é a tensão nodal média do ccx interpolada pelas funções de forma; σh = D·B·u nos pontos de Gauss; η = √(‖e‖² / (‖u‖² + ‖e‖²)). O tamanho novo de cada elemento é h·ξ^(−1/p), com ξ = ‖e‖ₑ / ē e ē = alvo·√(‖u‖² + ‖e‖²)/√n, limitado a [0,2; 2]·h e a [tamanho mínimo; tamanho global]. O resumo mostra η e o número de elementos por nível.
+
+**Testes sem solver** (`tests/zz.test.ts`):
+
+| Verificação | Resultado | Tolerância |
+|---|---|---|
+| Funções de forma tet4, tet10, hex8: ΣN = 1, ΣdN = 0, Σw = 1/6 (tet) ou 8 (hex) | cumpre | 10⁻¹² |
+| Produto σ:C⁻¹:σ (o dobro da densidade de energia): tração σ²/E, corte τ²/G | cumpre | 10⁻¹² relativo |
+| Campo exato (tração uniforme, σ nodal = σ de Gauss) em hex8, tet4, tet10 | η < 10⁻⁹, volume certo | 10⁻⁹ |
+| Campo perturbado (σxx nodal = Eε(1 + 0,5x)) | 0,01 < η < 1 e h novo < h, dentro de [0,2h; tamanho mínimo] | — |
+| Sem DISP/STRESS ou elemento invertido | erro com mensagem | — |
+
+**Caso real** (consola 100 × 10 × 10 mm, aço, encastrada em x = 0, 100 N em −z na ponta, tet10, malha inicial 5 mm, alvo 1 %, até 3 níveis):
+
+| Nível | Elementos | η |
+|---|---|---|
+| 1 | 434 | 2,80 % |
+| 2 | 2100 | 1,13 % |
+| 3 | 3850 | 0,86 % |
+
+O teste aceita ≥ 2 níveis e η final < η inicial.
+
+- Elegível: só CalculiX, estática, material linear isotrópico sem leis avançadas, sólidos (sem cascas nem laminados), sem cargas térmicas; hexaedros só por subdivisão e, em hex8, com integração completa (C3D8). Fora disto o runner recusa com a razão.
+- Paragem: η ≤ alvo; a malha prevista passa `maxCells` (1,5·10⁶ por defeito); η não desce pelo menos 2 % (η ≥ 0,98 do nível anterior); ou o número de níveis (2 a 6, 4 por defeito). Se o alvo não for atingido, o resumo avisa.
+- Escolhas nossas, sem fonte: o limite [0,2; 2] da razão de tamanhos e o critério de estagnação de 0,98.
+- Limitações: a malha de fundo só refina abaixo dos tamanhos pedidos (o Gmsh usa o menor de todos os tamanhos); η de paragem é o da malha atual (não é um limite superior garantido); corpos colados com materiais diferentes misturam tensões nos nós médios; quadratura de 4 pontos em tet, 2×2×2 em hex8 e 3×3×3 em hex20.
+- Não verificado: convergência contra uma solução analítica com singularidade (só a descida de η na consola); hex20 com o solver (só as funções de forma da tabela); montagens com vários corpos.
+
 ## O que falta para "uso profissional"
 
 - Casca e filetes em peças reais (ver a secção anterior).
