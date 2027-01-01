@@ -7,6 +7,7 @@ import type { CadDocument } from "../src/doc/types.ts";
 import {
   assemblySnapshot, canRun, diffTypeChange, firstOpenStep, geomRev, isEnabled, markDonePatch, nextStep,
   partSnapshot, sectionView, stableJson, stepIssues, stepShort, stepStates, stepsFor, studyTypeDefaults, studyTypePatch, touchUser, typeOf, validate,
+  DEFAULT_FATIGUE,
 } from "../src/app/workflow.ts";
 
 const face = (name: string) => ({ kind: "face" as const, name });
@@ -189,7 +190,17 @@ test("tipo de estudo: typeOf e o patch de cada tipo", () => {
   const th = studyTypePatch({ ...s, solver: "code_aster" }, "thermal");
   assert.equal(th.solver, "calculix");
   assert.deepEqual(th.loads, []);
-  assert.deepEqual(studyTypePatch(s, "fatigue"), {});
+  // fadiga: estático linear + opções por defeito; code_aster passa a CalculiX; sair limpa a fadiga
+  assert.equal(typeOf({ ...s, fatigue: DEFAULT_FATIGUE }), "fatigue");
+  assert.equal(typeOf({ ...s, fatigue: DEFAULT_FATIGUE, nonlinear: { plasticity: true } }), "nonlinear");
+  const fa = studyTypePatch({ ...s, solver: "code_aster" }, "fatigue");
+  assert.equal(fa.solver, "calculix");
+  assert.deepEqual(fa.fatigue, DEFAULT_FATIGUE);
+  const mine = { ...DEFAULT_FATIGUE, cycles: 2e6 };
+  assert.equal("fatigue" in studyTypePatch({ ...s, fatigue: mine }, "fatigue"), false); // mantém as do utilizador
+  const off = studyTypePatch({ ...s, fatigue: DEFAULT_FATIGUE }, "static");
+  assert.ok("fatigue" in off && off.fatigue === undefined);
+  assert.ok("fatigue" in studyTypePatch({ ...s, fatigue: DEFAULT_FATIGUE }, "nonlinear"));
 });
 
 test("diffTypeChange: lista as mudanças e marca as destrutivas", () => {
@@ -227,7 +238,7 @@ test("cartões do tipo: pré-definições legíveis", () => {
   assert.match(studyTypeDefaults("static"), /CalculiX · quadráticos/);
   assert.match(studyTypeDefaults("modal"), /6 modos/);
   assert.match(studyTypeDefaults("explicit"), /OpenRadioss.*1 ms/);
-  assert.equal(studyTypeDefaults("fatigue"), "");
+  assert.match(studyTypeDefaults("fatigue"), /CalculiX · quadráticos · S-N · 1.000.000 ciclos|CalculiX · quadráticos · S-N · 1\s000\s000 ciclos/);
 });
 
 test("vista por secção: cada passo deixa nítida só a sua camada; «ver tudo» e estudo/verificar/correr mostram tudo", () => {

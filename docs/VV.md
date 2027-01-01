@@ -439,6 +439,8 @@ Fontes: Basquin (1910) para σa = σ'f(2N)ᵇ; Coffin (1954) e Manson (1954) par
 - Limitações: abaixo do último ponto da curva S-N a vida é infinita — para alumínio, que não tem limite de fadiga, a curva tem de ir até aos ciclos de projeto; só carregamento de amplitude constante proporcional à carga do passo; sem fatores de superfície, tamanho ou entalhe além do `strengthFactor` global.
 - Não verificado: uma corrida real do CalculiX com fadiga (o teste usa um resultado sintético); carregamento de amplitude variável ou contagem rainflow.
 
+**Ligação à interface** (`tests/fatigue-study.test.ts`, `tests/workflow.test.ts`, `tests/material-library-crud.test.ts`): o tipo de estudo "Fadiga" é uma estática linear com `fatigue`; escolhê-lo com code_aster passa a CalculiX e mudar para outro tipo limpa a fadiga. O caso só leva a fadiga em estática linear com CalculiX: outro solver ou opções inválidas dão erro «Fadiga: …», material sem dados dá só aviso, e plasticidade ou análise não estática não levam fadiga. O editor de materiais grava e relê Su, S-N (com R) e ε-N, cada bloco com a sua fonte, e copiar um material da biblioteca mantém as notas de fadiga. Sem dados novos de fadiga nos materiais de origem: o utilizador preenche-os com fonte.
+
 ## O que falta para "uso profissional"
 
 - Casca e filetes em peças reais (ver a secção anterior).

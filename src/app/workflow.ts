@@ -11,6 +11,7 @@ import type { AssemblyDoc } from "../doc/project.ts";
 import type { CadDocument } from "../doc/types.ts";
 import { type CheckItem, type CheckLevel, type CheckWhere, type TopoNames, checkStudy } from "../sim/modelcheck.ts";
 import type { SimSection } from "./store-state.ts";
+import type { FatigueOptions } from "../sim/fatigue.ts";
 
 export type { StepId } from "../doc/study.ts";
 export type StepState = "por fazer" | "em curso" | "concluído" | "desatualizado";
@@ -353,8 +354,11 @@ export const STUDY_TYPES: StudyType[] = [
   { id: "thermal", label: "Térmico permanente", description: "Temperaturas em regime permanente (condução e convecção)." },
   { id: "dynamic", label: "Dinâmico implícito", description: "Resposta no tempo a cargas variáveis (Newmark/HHT)." },
   { id: "explicit", label: "Dinâmico explícito", description: "Impacto e eventos rápidos (OpenRadioss)." },
-  { id: "fatigue", label: "Fadiga", description: "Vida à fadiga a partir de um estudo estático.", disabled: "Em preparação" },
+  { id: "fatigue", label: "Fadiga", description: "Vida à fadiga a partir de um estudo estático." },
 ];
+
+/** Fadiga por omissão: S-N, tração-compressão alternada (R = −1), Goodman, 10⁶ ciclos. */
+export const DEFAULT_FATIGUE: FatigueOptions = { method: "sn", equivalent: "vm-signed", loading: [-1, 1], correction: "goodman", cycles: 1e6 };
 
 export const studyTypeLabel = (id: StudyTypeId) => STUDY_TYPES.find((t) => t.id === id)?.label ?? id;
 
@@ -362,18 +366,19 @@ const SOLVER_LABEL: Record<FemStudy["solver"], string> = { calculix: "CalculiX",
 
 /** Pré-definições de um tipo de estudo novo (cartões do tipo): solver, malha e duração. */
 export function studyTypeDefaults(type: StudyTypeId): string {
-  if (type === "fatigue") return "";
   const base = newFemStudy("tmp", 0);
   const s = { ...base, ...studyTypePatch(base, type) };
   const bits = [SOLVER_LABEL[s.solver], s.mesh.order === 1 ? "lineares" : "quadráticos"];
   if (s.dynamic && typeof s.dynamic.duration === "number") bits.push(`${+(s.dynamic.duration * 1000).toPrecision(3)} ms`);
   if (s.analysis === "modal") bits.push(`${s.modes} modos`);
+  if (s.fatigue) bits.push(`${s.fatigue.method === "sn" ? "S-N" : "ε-N"} · ${s.fatigue.cycles.toLocaleString("pt-PT")} ciclos`);
   return bits.join(" · ");
 }
 
-export function typeOf(s: Pick<FemStudy, "analysis" | "dynamic" | "nonlinear">): StudyTypeId {
+export function typeOf(s: Pick<FemStudy, "analysis" | "dynamic" | "nonlinear"> & Partial<Pick<FemStudy, "fatigue">>): StudyTypeId {
   if (s.analysis === "dynamic") return s.dynamic?.scheme === "explicit" ? "explicit" : "dynamic";
   if (s.analysis === "static" && (s.nonlinear?.geometry || s.nonlinear?.plasticity || s.nonlinear?.creep)) return "nonlinear";
+  if (s.analysis === "static" && s.fatigue) return "fatigue";
   return s.analysis;
 }
 
@@ -389,9 +394,9 @@ export function studyTypePatch(s: FemStudy, type: StudyTypeId): Partial<FemStudy
   const user = new Set(s.workflow?.user ?? []);
   switch (type) {
     case "static": case "modal": case "buckling": case "thermal":
-      p.analysis = type; p.nonlinear = undefined; p.dynamic = undefined; break;
+      p.analysis = type; p.nonlinear = undefined; p.dynamic = undefined; p.fatigue = undefined; break;
     case "nonlinear":
-      p.analysis = "static"; p.dynamic = undefined;
+      p.analysis = "static"; p.dynamic = undefined; p.fatigue = undefined;
       p.nonlinear = cur === "nonlinear" ? s.nonlinear : { ...s.nonlinear, geometry: true };
       break;
     case "dynamic": case "explicit": {
@@ -399,14 +404,19 @@ export function studyTypePatch(s: FemStudy, type: StudyTypeId): Partial<FemStudy
       p.analysis = "dynamic";
       p.dynamic = s.dynamic ? { ...s.dynamic, scheme } : { scheme, duration: type === "explicit" ? 0.001 : 0.01, load: "step" };
       p.nonlinear = s.nonlinear?.plasticity ? { plasticity: true } : undefined;
+      p.fatigue = undefined;
       break;
     }
-    case "fatigue": return {};
+    case "fatigue":
+      // Pós-processamento de um estático linear: a plasticidade invalida a amplitude elástica.
+      p.analysis = "static"; p.nonlinear = undefined; p.dynamic = undefined;
+      p.fatigue = s.fatigue ?? DEFAULT_FATIGUE;
+      break;
   }
   let solver = s.solver;
   if (type === "explicit") solver = "openradioss";
   else if (solver === "openradioss") solver = "calculix";
-  else if (solver === "code_aster" && (type === "buckling" || type === "thermal")) solver = "calculix";
+  else if (solver === "code_aster" && (type === "buckling" || type === "thermal" || type === "fatigue")) solver = "calculix";
   if (solver !== s.solver) p.solver = solver;
   if (solver === "openradioss") {
     const mesh = { ...s.mesh, order: 1 as const, element: s.mesh.element ?? "hex", integration: "reduced" as const };

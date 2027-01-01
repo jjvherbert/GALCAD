@@ -8,16 +8,18 @@ import { deleteMaterial, duplicateMaterial, exportMaterialsJson, importMaterials
 import { MaterialModelsEditor, type ModelSeed } from "./MaterialModelsEditor.tsx";
 import { hasModels, modelsSummary, validateModels, type MaterialModels } from "../doc/material-model.ts";
 import { assignMaterial, currentFemStudy } from "./sim-actions.ts";
-import type { SimMaterial } from "../doc/study.ts";
+import type { FatigueData, SimMaterial } from "../doc/study.ts";
 import {
   BEHAVIOUR_LABELS, FIELD_SPECS, fromSimMaterial, materialValue, prop, searchMaterials, simMaterialOf,
   type MaterialProperty, type MaterialRecord,
 } from "../doc/material-db.ts";
 
 type Draft = Record<string, string>;
-/** Comportamentos editáveis no formulário, pela ordem em que aparecem (a fadiga ainda não tem campos). */
+/** Comportamentos editáveis no formulário, pela ordem em que aparecem (a fadiga tem o seu bloco, a seguir). */
 const FORM_GROUPS = ["elastic", "density", "thermal", "plastic"] as const;
-const TEXT_KEYS = ["name", "category", "curve", "source", "plMode"];
+/** Campos da fadiga: Su, curva S-N (pontos, razão R, fonte) e constantes ε-N (Coffin-Manson; K', n' para Neuber). */
+const FAT_KEYS = ["su", "suSrc", "snPoints", "snRatio", "snSrc", "enSf", "enB", "enEf", "enC", "enKp", "enNp", "enSrc"];
+const TEXT_KEYS = ["name", "category", "curve", "source", "plMode", ...FAT_KEYS];
 /** Modo da plasticidade no formulário: desligada (só cedência, para o fator de segurança), bilinear ou tabela σ–εp. */
 type PlMode = "off" | "bilinear" | "table";
 const PL_MODES: [PlMode, string][] = [["off", "Desligada"], ["bilinear", "Bilinear"], ["table", "Tabela"]];
@@ -28,23 +30,27 @@ const show = (v: number | undefined, scale = 1) => (v === undefined ? "" : Numbe
 const toDraft = (m: MaterialRecord): Draft => {
   const hardening = m.behaviours.plastic?.hardening ?? [];
   const plMode: PlMode = hardening.length ? "table" : materialValue(m, "tangent") !== undefined ? "bilinear" : "off";
+  const fa = m.behaviours.fatigue;
   return {
     name: m.name, category: m.category, source: m.source, plMode,
     curve: hardening.map(([s, ep]) => `${fmt(s)}; ${fmt(ep)}`).join("\n"),
+    su: fmt(fa?.su?.value), suSrc: fa?.su?.source ?? "",
+    snPoints: (fa?.sn?.points ?? []).map(([n, s]) => `${fmt(n)}; ${fmt(s)}`).join("\n"), snRatio: fmt(fa?.sn?.ratio), snSrc: fa?.sn?.source ?? "",
+    enSf: fmt(fa?.en?.sf), enB: fmt(fa?.en?.b), enEf: fmt(fa?.en?.ef), enC: fmt(fa?.en?.c), enKp: fmt(fa?.en?.Kp), enNp: fmt(fa?.en?.np), enSrc: fa?.en?.source ?? "",
     ...Object.fromEntries(FIELD_SPECS.map((f) => [f.key, fmt(materialValue(m, f.key), f.scale)])),
   };
 };
 const EMPTY: Draft = { ...Object.fromEntries([...TEXT_KEYS, ...FIELD_SPECS.map((f) => f.key)].map((k) => [k, ""])), plMode: "off" };
 
-/** Curva σ–εp em texto: um ponto por linha, «σ; εp» (ou separados por espaço/tab), vírgula decimal aceite. */
-function parseCurve(text: string): { curve?: [number, number][]; errors: string[] } {
+/** Curva em texto: um ponto por linha, «a; b» (ou separados por espaço/tab), vírgula decimal aceite. */
+function parseCurve(text: string, what = "Curva plástica", cols = "σ e εp (ex.: 270; 0,01)"): { curve?: [number, number][]; errors: string[] } {
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   if (!lines.length) return { errors: [] };
   const errors: string[] = [];
   const curve: [number, number][] = [];
   lines.forEach((l, i) => {
     const t = l.split(/\s*;\s*|\s+/).map((x) => Number(x.replace(",", ".")));
-    if (t.length !== 2 || !t.every(Number.isFinite)) errors.push(`Curva plástica, linha ${i + 1}: «${l}» deve ter σ e εp (ex.: 270; 0,01).`);
+    if (t.length !== 2 || !t.every(Number.isFinite)) errors.push(`${what}, linha ${i + 1}: «${l}» deve ter ${cols}.`);
     else curve.push([t[0], t[1]]);
   });
   return errors.length ? { errors } : { curve, errors };
@@ -81,7 +87,41 @@ function fromDraft(d: Draft): { m: SimMaterial; cp?: number; errors: string[]; u
     if (!d.yield.trim()) m.yield = pc.curve[0][0];
   }
   if (d.source.trim()) m.source = d.source.trim();
+  const fat = fatigueOf(d);
+  errors.push(...fat.errors);
+  if (fat.fatigue) m.fatigue = fat.fatigue;
   return { m, cp, errors, unread };
+}
+
+/**
+ * Campos da fadiga → FatigueData. Cada bloco (Su, S-N, ε-N) só entra se tiver algum campo preenchido;
+ * valores e fontes em falta ficam para `validateFatigue`. Com erros de leitura não devolve dados.
+ */
+function fatigueOf(d: Draft): { fatigue?: FatigueData; errors: string[] } {
+  const errors: string[] = [];
+  const filled = (...k: string[]) => k.some((x) => d[x].trim());
+  const num = (key: string, label: string): number => {
+    const t = d[key].trim();
+    if (!t) return NaN;
+    const v = Number(t.replace(",", "."));
+    if (!Number.isFinite(v)) errors.push(`Fadiga, ${label}: «${t}» não é um número.`);
+    return v;
+  };
+  const f: FatigueData = {};
+  if (filled("su", "suSrc")) f.su = { value: num("su", "Su"), source: d.suSrc.trim() };
+  if (filled("snPoints", "snRatio", "snSrc")) {
+    const pc = parseCurve(d.snPoints, "Curva S-N", "N e S (ex.: 1e6; 200)");
+    errors.push(...pc.errors);
+    f.sn = { points: pc.curve ?? [], source: d.snSrc.trim() };
+    if (d.snRatio.trim()) f.sn.ratio = num("snRatio", "R da curva");
+  }
+  if (filled("enSf", "enB", "enEf", "enC", "enKp", "enNp", "enSrc")) {
+    f.en = { sf: num("enSf", "σf'"), b: num("enB", "b"), ef: num("enEf", "εf'"), c: num("enC", "c"), source: d.enSrc.trim() };
+    if (d.enKp.trim()) f.en.Kp = num("enKp", "K'");
+    if (d.enNp.trim()) f.en.np = num("enNp", "n'");
+  }
+  if (errors.length) return { errors };
+  return { fatigue: f.su || f.sn || f.en ? f : undefined, errors };
 }
 
 /** Campos simples substituídos por uma lei avançada (ficam com o valor representativo, só leitura). */
@@ -264,6 +304,13 @@ export function MaterialsDialog() {
   }, []);
 
   const set = (k: string) => (e: Event) => setDraft({ ...draft, [k]: (e.currentTarget as HTMLInputElement | HTMLTextAreaElement).value });
+  const fatRow = (k: string, label: string, unit: string, hint?: string) => (
+    <label class="row"><span>{label}</span><span class="unit"><input inputMode="decimal" value={draft[k]} onInput={set(k)} placeholder={hint} /><small>{unit}</small></span></label>
+  );
+  const FAT_SRC: Record<string, string> = { suSrc: "Fonte do Su", snSrc: "Fonte da curva S-N", enSrc: "Fonte do ε-N" };
+  const fatSrc = (k: string) => (
+    <label class="row wide"><span>{FAT_SRC[k]}</span><input value={draft[k]} onInput={set(k)} placeholder="ex.: livro, norma ou ensaio" /></label>
+  );
   const canAssign = !!picked && !dirty && editing !== null;
   const shownUser = searchMaterials(user, query);
   const shownRef = searchMaterials(ALL_MATERIALS, query);
@@ -366,6 +413,24 @@ export function MaterialsDialog() {
                     {b === "plastic" && !advPlastic && draft.plMode === "off" && <p class="muted">Só a cedência, para o fator de segurança. Os estudos com «Plasticidade» ligada precisam de bilinear ou tabela.</p>}
                   </fieldset>
                 ))}
+                <fieldset>
+                  <legend>Fadiga</legend>
+                  <p class="muted">Usada pelos estudos de fadiga (CalculiX). Preencha o bloco do método: S-N para vida longa, ε-N para plasticidade local. Cada bloco leva a sua fonte.</p>
+                  {fatRow("su", "Tensão de rotura Su", "MPa", "Goodman, Gerber")}
+                  {fatSrc("suSrc")}
+                  <label class="row curve"><span>Curva S-N: N; σa<small>um ponto por linha (ciclos; amplitude de tensão em MPa), σa a descer com N</small></span>
+                    <textarea rows={3} value={draft.snPoints} onInput={set("snPoints")} placeholder={"ex.:\n1e3; 450\n1e6; 200"} spellcheck={false} />
+                  </label>
+                  {fatRow("snRatio", "R da curva", "", "vazio = −1 (alternada)")}
+                  {fatSrc("snSrc")}
+                  {fatRow("enSf", "σf' (Coffin-Manson)", "MPa")}
+                  {fatRow("enB", "b", "", "ex.: −0,09")}
+                  {fatRow("enEf", "εf'", "")}
+                  {fatRow("enC", "c", "", "ex.: −0,6")}
+                  {fatRow("enKp", "K' (Neuber)", "MPa", "opcional, com n'")}
+                  {fatRow("enNp", "n'", "", "opcional, com K'")}
+                  {fatSrc("enSrc")}
+                </fieldset>
                 <h4 class="mat-adv">Leis avançadas <small class="muted">(CalculiX)</small></h4>
                 <p class="muted">Anisotropia, endurecimento cinemático, hiperelasticidade, propriedades com a temperatura. Os campos acima ficam só leitura, com o valor representativo.</p>
                 <MaterialModelsEditor models={models} seed={seedOf(draft)} onChange={setModels} />

@@ -10,6 +10,7 @@ import { Check, ExprInput, Field, NumInput, RefList, Select, describeName, usePi
 import { addSeed, seedBiasName } from "./seed-actions.ts";
 import { PlaneSelect, SketchSelect } from "./forms-select.tsx";
 import { ShellEditor } from "./ShellEditor.tsx";
+import { EN_CORRECTIONS, type FatigueCorrection, type FatigueOptions, SN_CORRECTIONS, fatigueOptionErrors } from "../sim/fatigue.ts";
 import { ShellElementInfo, SolidElementPicker } from "./ElementInfo.tsx";
 import { LiveMeshToggle } from "./SeedHud.tsx";
 import { VirtualTopologyEditor } from "./VirtualTopologyEditor.tsx";
@@ -190,12 +191,14 @@ export function FemEditor({ s, up, assembly, section }: { s: FemStudy; up: (p: P
   return (
     <>
       {section === "study" && <>
-      <Select label="Solver" value={s.solver ?? "calculix"} options={[["calculix", "CalculiX"], ["code_aster", "code_aster (EDF)"], ["openradioss", "OpenRadioss (explícito, impacto)"]]}
+      <Select label="Solver" value={s.solver ?? "calculix"} title={s.fatigue ? "A vida à fadiga só é calculada com o CalculiX" : undefined}
+        options={s.fatigue ? [["calculix", "CalculiX"]] : [["calculix", "CalculiX"], ["code_aster", "code_aster (EDF)"], ["openradioss", "OpenRadioss (explícito, impacto)"]]}
         onChange={(solver) => up(solver === "openradioss"
           ? { solver, analysis: "dynamic", dynamic: { ...(s.dynamic ?? { duration: 0.001, load: "step" }), scheme: "explicit" }, mesh: { ...s.mesh, order: 1, element: s.mesh.element ?? "hex", integration: "reduced" } }
           : { solver })} />
       {s.solver === "openradioss" && <p class="field-hint">Passo de tempo: o estável, calculado pelo solver.</p>}
-      {s.analysis === "static" && (
+      {s.fatigue && <FatigueEditor s={s} f={s.fatigue} up={up} />}
+      {s.analysis === "static" && !s.fatigue && (
         <fieldset class="checklist form">
           <legend class="field-label">Não linear</legend>
           <Check label="Grandes deslocamentos e rotações" value={!!(s.nonlinear?.geometry || s.nonlinear?.plasticity)} disabled={!!s.nonlinear?.plasticity}
@@ -385,6 +388,41 @@ function NonlinearIncrements({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>
 }
 
 // Fluência: a carga do 1.º passo fica mantida um tempo num 2.º passo *VISCO (CalculiX); incrementos em segundos.
+const CORRECTION_NAMES: Record<FatigueCorrection, string> = {
+  none: "Nenhuma", goodman: "Goodman", gerber: "Gerber", soderberg: "Soderberg", swt: "Smith-Watson-Topper", morrow: "Morrow",
+};
+type LoadingPreset = "alt" | "pulse" | "custom";
+
+function FatigueEditor({ s, f, up }: { s: FemStudy; f: FatigueOptions; up: (p: Partial<FemStudy>) => void }) {
+  const set = (p: Partial<FatigueOptions>) => up({ fatigue: { ...f, ...p } });
+  const [kmin, kmax] = f.loading;
+  const [custom, setCustom] = useState(false);
+  const preset: LoadingPreset = custom ? "custom" : kmin === -1 && kmax === 1 ? "alt" : kmin === 0 && kmax === 1 ? "pulse" : "custom";
+  const corrections = f.method === "en" ? EN_CORRECTIONS : SN_CORRECTIONS;
+  const errors = fatigueOptionErrors(f, s.material);
+  const r = kmax !== 0 ? +(kmin / kmax).toPrecision(3) : undefined;
+  return (
+    <fieldset class="form">
+      <legend class="field-label">Fadiga</legend>
+      <p class="field-hint">Vida calculada a partir da tensão deste estático linear, repetida em ciclos; os dados de fadiga vêm do material (Material… → Fadiga).</p>
+      <Select label="Método" value={f.method} options={[["sn", "S-N (tensão, vida longa)"], ["en", "ε-N (deformação, vida curta)"]]}
+        onChange={(method) => set({ method, correction: (method === "en" ? EN_CORRECTIONS : SN_CORRECTIONS).includes(f.correction) ? f.correction : "none", strengthFactor: method === "en" ? undefined : f.strengthFactor })} />
+      <Select label="Tensão usada" value={f.equivalent} options={[["vm-signed", "von Mises com sinal"], ["principal", "Principal de maior valor"]]} onChange={(equivalent) => set({ equivalent })} />
+      <Select<LoadingPreset> label="Ciclo de carga" value={preset} options={[["alt", "Alternado (R = −1)"], ["pulse", "Pulsante (R = 0)"], ["custom", "Personalizado"]]}
+        onChange={(v) => { setCustom(v === "custom"); if (v === "alt") set({ loading: [-1, 1] }); if (v === "pulse") set({ loading: [0, 1] }); }} />
+      {preset === "custom" && <>
+        <Field label="Fator mínimo da carga" hint="Multiplica as cargas aplicadas; negativo = sentido inverso"><NumInput value={kmin} onValue={(v) => set({ loading: [v, kmax] })} /></Field>
+        <Field label="Fator máximo da carga" hint={r !== undefined ? `R = ${r}` : undefined}><NumInput value={kmax} onValue={(v) => set({ loading: [kmin, v] })} /></Field>
+      </>}
+      <Select<FatigueCorrection> label="Correção da tensão média" value={f.correction} options={corrections.map((c) => [c, CORRECTION_NAMES[c]])} onChange={(correction) => set({ correction })} />
+      <Field label="Ciclos de projeto" hint="Vida pedida; dá o dano (Miner) e o fator de segurança"><NumInput value={f.cycles} onValue={(cycles) => set({ cycles })} /></Field>
+      {f.method === "sn" && <Field label="Fator de resistência" hint="0 a 1; reduz a curva S-N (acabamento, tamanho, fiabilidade). Vazio = 1">
+        <NumInput value={f.strengthFactor} onValue={(v) => set({ strengthFactor: Number.isFinite(v) && v !== 1 ? v : undefined })} /></Field>}
+      {errors.map((e) => <p key={e} class="field-hint warn">{e}</p>)}
+    </fieldset>
+  );
+}
+
 function CreepEditor({ s, up }: { s: FemStudy; up: (p: Partial<FemStudy>) => void }) {
   const cr = s.nonlinear!.creep!;
   const inc = creepIncrements(cr);

@@ -73,6 +73,24 @@ test("saveUserMaterial: mantém a fonte e a fadiga do registo de origem", () => 
   assert.deepEqual(r.saved!.behaviours.fatigue, steel.behaviours.fatigue);
 });
 
+test("saveUserMaterial: a fadiga vem do formulário; as notas do registo de origem mantêm-se", () => {
+  // Valores de teste, não dados de projeto.
+  const src = structuredClone(steel);
+  src.behaviours.fatigue = { su: { value: 400, source: "teste" }, sn: { points: [[1e3, 300], [1e6, 160]], source: "teste" }, notes: "nota de origem" };
+  const edited = structuredClone(src);
+  edited.name = "Aço com fadiga";
+  edited.behaviours.fatigue = { su: { value: 420, source: "ensaio" } };
+  const a = saveUserMaterial([], edited, null, src);
+  assert.deepEqual(a.errors, []);
+  assert.deepEqual(a.saved!.behaviours.fatigue, { su: { value: 420, source: "ensaio" }, notes: "nota de origem" });
+  const cleared = structuredClone(src);
+  cleared.name = "Aço sem fadiga";
+  delete cleared.behaviours.fatigue;
+  const b = saveUserMaterial([], cleared, null, src);
+  assert.deepEqual(b.errors, []);
+  assert.equal(b.saved!.behaviours.fatigue, undefined);
+});
+
 test("saveUserMaterial: nome repetido é recusado", () => {
   const a = saveUserMaterial([], rec("Igual"), null);
   const b = saveUserMaterial(a.list, rec("Igual"), null);
