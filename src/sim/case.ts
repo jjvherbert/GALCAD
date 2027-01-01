@@ -65,6 +65,8 @@ export interface FemCaseMesh {
   surfaces?: number[];
   /** Integração dos hexaedros: modos incompatíveis (C3D8I), completa ou reduzida. */
   integration?: "incompatible" | "full" | "reduced";
+  /** Refinamento adaptativo: malha de fundo bgm.pos com os tamanhos do estimador de erro ZZ. */
+  background?: boolean;
   /**
    * Seeds das arestas: n.º de elementos e distribuição (progressão geométrica, "bump" nas duas
    * pontas/no meio) — as do utilizador e as propagadas pelas faces mapeadas.

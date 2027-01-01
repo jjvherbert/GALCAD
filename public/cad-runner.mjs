@@ -918,51 +918,51 @@ function dshape(type, x, y) {
 	}
 	throw new Error(`Face do tipo Gmsh ${type} sem funções de forma`);
 }
-const G3 = [
+const G3$1 = [
 	[-Math.sqrt(.6), 5 / 9],
 	[0, 8 / 9],
 	[Math.sqrt(.6), 5 / 9]
 ];
-const TA = .445948490915965;
-const TB = .091576213509771;
+const TA$1 = .445948490915965;
+const TB$1 = .091576213509771;
 const WA = .223381589678011 / 2;
 const WB = .109951743655322 / 2;
 /** Regras de Gauss: quadrilátero 3×3 e triângulo de 6 pontos (grau 4), [ξ, η, peso]. */
 const GAUSS = {
-	quad: G3.flatMap(([a, wa]) => G3.map(([b, wb]) => [
+	quad: G3$1.flatMap(([a, wa]) => G3$1.map(([b, wb]) => [
 		a,
 		b,
 		wa * wb
 	])),
 	tri: [
 		[
-			TA,
-			TA,
+			TA$1,
+			TA$1,
 			WA
 		],
 		[
-			1 - 2 * TA,
-			TA,
+			1 - 2 * TA$1,
+			TA$1,
 			WA
 		],
 		[
-			TA,
-			1 - 2 * TA,
+			TA$1,
+			1 - 2 * TA$1,
 			WA
 		],
 		[
-			TB,
-			TB,
+			TB$1,
+			TB$1,
 			WB
 		],
 		[
-			1 - 2 * TB,
-			TB,
+			1 - 2 * TB$1,
+			TB$1,
 			WB
 		],
 		[
-			TB,
-			1 - 2 * TB,
+			TB$1,
+			1 - 2 * TB$1,
 			WB
 		]
 	]
@@ -1064,7 +1064,7 @@ function lineIntegrals(type, pts) {
 		0
 	];
 	let length = 0;
-	for (const [x, w] of G3) {
+	for (const [x, w] of G3$1) {
 		const N = [
 			x * (x - 1) / 2,
 			x * (x + 1) / 2,
@@ -1390,7 +1390,7 @@ const cross = (u, v) => [
 ];
 const len = (a) => Math.hypot(a[0], a[1], a[2]);
 /** Vizinhos de cada canto (3 arestas em sentido direto): hexaedro e tetraedro (numeração Gmsh = Abaqus). */
-const HEX_CORNERS$1 = [
+const HEX_CORNERS$2 = [
 	[
 		1,
 		3,
@@ -1454,7 +1454,7 @@ const TET_CORNERS = [
 		0
 	]
 ];
-const HEX_EDGES = [
+const HEX_EDGES$1 = [
 	[0, 1],
 	[1, 2],
 	[2, 3],
@@ -1468,7 +1468,7 @@ const HEX_EDGES = [
 	[2, 6],
 	[3, 7]
 ];
-const TET_EDGES = [
+const TET_EDGES$1 = [
 	[0, 1],
 	[1, 2],
 	[2, 0],
@@ -1594,7 +1594,7 @@ const HEX_TETS = [
 ];
 /** Medidas do sólido em X (hexaedro: 8 cantos; tetraedro: 4) para Q (empeno só no hexaedro, forma só no tetraedro). */
 function measureSolid(hex) {
-	const C = hex ? HEX_CORNERS$1 : TET_CORNERS;
+	const C = hex ? HEX_CORNERS$2 : TET_CORNERS;
 	let sj = Infinity;
 	for (let i = 0; i < C.length; i++) {
 		const [j, k, l] = C[i];
@@ -1603,7 +1603,7 @@ function measureSolid(hex) {
 		if (s < sj) sj = s;
 	}
 	let minE = Infinity, maxE = -Infinity;
-	for (const [a, b] of hex ? HEX_EDGES : TET_EDGES) {
+	for (const [a, b] of hex ? HEX_EDGES$1 : TET_EDGES$1) {
 		const e = dist$1(a, b);
 		if (e < minE) minE = e;
 		if (e > maxE) maxE = e;
@@ -2607,7 +2607,7 @@ const HEX6 = [
 	1,
 	6
 ];
-const HEX_CORNERS = [
+const HEX_CORNERS$1 = [
 	[
 		0,
 		0,
@@ -2705,17 +2705,17 @@ const edgeOf = (a, b) => HEX20_EDGES.findIndex(([p, q]) => p === a && q === b ||
 (() => {
 	const lat = /* @__PURE__ */ new Map();
 	const at = (p) => p.join(",");
-	HEX_CORNERS.forEach((c, i) => lat.set(at(c.map((x) => 2 * x)), i));
-	HEX20_EDGES.forEach(([a, b], i) => lat.set(at(HEX_CORNERS[a].map((x, k) => x + HEX_CORNERS[b][k])), 8 + i));
+	HEX_CORNERS$1.forEach((c, i) => lat.set(at(c.map((x) => 2 * x)), i));
+	HEX20_EDGES.forEach(([a, b], i) => lat.set(at(HEX_CORNERS$1[a].map((x, k) => x + HEX_CORNERS$1[b][k])), 8 + i));
 	HEX_FACES.forEach((f, i) => lat.set(at([
 		0,
 		1,
 		2
-	].map((k) => f.reduce((s, c) => s + HEX_CORNERS[c][k], 0) / 2)), 20 + i));
+	].map((k) => f.reduce((s, c) => s + HEX_CORNERS$1[c][k], 0) / 2)), 20 + i));
 	lat.set("1,1,1", 26);
 	const tpl = [];
 	for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let c = 0; c < 2; c++) {
-		const sub = HEX_CORNERS.map(([x, y, z]) => lat.get(at([
+		const sub = HEX_CORNERS$1.map(([x, y, z]) => lat.get(at([
 			a + x,
 			b + y,
 			c + z
@@ -5313,6 +5313,7 @@ function femGeo(c, o = {}) {
 	out.push(`Mesh.MeshSizeMax = ${c.mesh.size};`, `Mesh.MeshSizeMin = ${minSizeFloor(c)};`, `Mesh.MeshSizeFromCurvature = ${c.mesh.curvature};`, `Mesh.ElementOrder = ${order};`, `Mesh.HighOrderOptimize = ${order === 2 && !hex && !vtHO && o.optimizeHO !== false ? 1 : 0};`, ...vtHO ? [`Mesh.SecondOrderLinear = 1;`] : [], `Mesh.Optimize = 1;`, `Mesh.Algorithm3D = ${o.algorithm3D ?? 1};`, `Mesh.MshFileVersion = 4.1;`, `Mesh.Binary = ${o.preview ? 1 : 0};`, `Mesh.SaveAll = 0;`);
 	for (const l of c.mesh.local) out.push(`MeshSize{ PointsOf{ Surface${list(c.groups[l.group])}; } } = ${l.size};`);
 	out.push(...meshControls(c, order), ...compoundLines(c));
+	if (c.mesh.background) out.push(`Merge "bgm.pos";`, `Background Mesh View[0];`);
 	return out.join("\n") + "\n";
 }
 /**
@@ -7334,6 +7335,455 @@ async function runFem(c, dir, log, regenerate) {
 		files: nativeFile(dir, "job.frd", "resultados.frd", "text/plain")
 	};
 }
+// src/sim/zz.ts
+/** Motivo para o caso ficar fora do estimador, ou null se é elegível. */
+function zzIneligible(c) {
+	if (c.solver !== "calculix") return "o refinamento adaptativo só está disponível com o CalculiX";
+	if (c.analysis !== "static") return "o refinamento adaptativo só está disponível na estática";
+	if (c.nonlinear?.plasticity || c.nonlinear?.creep) return "o estimador ZZ supõe material elástico linear (sem plasticidade nem fluência)";
+	if (c.shell || c.solidLaminate) return "o estimador ZZ só cobre sólidos isotrópicos (sem cascas nem laminados)";
+	if (c.loads.some((l) => l.kind === "temperature" || l.kind === "thermalField")) return "o estimador ZZ não inclui a deformação térmica";
+	if ((c.bodies?.length ? c.bodies.map((b) => b.material) : [c.material]).some((m) => m.models)) return "o estimador ZZ só cobre materiais elásticos isotrópicos (sem leis avançadas)";
+	if (c.mesh.element === "hex" && c.mesh.hexMethod !== "subdivision") return "os hexaedros estruturados têm o n.º de elementos fixo nas arestas; use tetraedros ou a subdivisão";
+	if (c.mesh.element === "hex" && c.mesh.order === 1 && c.mesh.integration !== "full") return "hexaedros lineares só com integração completa (C3D8): os modos incompatíveis e a integração reduzida não dão σ = D·B·u";
+	return null;
+}
+const TET_EDGES = [
+	[0, 1],
+	[1, 2],
+	[0, 2],
+	[0, 3],
+	[2, 3],
+	[1, 3]
+];
+const dL = [
+	[
+		-1,
+		-1,
+		-1
+	],
+	[
+		1,
+		0,
+		0
+	],
+	[
+		0,
+		1,
+		0
+	],
+	[
+		0,
+		0,
+		1
+	]
+];
+const bary = ([r, s, t]) => [
+	1 - r - s - t,
+	r,
+	s,
+	t
+];
+const tet4 = (p) => ({
+	N: bary(p),
+	dN: dL.map((d) => [...d])
+});
+const tet10 = (p) => {
+	const L = bary(p);
+	const N = L.map((l) => l * (2 * l - 1));
+	const dN = L.map((l, i) => dL[i].map((d) => (4 * l - 1) * d));
+	for (const [a, b] of TET_EDGES) {
+		N.push(4 * L[a] * L[b]);
+		dN.push([
+			0,
+			1,
+			2
+		].map((k) => 4 * (dL[a][k] * L[b] + L[a] * dL[b][k])));
+	}
+	return {
+		N,
+		dN
+	};
+};
+const HEX_CORNERS = [
+	[
+		-1,
+		-1,
+		-1
+	],
+	[
+		1,
+		-1,
+		-1
+	],
+	[
+		1,
+		1,
+		-1
+	],
+	[
+		-1,
+		1,
+		-1
+	],
+	[
+		-1,
+		-1,
+		1
+	],
+	[
+		1,
+		-1,
+		1
+	],
+	[
+		1,
+		1,
+		1
+	],
+	[
+		-1,
+		1,
+		1
+	]
+];
+const HEX_EDGES = [
+	[0, 1],
+	[0, 3],
+	[0, 4],
+	[1, 2],
+	[1, 5],
+	[2, 3],
+	[2, 6],
+	[3, 7],
+	[4, 5],
+	[4, 7],
+	[5, 6],
+	[6, 7]
+];
+const HEX20_NODES = [...HEX_CORNERS, ...HEX_EDGES.map(([a, b]) => HEX_CORNERS[a].map((x, k) => (x + HEX_CORNERS[b][k]) / 2))];
+const hex8 = ([x, y, z]) => {
+	const N = [], dN = [];
+	for (const [xi, yi, zi] of HEX_CORNERS) {
+		const a = 1 + x * xi, b = 1 + y * yi, c = 1 + z * zi;
+		N.push(a * b * c / 8);
+		dN.push([
+			xi * b * c / 8,
+			a * yi * c / 8,
+			a * b * zi / 8
+		]);
+	}
+	return {
+		N,
+		dN
+	};
+};
+const hex20 = ([x, y, z]) => {
+	const N = [], dN = [];
+	for (const [xi, yi, zi] of HEX20_NODES) {
+		const a = 1 + x * xi, b = 1 + y * yi, c = 1 + z * zi;
+		if (xi && yi && zi) {
+			const s = x * xi + y * yi + z * zi - 2;
+			N.push(a * b * c * s / 8);
+			dN.push([
+				xi * b * c * (s + a) / 8,
+				a * yi * c * (s + b) / 8,
+				a * b * zi * (s + c) / 8
+			]);
+		} else if (!xi) {
+			N.push((1 - x * x) * b * c / 4);
+			dN.push([
+				-x * b * c / 2,
+				(1 - x * x) * yi * c / 4,
+				(1 - x * x) * b * zi / 4
+			]);
+		} else if (!yi) {
+			N.push((1 - y * y) * a * c / 4);
+			dN.push([
+				(1 - y * y) * xi * c / 4,
+				-y * a * c / 2,
+				(1 - y * y) * a * zi / 4
+			]);
+		} else {
+			N.push((1 - z * z) * a * b / 4);
+			dN.push([
+				(1 - z * z) * xi * b / 4,
+				(1 - z * z) * a * yi / 4,
+				-z * a * b / 2
+			]);
+		}
+	}
+	return {
+		N,
+		dN
+	};
+};
+const TA = .5854101966249685;
+const TB = .1381966011250105;
+const TET_GAUSS = [
+	[
+		TB,
+		TB,
+		TB
+	],
+	[
+		TA,
+		TB,
+		TB
+	],
+	[
+		TB,
+		TA,
+		TB
+	],
+	[
+		TB,
+		TB,
+		TA
+	]
+].map((p) => ({
+	p,
+	w: 1 / 24
+}));
+const gaussHex = (pts, ws) => pts.flatMap((x, i) => pts.flatMap((y, j) => pts.map((z, k) => ({
+	p: [
+		x,
+		y,
+		z
+	],
+	w: ws[i] * ws[j] * ws[k]
+}))));
+const G2 = 1 / Math.sqrt(3);
+const G3 = Math.sqrt(.6);
+const HEX2 = gaussHex([-G2, G2], [1, 1]);
+const HEX3 = gaussHex([
+	-G3,
+	0,
+	G3
+], [
+	5 / 9,
+	8 / 9,
+	5 / 9
+]);
+const ZZ_ELEMENTS = {
+	4: {
+		shape: tet4,
+		gauss: TET_GAUSS,
+		order: 1,
+		tet: true
+	},
+	11: {
+		shape: tet10,
+		gauss: TET_GAUSS,
+		order: 2,
+		tet: true
+	},
+	5: {
+		shape: hex8,
+		gauss: HEX2,
+		order: 1,
+		tet: false
+	},
+	17: {
+		shape: hex20,
+		gauss: HEX3,
+		order: 2,
+		tet: false
+	}
+};
+/** σᵀD⁻¹σ (isotrópico), σ = [xx, yy, zz, xy, yz, zx]. */
+function energyDensity(s, E, nu) {
+	const G = E / (2 * (1 + nu));
+	return (s[0] ** 2 + s[1] ** 2 + s[2] ** 2 - 2 * nu * (s[0] * s[1] + s[1] * s[2] + s[2] * s[0])) / E + (s[3] ** 2 + s[4] ** 2 + s[5] ** 2) / G;
+}
+function inv3(J) {
+	const [[a, b, c], [d, e, f], [g, h, i]] = J;
+	const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+	const det = a * A + b * B + c * C;
+	return {
+		inv: [
+			[
+				A,
+				-(b * i - c * h),
+				b * f - c * e
+			],
+			[
+				B,
+				a * i - c * g,
+				-(a * f - c * d)
+			],
+			[
+				C,
+				-(a * h - b * g),
+				a * e - b * d
+			]
+		].map((r) => r.map((v) => v / det)),
+		det
+	};
+}
+const COMPS = [
+	"SXX",
+	"SYY",
+	"SZZ",
+	"SXY",
+	"SYZ",
+	"SZX"
+];
+/**
+* Estimativa ZZ e novos tamanhos para atingir `target` (erro relativo, p.ex. 0.05): erro admissível
+* por elemento ē = η̄·√(‖u‖²+‖e‖²)/√m, ξ = ‖e‖ᵢ/ē, h' = h·ξ^(−1/p). h'/h fica em [0,2; 2] (escolha
+* nossa, para o refinamento não saltar demasiado de uma vez) e h' em [tamanho mínimo, tamanho global].
+*/
+function zzEstimate(c, m, blocks, target) {
+	const last = (name) => [...blocks].reverse().find((b) => b.name === name);
+	const disp = last("DISP"), stress = last("STRESS");
+	if (!disp || !stress) throw new Error("O resultado não tem deslocamentos e tensões nodais (DISP/STRESS)");
+	const si = COMPS.map((n) => stress.components.indexOf(n));
+	if (si.some((i) => i < 0)) throw new Error(`Componentes de tensão em falta no resultado: ${stress.components.join(", ")}`);
+	const di = [
+		"D1",
+		"D2",
+		"D3"
+	].map((n) => disp.components.indexOf(n));
+	const du = di.some((i) => i < 0) ? [
+		0,
+		1,
+		2
+	] : di;
+	const groups = c.bodies?.length ? c.bodies.map((b) => ({
+		blocks: solidBlocks(m, [b]),
+		mat: b.material
+	})) : [{
+		blocks: solidBlocks(m),
+		mat: c.material
+	}];
+	const elements = [];
+	let energy2 = 0, err2 = 0;
+	for (const { blocks: bl, mat } of groups) {
+		const { E, nu } = mat;
+		const lam = E * nu / ((1 + nu) * (1 - 2 * nu)), G = E / (2 * (1 + nu));
+		for (const { type, nodes } of elementsOf(bl)) {
+			const el = ZZ_ELEMENTS[type];
+			if (!el) throw new Error(`Elemento Gmsh ${type} sem funções de forma para o estimador`);
+			const X = nodes.map((n) => m.nodes.get(n));
+			const U = nodes.map((n) => {
+				const d = disp.data.get(n);
+				if (!d) throw new Error(`Nó ${n} sem deslocamento no resultado`);
+				return du.map((k) => d[k]);
+			});
+			const S = nodes.map((n) => {
+				const d = stress.data.get(n);
+				if (!d) throw new Error(`Nó ${n} sem tensão no resultado`);
+				return si.map((k) => d[k]);
+			});
+			let vol = 0, e2 = 0, u2 = 0;
+			for (const { p, w } of el.gauss) {
+				const { N, dN } = el.shape(p);
+				const { inv, det } = inv3([
+					0,
+					1,
+					2
+				].map((i) => [
+					0,
+					1,
+					2
+				].map((j) => dN.reduce((acc, d, k) => acc + d[i] * X[k][j], 0))));
+				if (!(det > 0)) throw new Error("Elemento com jacobiano não positivo no estimador de erro");
+				const g = [
+					[
+						0,
+						0,
+						0
+					],
+					[
+						0,
+						0,
+						0
+					],
+					[
+						0,
+						0,
+						0
+					]
+				];
+				dN.forEach((d, k) => {
+					const dx = [
+						0,
+						1,
+						2
+					].map((b) => inv[b][0] * d[0] + inv[b][1] * d[1] + inv[b][2] * d[2]);
+					for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) g[a][b] += U[k][a] * dx[b];
+				});
+				const tr = g[0][0] + g[1][1] + g[2][2];
+				const sh = [
+					lam * tr + 2 * G * g[0][0],
+					lam * tr + 2 * G * g[1][1],
+					lam * tr + 2 * G * g[2][2],
+					G * (g[0][1] + g[1][0]),
+					G * (g[1][2] + g[2][1]),
+					G * (g[2][0] + g[0][2])
+				];
+				const ss = [
+					0,
+					1,
+					2,
+					3,
+					4,
+					5
+				].map((q) => N.reduce((acc, n, k) => acc + n * S[k][q], 0));
+				const dv = w * det;
+				vol += dv;
+				u2 += energyDensity(sh, E, nu) * dv;
+				e2 += energyDensity(ss.map((v, q) => v - sh[q]), E, nu) * dv;
+			}
+			const h = el.tet ? Math.cbrt(6 * Math.SQRT2 * vol) : Math.cbrt(vol);
+			elements.push({
+				corners: nodes.slice(0, SOLIDS[type].corners),
+				type,
+				volume: vol,
+				h,
+				err2: e2,
+				energy2: u2,
+				hNew: h
+			});
+			energy2 += u2;
+			err2 += e2;
+		}
+	}
+	const total = energy2 + err2;
+	const eta = total > 0 ? Math.sqrt(err2 / total) : 0;
+	const ebar = target * Math.sqrt(total) / Math.sqrt(Math.max(1, elements.length));
+	const hMin = minSizeFloor(c), hMax = c.mesh.size;
+	for (const e of elements) {
+		const p = ZZ_ELEMENTS[e.type].order;
+		const xi = ebar > 0 ? Math.sqrt(e.err2) / ebar : 0;
+		const ratio = xi > 0 ? Math.min(2, Math.max(.2, xi ** (-1 / p))) : 2;
+		e.hNew = Math.min(hMax, Math.max(hMin, e.h * ratio));
+	}
+	return {
+		eta,
+		energy2,
+		err2,
+		elements
+	};
+}
+/**
+* Malha de fundo (vista de pós-processamento do Gmsh) com o tamanho novo em cada nó de canto
+* (o menor dos elementos vizinhos). Usada com `Background Mesh View[0]`.
+*/
+function bgmPos(m, elements) {
+	const size = /* @__PURE__ */ new Map();
+	for (const e of elements) for (const n of e.corners) size.set(n, Math.min(size.get(n) ?? Infinity, e.hNew));
+	const f = (v) => Number(v.toPrecision(9)).toString();
+	const out = ["View \"bgm\" {"];
+	for (const e of elements) {
+		const xs = e.corners.flatMap((n) => m.nodes.get(n)).map(f).join(",");
+		const vs = e.corners.map((n) => f(size.get(n))).join(",");
+		out.push(`${e.corners.length === 4 ? "SS" : "SH"}(${xs}){${vs}};`);
+	}
+	out.push("};");
+	return out.join("\n") + "\n";
+}
 // src/sim/openfoam.ts
 const head = (cls, object, location) => `/*--------------------------------*- C++ -*----------------------------------*\\
   Gerado pelo CAD prototipo (ficheiros ASCII puros, como o OpenFOAM espera)
@@ -8562,6 +9012,7 @@ async function runCase(dir, log = () => {}, regenerate = false, opts = {}) {
 	const c = JSON.parse(readFileSync(join(dir, "case.json"), "utf8"));
 	if (c.format !== "cadp-sim-case") throw new Error("case.json inválido");
 	let r;
+	const extra = [];
 	const prepare = (k, name) => {
 		const sub = join(dir, name);
 		mkdirSync(sub, { recursive: true });
@@ -8789,11 +9240,59 @@ async function runCase(dir, log = () => {}, regenerate = false, opts = {}) {
 			convergence: report,
 			warnings: [...runs[0].warnings, ...report.rows.flatMap((x) => x.gci.notes.map((n) => `${x.label}: ${n}`))]
 		};
+	} else if (opts.adaptive) {
+		const { target } = opts.adaptive;
+		if (c.physics !== "fem") throw new Error("Refinamento adaptativo: só no FEM");
+		if (!(target > 0 && target < 1)) throw new Error("Erro alvo fora de ]0; 1[ (fração, ex. 0,05 = 5 %)");
+		const why = zzIneligible(c);
+		if (why) throw new Error(`Refinamento adaptativo indisponível: ${why}`);
+		const maxLevels = Math.min(6, Math.max(2, Math.round(opts.adaptive.maxLevels ?? 4))), maxCells = opts.adaptive.maxCells ?? 15e5;
+		const steps = [];
+		let last, est, prevMesh;
+		let achieved = false, stop = "";
+		for (let k = 0; k < maxLevels; k++) {
+			const { sub, ck } = prepare(1, `adapt${k + 1}`);
+			const fk = ck;
+			if (est && prevMesh) {
+				writeFileSync(join(sub, "bgm.pos"), bgmPos(prevMesh, est.elements));
+				fk.mesh.background = true;
+				writeFileSync(join(sub, "case.json"), JSON.stringify(fk));
+			}
+			log(`— nível adaptativo ${k + 1}${est ? ` (η anterior ${(100 * est.eta).toFixed(2)} %)` : ""}`);
+			last = await runOnce(fk, sub, log, true);
+			prevMesh = parseMsh(readFileSync(join(sub, "mesh.msh")));
+			est = zzEstimate(fk, prevMesh, parseFrd(readFileSync(join(sub, "job.frd"), "utf8")).blocks, target);
+			steps.push({
+				cells: last.cells,
+				eta: est.eta
+			});
+			if (est.eta <= target) {
+				achieved = true;
+				stop = `η ${(100 * est.eta).toFixed(2)} % ≤ ${(100 * target).toFixed(2)} %`;
+				break;
+			}
+			if (est.elements.reduce((a, x) => a + (x.h / x.hNew) ** 3, 0) > maxCells) {
+				stop = `a malha seguinte passaria de ${maxCells.toExponential(1)} elementos`;
+				break;
+			}
+			if (k > 0 && est.eta >= steps[k - 1].eta * .98) {
+				stop = "o erro deixou de baixar (tamanho mínimo ou singularidade)";
+				break;
+			}
+		}
+		if (!stop) stop = `atingido o máximo de ${maxLevels} malhas`;
+		const fine = last;
+		extra.push(`Refinamento adaptativo (Zienkiewicz–Zhu 1987): erro em energia η = ‖σ* − σh‖ / √(‖σh‖² + ‖σ* − σh‖²), com σ* as tensões nodais médias do CalculiX; tamanhos novos h·(erro do elemento / erro admissível)^(−1/p), limitados a [0,2; 2]·h e ao tamanho global pedido. ${steps.length} malha(s): ${stop}.`);
+		r = {
+			...fine,
+			summary: [...fine.summary, ["Erro estimado (ZZ)", steps.map((x, i) => `${i + 1}: ${(100 * x.eta).toFixed(2)} % (${x.cells} el.)`).join(" · ")]],
+			warnings: [...fine.warnings, ...achieved ? [] : [`Refinamento adaptativo: erro alvo ${(100 * target).toFixed(2)} % não atingido — ${stop}`]]
+		};
 	} else r = await runOnce(c, dir, log, regenerate);
 	const res = {
 		...r,
 		summary: [...r.summary],
-		hypotheses: c.hypotheses,
+		hypotheses: [...c.hypotheses, ...extra],
 		seconds: (Date.now() - t0) / 1e3
 	};
 	writeFileSync(join(dir, "results.json"), JSON.stringify(res));
@@ -9047,7 +9546,16 @@ function serve(port = 8765, token = randomBytes(12).toString("hex")) {
 				maxCells: fin(cv.maxCells),
 				sweep: fin(cv.sweep)
 			} : void 0;
-			send(200, req.url === "/mesh" ? await previewMesh(dir, log) : await runCase(dir, log, true, { convergence: conv }));
+			const av = body.adaptive;
+			const ad = av && Number.isFinite(Number(av.target)) ? {
+				target: Number(av.target),
+				maxLevels: fin(av.maxLevels),
+				maxCells: fin(av.maxCells)
+			} : void 0;
+			send(200, req.url === "/mesh" ? await previewMesh(dir, log) : await runCase(dir, log, true, {
+				convergence: conv,
+				adaptive: ad
+			}));
 		} catch (e) {
 			fail(e, dir ? { log: tail(join(dir, "log.ccx")) || tail(join(dir, "log.gmsh")) } : {});
 		} finally {
@@ -9083,8 +9591,9 @@ if (process.argv[1] && /cad-runner\.(m?js|ts)$/.test(process.argv[1])) {
 		process.on("SIGTERM", () => shutdown());
 		console.log(`Agente CAD a escutar em http://127.0.0.1:${port}\nToken (copie para a aplicação, Simulação → Agente local): ${token}\nSolvers: ${JSON.stringify(tools())}`);
 	} else if (args[0]) {
-		const ri = args.indexOf("--convergence");
-		runCase(resolve(args[0]), (s) => console.log(s), args.includes("--regenerate"), ri > 0 ? { convergence: { ratio: Number(args[ri + 1]) || 1.5 } } : {}).then((r) => {
+		const ri = args.indexOf("--convergence"), ai = args.indexOf("--adaptive");
+		const opts = ri > 0 ? { convergence: { ratio: Number(args[ri + 1]) || 1.5 } } : ai > 0 ? { adaptive: { target: Number(args[ai + 1]) || .05 } } : {};
+		runCase(resolve(args[0]), (s) => console.log(s), args.includes("--regenerate"), opts).then((r) => {
 			for (const [k, v] of r.summary) console.log(`${k}: ${v}`);
 			for (const x of r.convergence?.rows ?? []) console.log(`${x.label}: ${x.values.map((v) => v.toPrecision(5)).join(" / ")} → extrapolado ${x.gci.extrapolated.toPrecision(5)} ${x.unit}, p = ${x.gci.p.toFixed(2)}, GCI = ${(100 * x.gci.gciFine).toFixed(2)} %`);
 			for (const w of r.warnings) console.log(`Aviso: ${w}`);
