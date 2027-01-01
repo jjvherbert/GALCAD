@@ -52,13 +52,18 @@ export const PLASTIC_SCHEMA = z.strictObject({
   hardening: z.array(pair("Curva plástica")).optional(),
 }, { error: "Comportamento plástico mal formado (precisa da cedência)." });
 
-/** Reservado para P2 (S-N/ε-N): só a forma é verificada, nenhum solver o lê. */
+/** Fadiga (src/sim/fatigue.ts): forma aqui, regras físicas em validateFatigue. */
 export const FATIGUE_SCHEMA = z.strictObject({
+  su: z.strictObject({ value: z.number(), source: z.string() }, { error: "Rotura (Su) mal formada." }).optional(),
   sn: z.strictObject({
     points: z.array(pair("Curva S-N")).min(2, { error: "Curva S-N: pelo menos 2 pontos (N, S)." }),
     ratio: z.number().optional(),
     source: z.string(),
   }, { error: "Curva S-N mal formada." }).optional(),
+  en: z.strictObject({
+    sf: z.number(), b: z.number(), ef: z.number(), c: z.number(),
+    Kp: z.number().optional(), np: z.number().optional(), source: z.string(),
+  }, { error: "Parâmetros ε-N mal formados." }).optional(),
   notes: z.string().optional(),
 }, { error: "Comportamento de fadiga mal formado." });
 

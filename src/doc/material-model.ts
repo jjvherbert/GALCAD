@@ -586,7 +586,7 @@ export function modelsSummary(m: MaterialModels | undefined): string {
   return s.join("; ");
 }
 
-const SIM_KEYS = ["name", "E", "nu", "density", "alpha", "k", "yield", "tangent", "plasticCurve", "source", "models"] as const;
+const SIM_KEYS = ["name", "E", "nu", "density", "alpha", "k", "yield", "tangent", "plasticCurve", "source", "models", "fatigue"] as const;
 
 /**
  * Material coerente depois de editado: os blocos simples (elástico isotrópico de uma linha, plástico

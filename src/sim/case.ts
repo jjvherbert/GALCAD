@@ -6,6 +6,7 @@ import type { ContactNormal } from "../doc/contact.ts";
 import { evaluate, parse } from "../doc/expr.ts";
 import type { OrthoPly } from "./laminate.ts";
 import type { MeshEdit } from "./mshedit.ts";
+import type { FatigueOptions } from "./fatigue.ts";
 
 /** Região de uma casca laminada: faces (tags) com camadas próprias, da base para o topo. */
 export type ShellRegion = { faces: number[]; plies: OrthoPly[] };
@@ -159,6 +160,9 @@ export interface FemCase {
   shell?: { thickness: number; plies?: OrthoPly[]; axis?: V3; regions?: ShellRegion[]; offset?: number };
   /** Laminado sólido: camadas planas em z a partir de z0 (elemento → camada pelo z do centroide). */
   solidLaminate?: { plies: OrthoPly[]; z0: number };
+  /** Fadiga (só estático linear): a tensão do passo é a referência do ciclo, escalada por
+   *  `loading` = [kmin, kmax]; vida, dano e FS por nó com os dados de fadiga de cada material. */
+  fatigue?: FatigueOptions;
   hypotheses: string[];
 }
 

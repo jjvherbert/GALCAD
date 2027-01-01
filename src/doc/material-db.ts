@@ -5,7 +5,7 @@
 // campo a campo, ao literal antigo (e os decks não mudam: ver tests/material-deck.test.ts).
 // Sem zod aqui (núcleo); a validação em tempo de execução está em src/app/material-schema.ts.
 
-import type { SimMaterial } from "./study.ts";
+import type { FatigueData, SimMaterial } from "./study.ts";
 import type { MaterialModels } from "./material-model.ts";
 
 /** Versão do formato guardado/exportado. Subir só com migração escrita e testada. */
@@ -39,12 +39,8 @@ export interface PlasticBehaviour {
   /** Curva multilinear (σ MPa, εp), o primeiro ponto com εp = 0 e σ = cedência. */
   hardening?: [number, number][];
 }
-/** Reservado (P2): curvas S-N/ε-N. Nenhum solver lê isto ainda. */
-export interface FatigueBehaviour {
-  /** Pontos (N ciclos, S MPa) e razão de tensões R. */
-  sn?: { points: [number, number][]; ratio?: number; source: string };
-  notes?: string;
-}
+/** Curvas S-N/ε-N e tensão de rotura, lidas pelo pós-processamento de fadiga (src/sim/fatigue.ts). */
+export type FatigueBehaviour = FatigueData;
 
 export interface MaterialBehaviours {
   elastic: ElasticBehaviour;
@@ -132,6 +128,7 @@ export function simMaterialOf(m: MaterialRecord): SimMaterial {
   }
   if (m.source) out.source = m.source;
   if (b.models) out.models = structuredClone(b.models);
+  if (b.fatigue) out.fatigue = structuredClone(b.fatigue);
   return out;
 }
 
@@ -158,6 +155,7 @@ export function fromSimMaterial(s: SimMaterial, opts: { id?: string; category?: 
     behaviours.plastic = p;
   }
   if (s.models) behaviours.models = structuredClone(s.models);
+  if (s.fatigue) behaviours.fatigue = structuredClone(s.fatigue);
   return { id: opts.id ?? `user:${slugOf(s.name)}`, name: s.name, category: opts.category ?? "", source: s.source ?? "", behaviours };
 }
 

@@ -412,6 +412,33 @@ O teste aceita ≥ 2 níveis e η final < η inicial.
 - Limitações: a malha de fundo só refina abaixo dos tamanhos pedidos (o Gmsh usa o menor de todos os tamanhos); η de paragem é o da malha atual (não é um limite superior garantido); corpos colados com materiais diferentes misturam tensões nos nós médios; quadratura de 4 pontos em tet, 2×2×2 em hex8 e 3×3×3 em hex20.
 - Não verificado: convergência contra uma solução analítica com singularidade (só a descida de η na consola); hex20 com o solver (só as funções de forma da tabela); montagens com vários corpos.
 
+## Fadiga (S-N, ε-N, tensão média)
+
+**O que mudou.** Um material pode trazer dados de fadiga (`fatigue`: Su, curva S-N com a razão R em que foi medida, parâmetros ε-N) e um estudo estático pode pedir fadiga (`fatigue` no caso: método, tensão equivalente, carregamento [mín., máx.] como múltiplos da carga do passo, correção de tensão média, ciclos de projeto). O resultado ganha três campos por nó — vida (log₁₀ ciclos), dano de Miner e FS à fadiga — e as linhas correspondentes no resumo e nas métricas.
+
+Fontes: Basquin (1910) para σa = σ'f(2N)ᵇ; Coffin (1954) e Manson (1954) para a parcela plástica; Morrow (1968) e Smith, Watson e Topper (1970) para a tensão média em ε-N; Neuber (1961) para passar de tensão elástica a deformação local; Miner (1945) para o dano; Goodman, Gerber, Soderberg e o FS à fadiga segundo Shigley, cap. 6; Dowling, *Mechanical Behavior of Materials*, cap. 9 e 14, para a conversão de R e a tensão equivalente com sinal.
+
+**Testes sem solver** (`tests/fatigue.test.ts`):
+
+| Verificação | Resultado | Tolerância |
+|---|---|---|
+| Tensões principais: diagonal, estado plano e tensor rodado R·D·Rᵀ | valores de D recuperados | 10⁻⁹ relativo |
+| Tensão equivalente: principal de maior módulo e von Mises com o sinal dessa principal | cumpre | 10⁻⁶ relativo |
+| Ciclo e correções de tensão média (Goodman, Gerber, Soderberg, SWT) | fórmulas fechadas | 10⁻⁶ relativo |
+| Curva S-N: interpolação log-log, acima do primeiro ponto, abaixo do último (vida infinita), conversão de R = 0 para R = −1, Basquin | cumpre | 10⁻⁶ a 10⁻⁹ relativo |
+| ε-N: a deformação de Neuber, Morrow e SWT satisfazem as próprias equações no N devolvido | resíduo | 10⁻⁹ (Neuber), 10⁻⁶ (Morrow, SWT) relativo |
+| FS Goodman = 1/(σa/Se + σm/Su) e FS Gerber (Shigley cap. 6); σeq negativa; teto de 10 | cumpre | 10⁻⁶ relativo |
+| Dano de Miner = ciclos/N, 0 com vida infinita | cumpre | 10⁻¹² relativo |
+| Dados e opções inválidos | erro com mensagem | — |
+| Material com fadiga: guarda, lê, valida; fadiga inválida sai e o material fica | cumpre | — |
+| Resultado FEM (tet10, σxx = 200 MPa, carga [−1, 1], Goodman, 10⁶ ciclos, S-N [10³ 300; 10⁶ 160; 10⁷ 160]) | N = 10^(3 + 3·log(300/200)/log(300/160)), dano 10⁶/N, FS 0,8 | 10⁻⁶ relativo |
+| Estudo com fadiga e material sem dados | resumo "Fadiga: não calculada — sem dados de fadiga", sem campos | — |
+
+- Elegível: estática linear (CalculiX), STRESS com 6 componentes, sem plasticidade. Com plasticidade o resumo diz que não foi calculada.
+- Escolhas nossas, sem fonte: média de compressão ignorada (do lado da segurança) exceto em SWT, que usa σmax; o FS é o fator sobre a carga que leva a vida aos ciclos de projeto, calculado a partir da σeq crítica de cada material e limitado a 10; num nó partilhado por vários corpos conta o pior; vida infinita = 10⁹ ciclos por defeito; vida mínima reportada = 1 ciclo.
+- Limitações: abaixo do último ponto da curva S-N a vida é infinita — para alumínio, que não tem limite de fadiga, a curva tem de ir até aos ciclos de projeto; só carregamento de amplitude constante proporcional à carga do passo; sem fatores de superfície, tamanho ou entalhe além do `strengthFactor` global.
+- Não verificado: uma corrida real do CalculiX com fadiga (o teste usa um resultado sintético); carregamento de amplitude variável ou contagem rainflow.
+
 ## O que falta para "uso profissional"
 
 - Casca e filetes em peças reais (ver a secção anterior).

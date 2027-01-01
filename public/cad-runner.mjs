@@ -2530,6 +2530,253 @@ function creepBlocker(m) {
 }
 /** O material (ou algum dos corpos) é hiperelástico? */
 const isHyperelastic = (mat) => !!mat?.models?.hyperelastic;
+// src/sim/fatigue.ts
+const SN_CORRECTIONS = [
+	"none",
+	"goodman",
+	"gerber",
+	"soderberg",
+	"swt"
+];
+const EN_CORRECTIONS = [
+	"none",
+	"morrow",
+	"swt"
+];
+const DEFAULT_INFINITE_LIFE = 1e9;
+const fin = (x) => typeof x === "number" && Number.isFinite(x);
+/** Erros das opções de fadiga de um estudo face a um material (vazio = pode calcular-se). */
+function fatigueOptionErrors(o, mat) {
+	const e = [];
+	const f = mat.fatigue;
+	if (!f) return [`${mat.name}: sem dados de fadiga.`];
+	const [kmin, kmax] = o.loading;
+	if (!fin(kmin) || !fin(kmax) || kmin === kmax) e.push("Os fatores de carga mínimo e máximo têm de ser números diferentes.");
+	if (!fin(o.cycles) || o.cycles <= 0) e.push("Os ciclos de projeto têm de ser positivos.");
+	if (o.strengthFactor !== void 0 && (!fin(o.strengthFactor) || o.strengthFactor <= 0 || o.strengthFactor > 1)) e.push("O fator de resistência tem de estar em ]0, 1].");
+	if (o.method === "sn") {
+		if (!SN_CORRECTIONS.includes(o.correction)) e.push(`A correção ${o.correction} não se aplica ao método S-N.`);
+		if (!f.sn && !f.en) e.push(`${mat.name}: sem curva S-N nem constantes de Basquin (ε-N).`);
+	} else {
+		if (!EN_CORRECTIONS.includes(o.correction)) e.push(`A correção ${o.correction} não se aplica ao método ε-N.`);
+		if (o.strengthFactor !== void 0 && o.strengthFactor !== 1) e.push("O fator de resistência só se aplica ao método S-N.");
+		if (!f.en) e.push(`${mat.name}: sem constantes ε-N.`);
+	}
+	if ((o.correction === "goodman" || o.correction === "gerber") && !f.su) e.push(`${mat.name}: a correção ${o.correction} precisa da tensão de rotura Su.`);
+	if (o.correction === "soderberg" && !mat.yield) e.push(`${mat.name}: a correção de Soderberg precisa da tensão de cedência.`);
+	if (o.method === "sn" && f.sn && (f.sn.ratio ?? -1) !== -1 && o.correction === "none") e.push(`${mat.name}: a curva S-N é a R = ${f.sn.ratio}; escolha uma correção de tensão média para a converter.`);
+	return e;
+}
+/** Valores próprios de um tensor simétrico [xx, yy, zz, xy, yz, xz], por ordem decrescente (solução trigonométrica). */
+function principalStresses(v) {
+	const [a, b, c, d, e, f] = v;
+	const q = (a + b + c) / 3;
+	const p1 = d * d + e * e + f * f;
+	const p2 = (a - q) ** 2 + (b - q) ** 2 + (c - q) ** 2 + 2 * p1;
+	const p = Math.sqrt(p2 / 6);
+	if (p < 1e-12 * (Math.abs(q) + 1)) return [
+		q,
+		q,
+		q
+	];
+	const A = a - q, B = b - q, C = c - q;
+	const det = A * (B * C - e * e) - d * (d * C - e * f) + f * (d * e - B * f);
+	const r = Math.max(-1, Math.min(1, det / (2 * p * p * p)));
+	const phi = Math.acos(r) / 3;
+	const l1 = q + 2 * p * Math.cos(phi);
+	const l3 = q + 2 * p * Math.cos(phi + 2 * Math.PI / 3);
+	return [
+		l1,
+		3 * q - l1 - l3,
+		l3
+	];
+}
+/** Tensão equivalente com sinal de um tensor (MPa). */
+function equivalentStress(v, mode) {
+	const [l1, , l3] = principalStresses(v);
+	const big = Math.abs(l3) > Math.abs(l1) ? l3 : l1;
+	if (mode === "principal") return big;
+	const vm = Math.sqrt(.5 * ((v[0] - v[1]) ** 2 + (v[1] - v[2]) ** 2 + (v[2] - v[0]) ** 2) + 3 * (v[3] ** 2 + v[4] ** 2 + v[5] ** 2));
+	return big < 0 ? -vm : vm;
+}
+/** Amplitude e média do ciclo num nó com tensão equivalente σeq sob a carga unitária. */
+function cycleOf(seq, loading, scale = 1) {
+	const [kmin, kmax] = loading;
+	return {
+		sa: scale * Math.abs(kmax - kmin) * Math.abs(seq) / 2,
+		sm: scale * (kmax + kmin) * seq / 2
+	};
+}
+/**
+* Amplitude equivalente totalmente alternada σar (MPa) de um ciclo (σa, σm) segundo a correção de tensão média.
+* A média de compressão ignora-se (do lado da segurança) exceto em SWT, que usa σmax.
+* Devolve Infinity quando o nó rompe (σm ≥ Su, Sy) e 0 quando não há dano (SWT com σmax ≤ 0).
+*/
+function equivalentAmplitude(sa, sm, correction, su, sy) {
+	const m = Math.max(0, sm);
+	switch (correction) {
+		case "goodman": return m >= su ? Infinity : sa / (1 - m / su);
+		case "gerber": return m >= su ? Infinity : sa / (1 - (m / su) ** 2);
+		case "soderberg": return m >= sy ? Infinity : sa / (1 - m / sy);
+		case "swt": {
+			const smax = sa + sm;
+			return smax <= 0 ? 0 : Math.sqrt(smax * sa);
+		}
+		default: return sa;
+	}
+}
+/** Curva S-N totalmente alternada (R = −1), ordenada por N, já com a conversão de razão e o fator de resistência. */
+function reversedCurve(f, correction, strengthFactor = 1, sy) {
+	const sn = f.sn;
+	const R = sn.ratio ?? -1;
+	return [...sn.points].sort((a, b) => a[0] - b[0]).map(([n, s]) => {
+		return [n, strengthFactor * equivalentAmplitude(s, R === -1 ? 0 : s * (1 + R) / (1 - R), correction, f.su?.value, sy)];
+	});
+}
+/** Vida (ciclos) na curva S-N log-log para uma amplitude totalmente alternada σar; cauda plana = limite de fadiga. */
+function snLife(curve, sar, infiniteLife = DEFAULT_INFINITE_LIFE) {
+	if (!(sar > 0)) return infiniteLife;
+	if (!Number.isFinite(sar)) return 1;
+	if (sar <= curve[curve.length - 1][1]) return infiniteLife;
+	const L = Math.log10;
+	let k = curve.findIndex((p) => p[1] < sar);
+	let i = k - 1;
+	if (k === 0) {
+		const j = curve.findIndex((p) => p[1] < curve[0][1]);
+		if (j < 0) return 1;
+		i = 0;
+		k = j;
+	}
+	const [n0, s0] = curve[i], [n1, s1] = curve[k];
+	const t = (L(sar) - L(s0)) / (L(s1) - L(s0));
+	const life = 10 ** (L(n0) + t * (L(n1) - L(n0)));
+	return Math.min(infiniteLife, Math.max(1, life));
+}
+/** Vida por Basquin σar = σf'(2N)^b (ciclos). */
+function basquinLife(sf, b, sar, infiniteLife = DEFAULT_INFINITE_LIFE) {
+	if (!(sar > 0)) return infiniteLife;
+	if (!Number.isFinite(sar)) return 1;
+	return Math.min(infiniteLife, Math.max(1, (sar / sf) ** (1 / b) / 2));
+}
+/** Ramberg-Osgood cíclica ε(σ) = σ/E + (σ/K')^(1/n'), elástica sem K'/n'. */
+function cyclicStrain(s, E, Kp, np) {
+	const el = s / E;
+	return Kp && np ? el + Math.sign(s) * (Math.abs(s) / Kp) ** (1 / np) : el;
+}
+/** Regra de Neuber: tensão local σ com σ·ε(σ) = σe²/E (mesmo sinal de σe). */
+function neuberStress(se, E, Kp, np) {
+	if (!Kp || !np || se === 0) return se;
+	const target = se * se / E, a = Math.abs(se);
+	let lo = 0, hi = a;
+	for (let it = 0; it < 100; it++) {
+		const mid = (lo + hi) / 2;
+		if (mid * cyclicStrain(mid, E, Kp, np) < target) lo = mid;
+		else hi = mid;
+	}
+	return Math.sign(se) * (lo + hi) / 2;
+}
+/** Vida ε-N (ciclos) de um ciclo elástico (σa, σm) com Neuber, pela correção de tensão média. */
+function enLife(en, E, sae, sme, correction, infiniteLife = DEFAULT_INFINITE_LIFE) {
+	if (!(sae > 0)) return infiniteLife;
+	const { sf, b, ef, c, Kp, np } = en;
+	const sa = neuberStress(sae, E, Kp, np);
+	const ea = cyclicStrain(sa, E, Kp, np);
+	const smax = neuberStress(sae + sme, E, Kp, np);
+	const sm = smax - sa;
+	let g, target;
+	if (correction === "swt") {
+		if (smax <= 0) return infiniteLife;
+		target = smax * ea;
+		g = (x) => sf * sf / E * 10 ** (2 * b * x) + sf * ef * 10 ** ((b + c) * x);
+	} else {
+		const m = correction === "morrow" ? Math.max(0, sm) : 0;
+		if (m >= sf) return 1;
+		target = ea;
+		g = (x) => (sf - m) / E * 10 ** (b * x) + ef * 10 ** (c * x);
+	}
+	const xmax = Math.log10(2 * infiniteLife);
+	if (g(xmax) >= target) return infiniteLife;
+	if (g(0) <= target) return 1;
+	let lo = 0, hi = xmax;
+	for (let it = 0; it < 80; it++) {
+		const mid = (lo + hi) / 2;
+		if (g(mid) > target) lo = mid;
+		else hi = mid;
+	}
+	return Math.min(infiniteLife, Math.max(1, 10 ** ((lo + hi) / 2) / 2));
+}
+/** Calculador de vida para um material e opções: σeq (carga unitária) e escala da carga → vida (ciclos). */
+function lifeModel(mat, o) {
+	const f = mat.fatigue;
+	const inf = o.infiniteLife ?? 1e9;
+	if (o.method === "en") {
+		const en = f.en;
+		return (seq, scale = 1) => {
+			const { sa, sm } = cycleOf(seq, o.loading, scale);
+			return enLife(en, mat.E, sa, sm, o.correction, inf);
+		};
+	}
+	const sfac = o.strengthFactor ?? 1;
+	const curve = f.sn ? reversedCurve(f, o.correction, sfac, mat.yield) : void 0;
+	return (seq, scale = 1) => {
+		const { sa, sm } = cycleOf(seq, o.loading, scale);
+		const sar = equivalentAmplitude(sa, sm, o.correction, f.su?.value, mat.yield);
+		return curve ? snLife(curve, sar, inf) : basquinLife(sfac * f.en.sf, f.en.b, sar, inf);
+	};
+}
+/**
+* Fator de segurança à fadiga: escala da carga com vida = ciclos de projeto, limitado a FATIGUE_FS_CAP.
+* O ciclo é linear em σeq·escala (cycleOf), por isso a vida só depende de σeq·escala: basta achar, uma vez por
+* material, a tensão crítica σc± (vida = ciclos) para σeq > 0 e σeq < 0; FS = σc/|σeq|. Evita uma bissecção por nó.
+*/
+function fatigueSafetyModel(life, cycles) {
+	const crit = (sign) => {
+		const ok = (x) => life(sign * x) >= cycles;
+		let lo, hi;
+		if (ok(1)) {
+			lo = 1;
+			hi = 2;
+			while (ok(hi)) {
+				if (hi > 0xe8d4a51000) return Infinity;
+				lo = hi;
+				hi *= 2;
+			}
+		} else {
+			hi = 1;
+			lo = .5;
+			while (!ok(lo)) {
+				if (lo < 1e-12) return 0;
+				hi = lo;
+				lo /= 2;
+			}
+		}
+		for (let it = 0; it < 60; it++) {
+			const mid = (lo + hi) / 2;
+			if (ok(mid)) lo = mid;
+			else hi = mid;
+		}
+		return (lo + hi) / 2;
+	};
+	const cp = crit(1), cn = crit(-1);
+	return (seq) => seq === 0 ? 10 : Math.min(10, (seq > 0 ? cp : cn) / Math.abs(seq));
+}
+function fatigueModel(mat, o) {
+	const life = lifeModel(mat, o);
+	return {
+		life,
+		fs: fatigueSafetyModel(life, o.cycles)
+	};
+}
+/** Vida, dano de Miner e fator de segurança num nó (tensor sob a carga aplicada). */
+function nodeFatigue(v, m, o) {
+	const seq = equivalentStress(v, o.equivalent);
+	const L = m.life(seq);
+	return {
+		life: L,
+		damage: L >= (o.infiniteLife ?? 1e9) ? 0 : o.cycles / L,
+		fs: m.fs(seq)
+	};
+}
 // src/sim/post-volume.ts
 const B64C = Uint8Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", (c) => c.charCodeAt(0));
 const B64I = /* @__PURE__ */ new Uint8Array(128);
@@ -3346,6 +3593,88 @@ function femResultFrom(c, m, blocks, d) {
 			reverse: true
 		});
 	};
+	const fatigueFields = (s) => {
+		const o = c.fatigue;
+		const inf = o.infiniteLife ?? 1e9;
+		const models = /* @__PURE__ */ new Map();
+		const skipped = [];
+		for (const p of parts) {
+			const label = p.name || p.material.name;
+			if (!p.material.fatigue) {
+				skipped.push(`${label}: sem dados de fadiga (${p.material.name})`);
+				continue;
+			}
+			const errs = fatigueOptionErrors(o, p.material);
+			if (errs.length) {
+				skipped.push(`${label}: ${errs.join("; ")}`);
+				continue;
+			}
+			const fm = fatigueModel(p.material, o);
+			for (const e of elementsOf(p.blocks)) for (const n of e.nodes) {
+				const l = models.get(n);
+				if (!l) models.set(n, [fm]);
+				else if (!l.includes(fm)) l.push(fm);
+			}
+		}
+		if (!models.size) {
+			summary.push(["Fadiga", `não calculada — ${skipped.join(" · ") || "sem corpos"}`]);
+			return;
+		}
+		const at = vorder.map((t) => {
+			const ls = models.get(t), v = s.data.get(t);
+			if (!ls || !v) return {
+				life: inf,
+				damage: 0,
+				fs: 10
+			};
+			return ls.map((l) => nodeFatigue(v, l, o)).reduce((a, b) => ({
+				life: Math.min(a.life, b.life),
+				damage: Math.max(a.damage, b.damage),
+				fs: Math.min(a.fs, b.fs)
+			}));
+		});
+		const life = at.map((x) => x.life), damage = at.map((x) => x.damage), fs = at.map((x) => x.fs);
+		fields.push({
+			name: "Vida à fadiga (log₁₀ ciclos)",
+			unit: "",
+			values: surf(life.map((x) => Math.log10(x))),
+			reverse: true
+		});
+		fields.push({
+			name: "Dano de fadiga (Miner)",
+			unit: "",
+			values: surf(damage)
+		});
+		fields.push({
+			name: "FS à fadiga",
+			unit: "",
+			values: surf(fs),
+			reverse: true
+		});
+		const lmin = life.reduce((a, b) => Math.min(a, b), inf), dmax = max(damage), fmin = fs.reduce((a, b) => Math.min(a, b), 10);
+		summary.push(["Vida mínima à fadiga", lmin >= inf ? `infinita (≥ ${inf.toExponential(0)} ciclos)` : `${lmin.toExponential(2)} ciclos`]);
+		summary.push(["Dano máximo (Miner)", `${dmax.toFixed(3)} (${o.cycles.toExponential(1)} ciclos)`]);
+		summary.push(["FS mínimo à fadiga", fmin >= 10 ? `≥ 10` : fmin.toFixed(2)]);
+		if (skipped.length) summary.push(["Fadiga: corpos não avaliados", skipped.join(" · ")]);
+		metrics.push({
+			key: "fatigue-life",
+			label: "Vida mínima à fadiga",
+			unit: "ciclos",
+			value: lmin
+		});
+		metrics.push({
+			key: "fatigue-damage",
+			label: "Dano máximo (Miner)",
+			unit: "",
+			value: dmax
+		});
+		metrics.push({
+			key: "fatigue-fs",
+			label: "FS mínimo à fadiga",
+			unit: "",
+			value: fmin
+		});
+	};
 	const stressSummary = (sb, label, withSafety) => {
 		const per = parts.map((p) => {
 			const nodes = /* @__PURE__ */ new Set();
@@ -3542,6 +3871,7 @@ function femResultFrom(c, m, blocks, d) {
 					values: field(s, (v) => v[i])
 				}));
 				if (!c.nonlinear?.plasticity) safetyField(vm);
+				if (c.fatigue && s && s.components.length >= 6 && !c.nonlinear?.plasticity) fatigueFields(s);
 				stressSummary([sv ?? s], "Tensão de von Mises máx.", !c.nonlinear?.plasticity);
 			}
 			const fb = lastOf("FI");

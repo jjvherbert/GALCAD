@@ -4,6 +4,7 @@ import { type Msh, NODES_PER, elementsOf, faceBlocks, shellBlocks, solidBlocks }
 import { FACES, SOLIDS, faceIntegrals } from "./elements.ts";
 import { FAILURE_MODES, plyDirections, plyStressFailure, splitPlies } from "./laminate.ts";
 import type { Metric } from "./convergence.ts";
+import { DEFAULT_INFINITE_LIFE, FATIGUE_FS_CAP, fatigueModel, fatigueOptionErrors, nodeFatigue, type FatigueModel } from "./fatigue.ts";
 import { VOLUME_NPE, type VolumePayload, volumePayload } from "./post-volume.ts";
 
 export interface FrdBlock {
@@ -455,6 +456,40 @@ export function femResultFrom(c: FemCase, m: Msh, blocks: FrdBlock[], d: ReturnT
     const values = surf(ids.map((t, i) => { const y = yieldAt.get(t); return y === undefined || all[i] <= 0 ? FS_FIELD_CAP : Math.min(FS_FIELD_CAP, y / all[i]); }));
     fields.push({ name: "Fator de segurança (cedência)", unit: "", values, reverse: true });
   };
+  // fadiga (Dowling cap. 9 e 14): a tensão do passo é a referência do ciclo; por nó, o pior dos corpos
+  // que o partilham. Corpos sem dados de fadiga (ou com opções incompatíveis) ficam de fora e são listados
+  const fatigueFields = (s: FrdBlock) => {
+    const o = c.fatigue!;
+    const inf = o.infiniteLife ?? DEFAULT_INFINITE_LIFE;
+    const models = new Map<number, FatigueModel[]>();
+    const skipped: string[] = [];
+    for (const p of parts) {
+      const label = p.name || p.material.name;
+      if (!p.material.fatigue) { skipped.push(`${label}: sem dados de fadiga (${p.material.name})`); continue; }
+      const errs = fatigueOptionErrors(o, p.material);
+      if (errs.length) { skipped.push(`${label}: ${errs.join("; ")}`); continue; }
+      const fm = fatigueModel(p.material, o);
+      for (const e of elementsOf(p.blocks)) for (const n of e.nodes) { const l = models.get(n); if (!l) models.set(n, [fm]); else if (!l.includes(fm)) l.push(fm); }
+    }
+    if (!models.size) { summary.push(["Fadiga", `não calculada — ${skipped.join(" · ") || "sem corpos"}`]); return; }
+    const at = vorder.map((t) => {
+      const ls = models.get(t), v = s.data.get(t);
+      if (!ls || !v) return { life: inf, damage: 0, fs: FATIGUE_FS_CAP };
+      return ls.map((l) => nodeFatigue(v, l, o)).reduce((a, b) => ({ life: Math.min(a.life, b.life), damage: Math.max(a.damage, b.damage), fs: Math.min(a.fs, b.fs) }));
+    });
+    const life = at.map((x) => x.life), damage = at.map((x) => x.damage), fs = at.map((x) => x.fs);
+    fields.push({ name: "Vida à fadiga (log₁₀ ciclos)", unit: "", values: surf(life.map((x) => Math.log10(x))), reverse: true });
+    fields.push({ name: "Dano de fadiga (Miner)", unit: "", values: surf(damage) });
+    fields.push({ name: "FS à fadiga", unit: "", values: surf(fs), reverse: true });
+    const lmin = life.reduce((a, b) => Math.min(a, b), inf), dmax = max(damage), fmin = fs.reduce((a, b) => Math.min(a, b), FATIGUE_FS_CAP);
+    summary.push(["Vida mínima à fadiga", lmin >= inf ? `infinita (≥ ${inf.toExponential(0)} ciclos)` : `${lmin.toExponential(2)} ciclos`]);
+    summary.push(["Dano máximo (Miner)", `${dmax.toFixed(3)} (${o.cycles.toExponential(1)} ciclos)`]);
+    summary.push(["FS mínimo à fadiga", fmin >= FATIGUE_FS_CAP ? `≥ ${FATIGUE_FS_CAP}` : fmin.toFixed(2)]);
+    if (skipped.length) summary.push(["Fadiga: corpos não avaliados", skipped.join(" · ")]);
+    metrics.push({ key: "fatigue-life", label: "Vida mínima à fadiga", unit: "ciclos", value: lmin });
+    metrics.push({ key: "fatigue-damage", label: "Dano máximo (Miner)", unit: "", value: dmax });
+    metrics.push({ key: "fatigue-fs", label: "FS mínimo à fadiga", unit: "", value: fmin });
+  };
   const stressSummary = (sb: FrdBlock[], label: string, withSafety: boolean) => {
     const per = parts.map((p) => {
       const nodes = new Set<number>();
@@ -549,6 +584,7 @@ export function femResultFrom(c: FemCase, m: Msh, blocks: FrdBlock[], d: ReturnT
         // componentes do tensor (eixos globais), para verificação contra referências (NAFEMS LE1…)
         if (s && s.components.length >= 6) ["σxx", "σyy", "σzz", "τxy", "τyz", "τxz"].forEach((n, i) => fields.push({ name: `Tensão ${n}`, unit: "MPa", values: field(s, (v) => v[i]) }));
         if (!c.nonlinear?.plasticity) safetyField(vm);
+        if (c.fatigue && s && s.components.length >= 6 && !c.nonlinear?.plasticity) fatigueFields(s);
         stressSummary([(sv ?? s)!], "Tensão de von Mises máx.", !c.nonlinear?.plasticity);
       }
       const fb = lastOf("FI");
