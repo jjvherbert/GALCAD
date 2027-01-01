@@ -39,6 +39,23 @@ export interface SimMaterial {
    * valor representativo (para o pré-dimensionamento, o passo estável e os outros solvers).
    */
   models?: MaterialModels;
+  /** Dados de fadiga (S-N e/ou ε-N), lidos pelo pós-processamento de fadiga (src/sim/fatigue.ts). */
+  fatigue?: FatigueData;
+}
+
+/**
+ * Dados de fadiga do material, cada bloco com a sua fonte. Unidades: MPa, ciclos.
+ * - `su`: tensão de rotura (Goodman, Gerber, Morrow).
+ * - `sn`: curva S-N em amplitude de tensão σa (N ciclos, S MPa), obtida à razão de tensões `ratio`
+ *   (ausente = −1, alternada pura).
+ * - `en`: parâmetros de Coffin-Manson-Basquin (σf', b, εf', c) e curva cíclica de Ramberg-Osgood
+ *   (K', n'); `Kp`/`np` ausentes = resposta elástica (sem correção de Neuber).
+ */
+export interface FatigueData {
+  su?: { value: number; source: string };
+  sn?: { points: [number, number][]; ratio?: number; source: string };
+  en?: { sf: number; b: number; ef: number; c: number; Kp?: number; np?: number; source: string };
+  notes?: string;
 }
 
 /**

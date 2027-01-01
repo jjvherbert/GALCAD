@@ -7,7 +7,8 @@ import {
   FIELD_SPECS, MATERIAL_FORMAT, MATERIAL_FORMAT_VERSION, type MaterialProperty, type MaterialRecord,
   fromSimMaterial, simMaterialOf, uniqueId,
 } from "../doc/material-db.ts";
-import { recordShapeErrors, MODELS_SCHEMA } from "./material-schema.ts";
+import { recordShapeErrors, MODELS_SCHEMA, FATIGUE_SCHEMA } from "./material-schema.ts";
+import { validateFatigue } from "../sim/fatigue.ts";
 import { ALL_MATERIALS } from "../doc/material-data.ts";
 import { hasModels, normalizeMaterial, validateModels } from "../doc/material-model.ts";
 
@@ -48,6 +49,7 @@ export function validateMaterial(m: SimMaterial, others: readonly SimMaterial[],
     if (m.models.plastic && m.tangent !== undefined) e.push("Use a tabela de plasticidade ou o modelo bilinear (Et), não os dois.");
     if (m.models.plastic && m.plasticCurve) e.push("A curva plástica simples e a tabela de plasticidade não podem coexistir.");
   }
+  if (m.fatigue) e.push(...validateFatigue(m.fatigue));
   return e;
 }
 
@@ -66,6 +68,10 @@ function clean(raw: unknown): SimMaterial | null {
   if (r.models !== undefined) {
     const parsed = MODELS_SCHEMA.safeParse(r.models);
     if (parsed.success && hasModels(parsed.data)) m.models = parsed.data;
+  }
+  if (r.fatigue !== undefined) {
+    const parsed = FATIGUE_SCHEMA.safeParse(r.fatigue);
+    if (parsed.success) m.fatigue = parsed.data;
   }
   return m;
 }
@@ -88,7 +94,7 @@ export type Warn = (message: string) => void;
 type KV = Pick<Storage, "getItem" | "setItem">;
 
 const defaultWarn: Warn = (m) => console.warn(m);
-const KNOWN = new Set<string>(["name", "E", "nu", "density", ...OPTIONAL, "plasticCurve", "source", "models"]);
+const KNOWN = new Set<string>(["name", "E", "nu", "density", ...OPTIONAL, "plasticCurve", "source", "models", "fatigue"]);
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
