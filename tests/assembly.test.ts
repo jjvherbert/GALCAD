@@ -226,3 +226,28 @@ test("solver: torre de 60 cubos (jacobiano esparso) → dof 0 e rápido", () => 
   nearV(r.poses.get(`c${N - 1}`)!.t, [0, 0, 10 * (N - 1)], 1e-4);
   assert.ok(ms < 20000, `demorou ${ms.toFixed(0)} ms`); // antes do jacobiano esparso: ~2 s com 50 componentes no núcleo
 });
+
+test("solver: grelha 20×20 (solver esparso por blocos) → dof 2·(W−1) e vizinhos encostados", () => {
+  // Cada cubo assenta no plano do fixo e encosta ao vizinho de −x e de −y. Na primeira linha falta o vizinho
+  // em y (desliza em y) e na primeira coluna falta o de x (desliza em x): 19 + 19 = 38 graus livres.
+  const W = 20, H = 20;
+  const comps: SolverComponent[] = [{ id: "g", fixed: true, pose: { R: I3, t: [0, 0, 0] } }];
+  const mates: SolverMate[] = [];
+  const id = (i: number, j: number) => (i === 0 && j === 0 ? "g" : `c${i}_${j}`);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    if (i === 0 && j === 0) continue;
+    const b = id(i, j);
+    comps.push({ id: b, fixed: false, pose: { R: eulerXYZ([(i % 3) - 1, (j % 3) - 1, ((i + j) % 5) - 2]), t: [10 * i + 0.4, 10 * j - 0.3, 0.5] } });
+    mates.push({ id: `z${b}`, kind: "coincident", a: "g", ga: face(2, 0), b, gb: face(2, 0), align: "aligned" });
+    if (i > 0) mates.push({ id: `x${b}`, kind: "coincident", a: id(i - 1, j), ga: face(0, 1), b, gb: face(0, 0) });
+    if (j > 0) mates.push({ id: `y${b}`, kind: "coincident", a: id(i, j - 1), ga: face(1, 1), b, gb: face(1, 0) });
+  }
+  const t0 = performance.now();
+  const r = solveMates(comps, mates, 10);
+  const ms = performance.now() - t0;
+  assert.ok(r.ok, JSON.stringify(r.failed));
+  assert.equal(r.dof, 2 * (W - 1));
+  const a = r.poses.get("c7_9")!.t, b = r.poses.get("c8_9")!.t, c = r.poses.get("c7_10")!.t;
+  assert.ok(Math.abs(b[0] - a[0] - 10) < 1e-5 && Math.abs(c[1] - a[1] - 10) < 1e-5 && Math.abs(a[2]) < 1e-5, JSON.stringify([a, b, c]));
+  assert.ok(ms < 20000, `demorou ${ms.toFixed(0)} ms`); // ~1,3 s neste PC; o solver denso levava minutos
+});
