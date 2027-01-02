@@ -14,10 +14,12 @@ import { dragDepth, rayLineParam, type V3 } from "./depth-drag.ts";
 
 export type Drag = {
   button: number;
-  mode: "rotate" | "pan" | "zoom" | "roll" | "box" | "gesture" | "pending" | "pole" | "handle";
+  mode: "rotate" | "pan" | "zoom" | "roll" | "box" | "gesture" | "pending" | "pole" | "handle" | "component";
   /** Arrasto da seta de profundidade: reta da seta, profundidade e parâmetro no início, profundidade atual. */
   handle?: { origin: V3; dir: V3; mid: boolean; depth0: number; t0: number; depth: number };
   pole?: { k: number; start: THREE.Vector3; plane: THREE.Plane; delta: THREE.Vector3 };
+  /** Arrasto de um componente da montagem: plano pelo ponto agarrado, normal à vista; `last` é o último ponto no plano. */
+  comp?: { id: string; plane: THREE.Plane; last: THREE.Vector3 };
   start: [number, number];
   last: [number, number];
   path: [number, number][];
@@ -78,6 +80,10 @@ export interface MouseHost {
   onPoleMoved(i: number, j: number, d: Vec3): void;
   drawHandle(depth?: number): void;
   onHandleMoved(depth: number): void;
+  /** Componente de topo da montagem que se pode arrastar sob este elemento (null fora da montagem). */
+  componentAt(h: Hit): string | null;
+  onComponentDrag(id: string, d: Vec3): void;
+  onComponentDrop(id: string, commit: boolean): void;
 }
 
 /** Parâmetro, ao longo da seta, do ponto mais próximo do cursor (null se a seta aponta para o observador). */
@@ -114,8 +120,16 @@ export function onDown(v: MouseHost, s: MouseState, e: PointerEvent) {
   }
   if (e.button === 1) mode = e.ctrlKey ? "pan" : e.shiftKey ? "zoom" : e.altKey ? "roll" : "rotate";
   else if (e.button === 2) mode = "gesture";
-  else if (e.button === 0) mode = v.hitTest(e) ? "pending" : "box";
+  const h0 = e.button === 0 ? v.hitTest(e) : null;
+  if (e.button === 0) mode = h0 ? "pending" : "box";
   const d: Drag = { button: e.button, mode, start: p, last: p, path: [p], moved: false, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
+  // clique sem modificadores num componente da montagem: se o rato andar, arrasta-o (respeitando os mates)
+  const cid = h0 && !d.shift && !d.ctrl ? v.componentAt(h0) : null;
+  if (h0 && cid) {
+    const normal = new THREE.Vector3();
+    v.camera.getWorldDirection(normal);
+    d.comp = { id: cid, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(normal, h0.point), last: h0.point.clone() };
+  }
   s.drag = d;
   if (mode === "gesture") {
     const at: [number, number] = [e.clientX, e.clientY];
@@ -142,6 +156,7 @@ export function onMove(v: MouseHost, s: MouseState, e: PointerEvent) {
     d.moved = true;
     clearTimeout(d.timer);
     if (d.mode === "rotate" || d.mode === "pan" || d.mode === "zoom" || d.mode === "roll") v.pushHistory();
+    if (d.mode === "pending" && d.comp) { d.mode = "component"; v.renderer.domElement.style.cursor = "move"; }
   }
   d.last = p;
   if (!d.moved) return;
@@ -164,6 +179,17 @@ export function onMove(v: MouseHost, s: MouseState, e: PointerEvent) {
       }
       pl.delta.copy(delta);
       v.drawPoles({ k: pl.k, p: pl.start.clone().add(delta) });
+      break;
+    }
+    case "component": {
+      const c = d.comp!;
+      const r = v.renderer.domElement.getBoundingClientRect();
+      v.ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), v.camera);
+      const hit = new THREE.Vector3();
+      if (!v.ray.ray.intersectPlane(c.plane, hit)) break;
+      const delta = hit.clone().sub(c.last);
+      c.last.copy(hit);
+      if (delta.lengthSq() > 0) v.onComponentDrag(c.id, [delta.x, delta.y, delta.z]);
       break;
     }
     case "handle": {
@@ -192,6 +218,7 @@ export function onCancel(v: MouseHost, s: MouseState) {
   if (d.mode === "gesture") { v.gestureEl.replaceChildren(); v.onGestureTrack(null, null); }
   if (d.mode === "box") v.boxEl.style.display = "none";
   if (d.mode === "handle") v.drawHandle();
+  if (d.mode === "component" && d.comp) { v.renderer.domElement.style.cursor = ""; v.onComponentDrop(d.comp.id, false); }
 }
 
 export function onUp(v: MouseHost, s: MouseState, e: PointerEvent) {
@@ -235,6 +262,11 @@ export function onUp(v: MouseHost, s: MouseState, e: PointerEvent) {
     const r3 = (x: number) => Math.round(x * 1000) / 1000;
     if (d.moved) v.onPoleMoved(i, j, [r3(d.pole.delta.x), r3(d.pole.delta.y), r3(d.pole.delta.z)]);
     else v.onPoleSelect(i, j);
+    return;
+  }
+  if (d.mode === "component" && d.comp) {
+    v.renderer.domElement.style.cursor = "";
+    v.onComponentDrop(d.comp.id, true);
     return;
   }
   if (d.mode === "box") {

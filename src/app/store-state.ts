@@ -3,6 +3,7 @@ import type { AxisRef, Feature, GeoHint, PlaneRef, SketchFeature, StdAxis, Vec3 
 import type { CadProject, DocRef, Mate, PartDoc } from "../doc/project.ts";
 import type { AssemblyResponse, InterferenceResponse, CombsResponse, ContinuityResponse, CurvatureKind, CurvatureResponse, DeviationResponse, DrawingResponse, RebuildResponse } from "../kernel/protocol.ts";
 import type { Settings } from "./settings.ts";
+import type { Poses } from "../assembly/drag.ts";
 import type { Tool } from "./sketch-types.ts";
 import type { SimMaterial } from "../doc/study.ts";
 import type { MaterialRecord } from "../doc/material-db.ts";
@@ -150,6 +151,8 @@ export interface State {
   interferenceFocus: number | null;
   /** Vista explodida: 0 = junta, 1 = totalmente explodida (só visual). */
   explodeT: number;
+  /** Arrasto de componente em curso: poses pré-visualizadas (só sessão; null = sem arrasto). */
+  dragPoses: Poses | null;
   /** Painel lateral alternativo: BOM ou assistente. */
   sidePanel: "bom" | "knowledge" | "pmi" | "script" | "galkeel" | "calc" | null;
   /** PMI: item selecionado no painel e vista de modelo aplicada (filtra os rótulos no 3D). */
@@ -217,7 +220,7 @@ export const DOC_KEYS = [
 ] as const satisfies readonly (keyof State)[];
 export const SESSION_KEYS = [
   "edit", "sketch", "choosingPlane", "confirmed", "simFocus", "pickTarget", "selection", "selectedFeature", "hoverFeature", "hidden",
-  "lastCommand", "explodeT", "mateEdit", "componentEdit", "showInsert", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "simTried", "drawingTool", "drawingSel",
+  "lastCommand", "explodeT", "dragPoses", "mateEdit", "componentEdit", "showInsert", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "simTried", "drawingTool", "drawingSel",
   "advicePreview", "sketchTool", "sketchActive", "sketchDefineBlock",
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [

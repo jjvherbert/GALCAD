@@ -47,5 +47,8 @@ export function mouseHostOf(v: Viewport): mouse.MouseHost {
     onPoleMoved: (i, j, d) => v.onPoleMoved(i, j, d),
     drawHandle: (depth) => v.drawHandle(depth),
     onHandleMoved: (depth) => v.onHandleMoved(depth),
+    componentAt: (h) => v.componentAt(v.toPick(h)),
+    onComponentDrag: (id, d) => v.onComponentDrag(id, d),
+    onComponentDrop: (id, commit) => v.onComponentDrop(id, commit),
   };
 }

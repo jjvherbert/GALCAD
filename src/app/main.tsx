@@ -44,6 +44,7 @@ import { StartScreen } from "./StartScreen.tsx";
 import { PartPropertiesDialog } from "./PropertiesDialog.tsx";
 import { assemblyMesh, meshNameOf } from "../assembly/combine.ts";
 import { applyExplode } from "../assembly/explode.ts";
+import { applyDragPoses, basePoses } from "../assembly/drag.ts";
 import type { RebuildResponse } from "../kernel/protocol.ts";
 import { DEFAULT_DENSITY, docName } from "../doc/project.ts";
 import { commandInWorkspace, gestureContext, modelingAllowed } from "./workspaces.ts";
@@ -90,7 +91,7 @@ function sameSpot(at: [number, number] | undefined, e: MouseEvent): boolean {
 function App() {
   // só os campos que o App lê ao renderizar (não `simProgress`, `agent`…, que mudam muito ou são de outros painéis)
   const st = useStoreKeys(
-    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "interferenceFocus", "explodeT", "analysis", "measuring", "dirty", "settings",
+    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "interferenceFocus", "explodeT", "dragPoses", "analysis", "measuring", "dirty", "settings",
     "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature", "hidden",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
     "workspace", "sidePanel", "busy", "kernelBusy", "kernelLoaded", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps", "showInsert",
@@ -149,6 +150,18 @@ function App() {
     v.onPoleMoved = (i, j, d) => store.movePole(i, j, d);
     v.onHandleMoved = (depth) => store.setEditDepth(depth);
     v.onSeedWheel = (s) => (activeSeedIndex() != null ? (stepSeed(s), true) : false);
+    // arrastar um componente livre da montagem (os mates puxam o resto); só no Design, sem vista explodida nem edições abertas
+    v.componentAt = (p) => {
+      const s = store.state;
+      if (s.active.kind !== "assembly" || s.workspace !== "design" || s.explodeT > 0 || s.measuring) return null;
+      if (s.mateEdit || s.componentEdit || s.pickTarget || s.sketch || s.edit || s.interferenceFocus != null) return null;
+      if ((p.kind !== "face" && p.kind !== "edge") || !p.name.includes("|")) return null;
+      const id = p.name.split("|")[0].split("/")[0];
+      const c = s.asmResult?.solver?.components.find((x) => x.id === id);
+      return c && !c.fixed ? id : null;
+    };
+    v.onComponentDrag = (id, d) => store.dragComponent(id, d);
+    v.onComponentDrop = (_id, commit) => store.dropComponent(commit);
     vp.current = v;
     setCommandViewport(v);
   }, []);
@@ -164,9 +177,10 @@ function App() {
     const visible = off.length ? { ...r, instances: r.instances.filter((i) => !off.includes(i.path.split("/")[0])) } : r;
     // a vista explodida é só do Design e junta-se ao editar mates/componentes (as escolhas no 3D são em posições reais)
     const exploding = st.workspace === "design" && !focusPair && !st.mateEdit && !st.componentEdit && !st.pickTarget;
-    const shown = exploding ? applyExplode(visible, explodeSteps, st.explodeT) : visible;
+    const dragged = r.solver ? applyDragPoses(visible, basePoses(r.solver), st.dragPoses) : visible;
+    const shown = exploding ? applyExplode(dragged, explodeSteps, st.explodeT) : dragged;
     return { status: {}, variables: { values: {}, errors: {} }, ms: r.ms, reused: 0, mesh: assemblyMesh(shown, focusPair && [focusPair.a, focusPair.b]), sketches: {}, planes: {}, axes: {}, csys: {}, mass: r.mass, sheets: [] };
-  }, [st.asmResult, focusPair, st.hidden, st.workspace, st.active.id, explodeSteps, st.explodeT, st.mateEdit, st.componentEdit, st.pickTarget]);
+  }, [st.asmResult, focusPair, st.hidden, st.workspace, st.active.id, explodeSteps, st.explodeT, st.dragPoses, st.mateEdit, st.componentEdit, st.pickTarget]);
   // numa peça, os corpos ocultos saem da malha desenhada (e por isso não se podem escolher); só no Design
   const partView = useMemo<RebuildResponse | null>(() => {
     const r = st.result;

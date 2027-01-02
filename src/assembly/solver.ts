@@ -413,8 +413,20 @@ export function solveMates(components: SolverComponent[], mates: SolverMate[], s
   return { ...without, ok: false, dof: full.dof, failed: [...full.failed.filter((f) => f.error !== UNSAT_ERROR), failure] };
 }
 
+/**
+ * Resolve a partir de poses já deslocadas (arrastar): os mates "lock" mantêm a relação de `lockBase`
+ * (as poses antes do deslocamento) e os mates em `ignore` (os que já falhavam) não entram.
+ */
+export function solveProjected(
+  components: SolverComponent[], mates: SolverMate[], size: number, lockBase: Map<string, Pose>, ignore = new Set<string>(),
+): SolveResult {
+  return solveCore(components, mates, size, ignore, lockBase);
+}
+
 /** Resolução propriamente dita. Os mates em `ignore` não entram na resolução, mas o resíduo é medido. */
-function solveCore(components: SolverComponent[], mates: SolverMate[], size: number, ignore = new Set<string>()): SolveResult {
+function solveCore(
+  components: SolverComponent[], mates: SolverMate[], size: number, ignore = new Set<string>(), lockBase?: Map<string, Pose>,
+): SolveResult {
   const free = components.filter((c) => !c.fixed);
   const index = new Map(free.map((c, i) => [c.id, i]));
   const base = new Map(components.map((c) => [c.id, c.pose]));
@@ -445,7 +457,7 @@ function solveCore(components: SolverComponent[], mates: SolverMate[], size: num
     const RT = transpose(A.R);
     return lockPts.map((q) => mv(RT, sub(applyPose(B, q), A.t)));
   };
-  for (const m of mates) if (m.kind === "lock") lockRef.set(m.id, relPts(base, m));
+  for (const m of mates) if (m.kind === "lock") lockRef.set(m.id, relPts(lockBase ?? base, m));
 
   const failedGeom: MateFailure[] = [];
   const active = mates.filter((m) => {

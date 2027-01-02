@@ -6,6 +6,7 @@ import type { Profiles } from "../sketch/profiles.ts";
 import type { Axis, Frame } from "./frame.ts";
 import type { MeshData } from "./mesh.ts";
 import type { FeatureStatus } from "./rebuild.ts";
+import type { DragSolverInput } from "./assembly.ts";
 
 export type ExportFormat = "step" | "step242" | "stl" | "3mf" | "obj" | "glb";
 
@@ -79,6 +80,8 @@ export interface AssemblyResponse {
   partErrors: Record<string, number>;
   mass: MassProps | null;
   ms: number;
+  /** Entrada do solver para arrastar componentes (só na montagem de topo). */
+  solver?: DragSolverInput;
 }
 
 export interface InterferenceResponse {

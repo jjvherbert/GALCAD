@@ -5,6 +5,8 @@ import type { Pick } from "./store-state.ts";
 import type { Store } from "./store.ts";
 import { pl } from "../doc/plural.ts";
 import { autoExplode } from "../assembly/explode.ts";
+import { basePoses, dragSolve, movedComponents, poseToPlacement } from "../assembly/drag.ts";
+import type { Vec3 } from "../doc/types.ts";
 
 /** Projeto com o mate em edição aplicado (pré-visualização na montagem). */
 export function displayProject(s: Store): CadProject {
@@ -156,7 +158,25 @@ export async function autoExplodeAsm(s: Store) {
   s.set({ explodeT: 1 });
 }
 
-/** Aplica a posição resolvida pelos mates às posições iniciais (o solver parte daí da próxima vez). */
+/** Arrasto de componente: desloca `id` de `d` (mm) e deixa os mates arrastar o resto (pré-visualização). */
+export function dragComponent(s: Store, id: string, d: Vec3) {
+  const sol = s.state.asmResult?.solver;
+  if (!sol) return;
+  const next = dragSolve(sol, s.state.dragPoses ?? basePoses(sol), id, d);
+  if (next) s.set({ dragPoses: next });
+}
+
+/** Fim do arrasto: `commit` grava as novas posições num só passo de desfazer; senão repõe. */
+export function dropComponent(s: Store, commit: boolean) {
+  const sol = s.state.asmResult?.solver, now = s.state.dragPoses;
+  s.set({ dragPoses: null });
+  if (!commit || !sol || !now) return;
+  const ids = movedComponents(basePoses(sol), now);
+  if (!ids.length) return;
+  const a = asm(s);
+  s.commitAssembly({ ...a, components: a.components.map(c => ids.includes(c.id) ? { ...c, placement: poseToPlacement(now.get(c.id)!) } : c) }, "Arrastar componente");
+}
+
 export async function checkInterference(s: Store) {
   try {
     await s.ensureBuilt();
