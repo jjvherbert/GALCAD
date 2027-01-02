@@ -112,8 +112,21 @@ Sonda: N peças-bloco (5 peças diferentes repetidas) inseridas numa montagem, e
 | N = 300 | — | 3999 ms (~870 MB) |
 
 - O solver de mates (Levenberg-Marquardt, 6 incógnitas por componente livre) calculava o jacobiano reavaliando todos os mates por cada incógnita; agora só perturba um componente de cada vez e só reavalia os mates que lhe tocam, e o produto JᵀJ e a eliminação saltam os zeros. Todas as torres ficam com 0 graus de liberdade.
-- O que sobra com centenas de mates é a resolução densa das equações normais (O(n³) em 6N incógnitas); aceitável até algumas centenas de componentes ligados por mates.
-- Regressão automática: torre de 60 cubos no solver puro (`tests/assembly.test.ts`), dof 0 em ~0,1 s.
+- A resolução densa das equações normais (O(n³) em 6N incógnitas) era o limite seguinte. Passou a ser feita por blocos 6×6, um por par de componentes ligados por mates, com eliminação de Gauss por blocos em ordem de grau mínimo (George & Liu, *Computer Solution of Large Sparse Positive Definite Systems*, 1981) e o posto do jacobiano também por eliminação esparsa. O tempo cresce com as ligações, não com (6N)³.
+- O amortecimento mínimo do Levenberg-Marquardt desceu de 1e-9 para 1e-15. Numa torre, a rotação de uma peça de baixo desloca todas as de cima (como uma viga), e o menor valor próprio de JᵀJ cai com ~N⁴: em N = 600 é ~1e-11, abaixo do antigo mínimo, que passava a dominar esses modos e dava convergência linear (192 iterações; com 1e-15, 20).
+
+| Solver puro (bancada local, peças rodadas até ±3 rad) | denso | por blocos |
+|---|---|---|
+| Torre N = 60 (177 mates) | 338 ms | 274 ms (13 it.), dof 0 |
+| Torre N = 300 (897 mates) | 18 511 ms (31 it.) | 1718 ms (19 it.), dof 0 |
+| Torre N = 1000 (2997 mates) | — | 20 606 ms (62 it.), dof 0 |
+| Torre N = 1000 sem 1 em cada 50 mates em x | — | 15 988 ms, dof 19 |
+| Grelha 20×20 (1159 mates) | — | ~1,3 s, dof 38 |
+| Grelha 32×32 (3007 mates) | — | 3163 ms (9 it.), dof 62 |
+
+- Onde os dois correram, o dof é igual e as posições coincidem a menos de 1e-8 mm.
+- Com mais de 64 componentes livres, a segunda tentativa após falha só repete as peças dos mates com resíduo acima de 1e-6 (no máximo 16), para não multiplicar o custo por mil.
+- Regressão automática (`tests/assembly.test.ts`): torre de 60 cubos (dof 0, ~0,2 s) e grelha 20×20 (dof 2·(W−1) = 38, vizinhos a 10 mm, ~0,9 s).
 
 ## Plasticidade metálica (CalculiX)
 
@@ -444,4 +457,4 @@ Fontes: Basquin (1910) para σa = σ'f(2N)ᵇ; Coffin (1954) e Manson (1954) par
 ## O que falta para "uso profissional"
 
 - Casca e filetes em peças reais (ver a secção anterior).
-- Montagens com milhares de componentes ligados por mates: precisaria de um solver esparso (ou por subconjuntos) em vez das equações normais densas.
+- Montagens com milhares de componentes ligados por mates: o solver por blocos resolve 1000 peças em cadeia em ~20 s e 1024 em grelha em ~3 s, mas não é interativo a essa escala; falta resolver só o subconjunto afetado por cada alteração.

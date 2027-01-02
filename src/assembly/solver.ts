@@ -186,43 +186,195 @@ export function matrixRank(J: number[][], tol = 1e-7): number {
   return rank;
 }
 
-/** Resolve (JᵀJ + λD) dx = −Jᵀf por Cholesky simples (matriz simétrica definida positiva). */
-function solveNormal(J: number[][], f: number[], lambda: number): number[] {
-  const n = J[0].length;
-  const A = Array.from({ length: n }, () => new Array(n).fill(0));
-  const g = new Array(n).fill(0);
-  for (let r = 0; r < J.length; r++) {
-    const row = J[r];
-    // cada linha só toca as incógnitas de 1–2 componentes: produto só nas entradas não nulas
-    const nz: number[] = [];
-    for (let i = 0; i < n; i++) if (row[i]) nz.push(i);
-    for (const i of nz) {
-      g[i] -= row[i] * f[r];
-      for (const j of nz) A[i][j] += row[i] * row[j];
+/** Bloco do jacobiano: linhas de um mate × as 6 incógnitas do componente livre `ci` (por linhas). */
+type JacBlock = { ci: number; B: Float64Array };
+
+/** Inversa 6×6 por Gauss-Jordan com pivô parcial; pivôs nulos dão linha nula (incógnita a 0). */
+function inv6(M: Float64Array): Float64Array {
+  const a = Float64Array.from(M), b = new Float64Array(36);
+  for (let i = 0; i < 6; i++) b[i * 7] = 1;
+  for (let c = 0; c < 6; c++) {
+    let p = c;
+    for (let r = c + 1; r < 6; r++) if (Math.abs(a[r * 6 + c]) > Math.abs(a[p * 6 + c])) p = r;
+    if (p !== c) for (let k = 0; k < 6; k++) {
+      let t = a[c * 6 + k]; a[c * 6 + k] = a[p * 6 + k]; a[p * 6 + k] = t;
+      t = b[c * 6 + k]; b[c * 6 + k] = b[p * 6 + k]; b[p * 6 + k] = t;
+    }
+    const d = a[c * 6 + c];
+    if (Math.abs(d) < 1e-300) { for (let k = 0; k < 6; k++) { a[c * 6 + k] = 0; b[c * 6 + k] = 0; } continue; }
+    for (let k = 0; k < 6; k++) { a[c * 6 + k] /= d; b[c * 6 + k] /= d; }
+    for (let r = 0; r < 6; r++) {
+      const f = a[r * 6 + c];
+      if (r === c || !f) continue;
+      for (let k = 0; k < 6; k++) { a[r * 6 + k] -= f * a[c * 6 + k]; b[r * 6 + k] -= f * b[c * 6 + k]; }
     }
   }
-  for (let i = 0; i < n; i++) A[i][i] += lambda * (A[i][i] + 1e-9);
-  // eliminação de Gauss (n pequeno)
-  for (let c = 0; c < n; c++) {
-    let piv = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
-    [A[c], A[piv]] = [A[piv], A[c]];
-    [g[c], g[piv]] = [g[piv], g[c]];
-    if (Math.abs(A[c][c]) < 1e-300) continue;
-    for (let r = c + 1; r < n; r++) {
-      if (!A[r][c]) continue;
-      const k = A[r][c] / A[c][c];
-      for (let j = c; j < n; j++) A[r][j] -= k * A[c][j];
-      g[r] -= k * g[c];
+  return b;
+}
+
+/** X·Y com X, Y 6×6 por linhas. */
+function mul6(X: Float64Array, Y: Float64Array): Float64Array {
+  const out = new Float64Array(36);
+  for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) {
+    const x = X[i * 6 + k];
+    if (x) for (let j = 0; j < 6; j++) out[i * 6 + j] += x * Y[k * 6 + j];
+  }
+  return out;
+}
+
+/** X·v com X 6×6 e v de 6 valores. */
+function mv6(X: Float64Array, v: ArrayLike<number>): Float64Array {
+  const out = new Float64Array(6);
+  for (let i = 0; i < 6; i++) { let s = 0; for (let k = 0; k < 6; k++) s += X[i * 6 + k] * v[k]; out[i] = s; }
+  return out;
+}
+
+/**
+ * Resolve (JᵀJ + λD) dx = −Jᵀf por blocos 6×6 (um por par de componentes ligados por mates), com
+ * eliminação de Gauss por blocos na ordem dada (grau mínimo). Memória e tempo crescem com as ligações,
+ * não com n²: uma cadeia de mil componentes custa o mesmo por componente que uma de dez.
+ */
+function solveNormalBlocks(J: JacBlock[][], f: number[][], F: number, order: number[], lambda: number): Float64Array {
+  const A: Map<number, Float64Array>[] = Array.from({ length: F }, () => new Map());
+  const blk = (i: number, j: number) => {
+    let b = A[i].get(j);
+    if (!b) A[i].set(j, (b = new Float64Array(36)));
+    return b;
+  };
+  const g = new Float64Array(F * 6);
+  for (let m = 0; m < J.length; m++) {
+    const bl = J[m], fm = f[m], rows = fm.length;
+    for (const { ci, B } of bl) {
+      for (let r = 0; r < rows; r++) {
+        const fr = fm[r];
+        if (fr) for (let p = 0; p < 6; p++) g[ci * 6 + p] -= B[r * 6 + p] * fr;
+      }
+      for (const { ci: cj, B: C } of bl) {
+        const T = blk(ci, cj);
+        for (let r = 0; r < rows; r++) for (let p = 0; p < 6; p++) {
+          const b = B[r * 6 + p];
+          if (b) for (let q = 0; q < 6; q++) T[p * 6 + q] += b * C[r * 6 + q];
+        }
+      }
     }
   }
-  const x = new Array(n).fill(0);
-  for (let i = n - 1; i >= 0; i--) {
-    let s = g[i];
-    for (let j = i + 1; j < n; j++) s -= A[i][j] * x[j];
-    x[i] = Math.abs(A[i][i]) < 1e-300 ? 0 : s / A[i][i];
+  for (let c = 0; c < F; c++) { const D = blk(c, c); for (let p = 0; p < 6; p++) D[p * 7] += lambda * (D[p * 7] + 1e-9); }
+  const done = new Uint8Array(F);
+  const steps: { k: number; nb: number[]; W: Float64Array[]; y: Float64Array }[] = [];
+  for (const k of order) {
+    const P = inv6(A[k].get(k)!);
+    const nb = [...A[k].keys()].filter((j) => j !== k && !done[j]);
+    const W = nb.map((j) => mul6(P, A[k].get(j)!));
+    const y = mv6(P, g.subarray(k * 6, k * 6 + 6));
+    for (const i of nb) {
+      const Aik = A[i].get(k)!;
+      const d = mv6(Aik, y);
+      for (let p = 0; p < 6; p++) g[i * 6 + p] -= d[p];
+      // JᵀJ é simétrica: calcula-se só j a partir de i e espelha-se a transposta.
+      for (let t = nb.indexOf(i); t < nb.length; t++) {
+        const j = nb[t], Wt = W[t], T = blk(i, j), Tt = j === i ? null : blk(j, i);
+        for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) {
+          let v = 0;
+          for (let c = 0; c < 6; c++) v += Aik[a * 6 + c] * Wt[c * 6 + b];
+          T[a * 6 + b] -= v;
+          if (Tt) Tt[b * 6 + a] -= v;
+        }
+      }
+    }
+    done[k] = 1;
+    steps.push({ k, nb, W, y });
+  }
+  const x = new Float64Array(F * 6);
+  for (let s = steps.length - 1; s >= 0; s--) {
+    const { k, nb, W, y } = steps[s];
+    const xk = Float64Array.from(y);
+    nb.forEach((j, t) => { const d = mv6(W[t], x.subarray(j * 6, j * 6 + 6)); for (let p = 0; p < 6; p++) xk[p] -= d[p]; });
+    x.set(xk, k * 6);
   }
   return x;
+}
+
+/** Ordem de eliminação por grau mínimo (heap preguiçoso; os vizinhos do eliminado passam a clique). */
+function minDegreeOrder(F: number, edges: Array<[number, number]>): number[] {
+  const adj = Array.from({ length: F }, () => new Set<number>());
+  for (const [a, b] of edges) if (a !== b) { adj[a].add(b); adj[b].add(a); }
+  const heap: number[] = [];
+  const push = (key: number) => {
+    heap.push(key);
+    for (let i = heap.length - 1; i > 0; ) {
+      const p = (i - 1) >> 1;
+      if (heap[p] <= heap[i]) break;
+      [heap[p], heap[i]] = [heap[i], heap[p]]; i = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0], last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      for (let i = 0; ; ) {
+        const l = 2 * i + 1, r = l + 1;
+        let s = i;
+        if (l < heap.length && heap[l] < heap[s]) s = l;
+        if (r < heap.length && heap[r] < heap[s]) s = r;
+        if (s === i) break;
+        [heap[s], heap[i]] = [heap[i], heap[s]]; i = s;
+      }
+    }
+    return top;
+  };
+  for (let v = 0; v < F; v++) push(adj[v].size * F + v);
+  const done = new Uint8Array(F);
+  const order: number[] = [];
+  while (heap.length) {
+    const key = pop(), v = key % F, d = Math.floor(key / F);
+    if (done[v] || adj[v].size !== d) continue;
+    done[v] = 1;
+    order.push(v);
+    const nb = [...adj[v]];
+    for (const u of nb) adj[u].delete(v);
+    for (const u of nb) for (const w of nb) if (u !== w) adj[u].add(w);
+    for (const u of nb) push(adj[u].size * F + u);
+  }
+  return order;
+}
+
+/** Característica do jacobiano por blocos (eliminação esparsa com pivô parcial, tolerância relativa). */
+function sparseRank(J: JacBlock[][], per: number[][], n: number, colOrder: number[], tol: number): number {
+  const rows: Map<number, number>[] = [];
+  const colRows = Array.from({ length: n }, () => new Set<number>());
+  let scale = 0;
+  J.forEach((bl, m) => {
+    for (let r = 0; r < per[m].length; r++) {
+      const row = new Map<number, number>();
+      for (const { ci, B } of bl) for (let p = 0; p < 6; p++) {
+        const v = B[r * 6 + p];
+        if (v) { row.set(ci * 6 + p, v); if (Math.abs(v) > scale) scale = Math.abs(v); }
+      }
+      if (!row.size) continue;
+      const id = rows.length;
+      rows.push(row);
+      for (const c of row.keys()) colRows[c].add(id);
+    }
+  });
+  if (!scale) return 0;
+  let rank = 0;
+  for (const c of colOrder) {
+    let piv = -1, best = 0;
+    for (const r of colRows[c]) { const v = Math.abs(rows[r].get(c)!); if (v > best) { best = v; piv = r; } }
+    if (piv < 0 || best <= tol * scale) continue;
+    rank++;
+    const P = rows[piv], pv = P.get(c)!;
+    for (const k of P.keys()) colRows[k].delete(piv);
+    for (const r of [...colRows[c]]) {
+      const R = rows[r], fac = R.get(c)! / pv;
+      for (const [k, v] of P) {
+        const nv = (R.get(k) ?? 0) - fac * v;
+        if (k === c || Math.abs(nv) <= 1e-15 * scale) { if (R.delete(k)) colRows[k].delete(r); }
+        else { if (!R.has(k)) colRows[k].add(r); R.set(k, nv); }
+      }
+    }
+  }
+  return rank;
 }
 
 /**
@@ -325,29 +477,38 @@ function solveCore(components: SolverComponent[], mates: SolverMate[], size: num
     }
     return { f, per };
   };
-  // mates que tocam cada componente livre: o jacobiano só tem entradas nessas linhas
-  const touching = free.map((c) => solving.map((m, i) => [m, i] as const).filter(([m]) => m.a === c.id || m.b === c.id));
-  /** Jacobiano por diferenças centrais, reavaliando só os mates do componente perturbado (esparso). */
-  const jacobianOf = (x: number[], starts: Mat3[], per: number[][]): number[][] => {
-    const offset: number[] = [];
-    let rows = 0;
-    for (const r of per) { offset.push(rows); rows += r.length; }
-    const J = Array.from({ length: rows }, () => new Array(n).fill(0));
+  // componentes livres de cada mate, mates que tocam cada componente e ordem de eliminação (uma vez)
+  const mateComps = solving.map((m) => [...new Set([m.a, m.b].map((id) => (id === null ? undefined : index.get(id))).filter((i): i is number => i !== undefined))]);
+  const touching: Array<Array<[SolverMate, number, number]>> = free.map(() => []);
+  mateComps.forEach((cs, i) => cs.forEach((ci, slot) => touching[ci].push([solving[i], i, slot])));
+  const order = minDegreeOrder(free.length, mateComps.filter((cs) => cs.length === 2).map((cs) => [cs[0], cs[1]] as [number, number]));
+  const colOrder = order.flatMap((ci) => [0, 1, 2, 3, 4, 5].map((p) => ci * 6 + p));
+  /** Jacobiano por diferenças centrais, por blocos: só os mates do componente perturbado são reavaliados. */
+  const jacobianOf = (x: number[], starts: Mat3[], per: number[][]): JacBlock[][] => {
+    const J = per.map((r, i) => mateComps[i].map((ci) => ({ ci, B: new Float64Array(r.length * 6) })));
     const poses = posesOf(x, starts);
     const h = 1e-7;
     free.forEach((c, ci) => {
+      if (!touching[ci].length) return;
       const o = ci * 6;
       const R0 = mm(starts[ci], c.pose.R);
-      const poseAt = (xx: number[]): Pose => ({ R: mm(rodrigues([xx[o + 3], xx[o + 4], xx[o + 5]]), R0), t: add(c.pose.t, [xx[o] * L, xx[o + 1] * L, xx[o + 2] * L]) });
-      for (let j = o; j < o + 6; j++) {
-        const xp = x.slice(); xp[j] += h;
-        const xm = x.slice(); xm[j] -= h;
-        const pp = new Map(poses).set(c.id, poseAt(xp)), pm = new Map(poses).set(c.id, poseAt(xm));
-        for (const [m, i] of touching[ci]) {
-          const fp = evalMate(m, pp), fm = evalMate(m, pm);
-          for (let k = 0; k < fp.length; k++) J[offset[i] + k][j] = (fp[k] - fm[k]) / (2 * h);
+      const keep = poses.get(c.id)!;
+      const xc = x.slice(o, o + 6);
+      const poseAt = (xx: number[]): Pose => ({ R: mm(rodrigues([xx[3], xx[4], xx[5]]), R0), t: add(c.pose.t, [xx[0] * L, xx[1] * L, xx[2] * L]) });
+      for (let j = 0; j < 6; j++) {
+        const xp = xc.slice(); xp[j] += h;
+        const xm = xc.slice(); xm[j] -= h;
+        const pp = poseAt(xp), pm = poseAt(xm);
+        for (const [m, i, slot] of touching[ci]) {
+          poses.set(c.id, pp);
+          const fp = evalMate(m, poses);
+          poses.set(c.id, pm);
+          const fm = evalMate(m, poses);
+          const B = J[i][slot].B;
+          for (let k = 0; k < fp.length; k++) B[k * 6 + j] = (fp[k] - fm[k]) / (2 * h);
         }
       }
+      poses.set(c.id, keep);
     });
     return J;
   };
@@ -361,16 +522,16 @@ function solveCore(components: SolverComponent[], mates: SolverMate[], size: num
     let it = 0;
     for (; it < 200 && cost > 1e-24 && n > 0; it++) {
       const J = jacobianOf(x, starts, per);
-      const dx = solveNormal(J, f, lambda);
+      const dx = solveNormalBlocks(J, per, free.length, order, lambda);
       const xn = x.map((v, i) => v + dx[i]);
       const en = evalF(posesOf(xn, starts));
       const fn = en.f;
       const cn = norm2(fn);
-      if (cn < cost) { x = xn; f = fn; per = en.per; cost = cn; lambda = Math.max(1e-9, lambda / 3); }
+      if (cn < cost) { x = xn; f = fn; per = en.per; cost = cn; lambda = Math.max(1e-15, lambda / 3); }
       else { lambda *= 4; if (lambda > 1e8) break; }
       if (dx.every((d) => Math.abs(d) < 1e-14)) break;
     }
-    return { x, f, cost, it, starts };
+    return { x, f, per, cost, it, starts };
   };
 
   // arranques: sem rotação extra e com rotações de 180°/90° de todos os componentes livres
@@ -380,8 +541,10 @@ function solveCore(components: SolverComponent[], mates: SolverMate[], size: num
   for (let k = 1; k < turns.length && best.cost > goal; k++) {
     const r = run(free.map(() => turns[k]));
     if (r.cost < best.cost) best = r;
-    // um componente de cada vez (montagens com vários livres)
-    for (let c = 0; c < free.length && best.cost > goal && free.length > 1; c++) {
+    // um componente de cada vez (montagens com vários livres); nas grandes, só os dos mates por cumprir (até 16)
+    const retry = free.length <= 64 ? free.map((_, c) => c) : [...new Set(best.per.flatMap((r, i) => (Math.sqrt(norm2(r)) > 1e-6 ? mateComps[i] : [])))].slice(0, 16);
+    for (const c of retry) {
+      if (best.cost <= goal || free.length < 2) break;
       const starts = best.starts.slice();
       starts[c] = mm(turns[k], starts[c]);
       const r2 = run(starts);
@@ -402,7 +565,7 @@ function solveCore(components: SolverComponent[], mates: SolverMate[], size: num
   let dof = n;
   if (n > 0 && best.f.length) {
     const J = jacobianOf(best.x, best.starts, per);
-    dof = n - matrixRank(J, 1e-6);
+    dof = n - sparseRank(J, per, n, colOrder, 1e-6);
   }
   return { ok: failed.length === 0, poses, dof, residuals: residualsOut, failed, iterations: best.it };
 }
