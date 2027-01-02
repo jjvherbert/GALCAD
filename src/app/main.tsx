@@ -91,7 +91,7 @@ function sameSpot(at: [number, number] | undefined, e: MouseEvent): boolean {
 function App() {
   // só os campos que o App lê ao renderizar (não `simProgress`, `agent`…, que mudam muito ou são de outros painéis)
   const st = useStoreKeys(
-    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "interferenceFocus", "explodeT", "dragPoses", "inContext", "analysis", "measuring", "dirty", "settings",
+    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "interferenceFocus", "explodeT", "dragPoses", "inContext", "asmLight", "analysis", "measuring", "dirty", "settings",
     "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature", "hidden",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
     "workspace", "sidePanel", "busy", "kernelBusy", "kernelLoaded", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps", "showInsert",
@@ -329,6 +329,12 @@ function App() {
         {simWs && kind !== "drawing" && <aside class="side ws-side" key={`ws-${st.workspace}`}><SimBrowser /></aside>}
         {!simWs && kind === "assembly" && (
           <aside class="side">
+            {st.asmLight && (
+              <div class="context-banner" role="status">
+                <span title="Peças e posições vêm da última resolução guardada; editar ou «Resolver» volta a calcular">Modo leve: geometria da última abertura</span>
+                <button class="small" onClick={() => store.ensureBuilt().catch((e: Error) => store.set({ error: e.message }))}>Resolver</button>
+              </div>
+            )}
             {st.mateEdit ? <MatePanel /> : st.componentEdit ? <ComponentPanel /> : (
               <AssemblyTree />
             )}

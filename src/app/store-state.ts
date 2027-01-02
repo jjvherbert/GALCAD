@@ -156,6 +156,8 @@ export interface State {
   dragPoses: Poses | null;
   /** Peça aberta a partir de uma montagem: os outros componentes ficam visíveis, translúcidos, nas coordenadas da peça (só sessão). */
   inContext: { asmId: string; asmName: string; compName: string; ghost: MeshData | null } | null;
+  /** A montagem ativa mostra a geometria guardada da última resolução, sem passar pelo núcleo (só sessão). */
+  asmLight: boolean;
   /** Painel lateral alternativo: BOM ou assistente. */
   sidePanel: "bom" | "knowledge" | "pmi" | "script" | "galkeel" | "calc" | null;
   /** PMI: item selecionado no painel e vista de modelo aplicada (filtra os rótulos no 3D). */
@@ -223,7 +225,7 @@ export const DOC_KEYS = [
 ] as const satisfies readonly (keyof State)[];
 export const SESSION_KEYS = [
   "edit", "sketch", "choosingPlane", "confirmed", "simFocus", "pickTarget", "selection", "selectedFeature", "hoverFeature", "hidden",
-  "lastCommand", "explodeT", "dragPoses", "inContext", "mateEdit", "componentEdit", "showInsert", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "simTried", "drawingTool", "drawingSel",
+  "lastCommand", "explodeT", "dragPoses", "inContext", "asmLight", "mateEdit", "componentEdit", "showInsert", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "simTried", "drawingTool", "drawingSel",
   "advicePreview", "sketchTool", "sketchActive", "sketchDefineBlock",
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [

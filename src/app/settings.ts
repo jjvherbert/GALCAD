@@ -26,6 +26,8 @@ export interface Settings {
   sketchGridSnap: boolean;
   /** Esboço: criar relações ao desenhar (horizontal/vertical, tangente, ponto médio...). Desligado: só funde pontos. */
   autoRelations: boolean;
+  /** Montagens: abrir com a geometria guardada da última resolução (modo leve) quando nada mudou. */
+  asmLightOpen: boolean;
   /** Limite por tentativa de malha (s). */
   meshTimeout: number;
   /** Limite de cada passo do solver (s). */
@@ -65,6 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sketchGrid: false,
   sketchGridSnap: false,
   autoRelations: true,
+  asmLightOpen: true,
   meshTimeout: 120,
   solveTimeout: 3600,
   kernelTimeout: 300,
@@ -105,6 +108,7 @@ export function sanitizeSettings(s: Partial<Settings>): Settings {
     sketchGrid: bool(s.sketchGrid, d.sketchGrid),
     sketchGridSnap: bool(s.sketchGridSnap, d.sketchGridSnap),
     autoRelations: bool(s.autoRelations, d.autoRelations),
+    asmLightOpen: bool(s.asmLightOpen, d.asmLightOpen),
     meshTimeout: clamp(s.meshTimeout, LIMITS.meshTimeout, d.meshTimeout),
     solveTimeout: clamp(s.solveTimeout, LIMITS.solveTimeout, d.solveTimeout),
     kernelTimeout: clamp(s.kernelTimeout, LIMITS.kernelTimeout, d.kernelTimeout),
