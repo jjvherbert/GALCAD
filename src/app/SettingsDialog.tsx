@@ -116,6 +116,11 @@ export function SettingsDialog() {
         </section>
 
         <section>
+          <h3>Montagem</h3>
+          <label class="row" title="Se as peças e os mates não mudaram desde a última vez, a montagem abre com a geometria guardada neste browser, sem resolver. Interferência, exportar e explodir resolvem-na primeiro."><span>Abrir em modo leve</span><input type="checkbox" checked={s.asmLightOpen} onChange={(e) => set({ asmLightOpen: (e.currentTarget as HTMLInputElement).checked })} /></label>
+        </section>
+
+        <section>
           <h3>Recuperação</h3>
           <label class="row" title="Guarda uma cópia neste browser enquanto há alterações por guardar. Se a aplicação fechar de repente, oferece-a no arranque."><span>Cópia automática</span><input type="checkbox" checked={s.autosaveSeconds > 0} onChange={(e) => set({ autosaveSeconds: (e.currentTarget as HTMLInputElement).checked ? DEFAULT_SETTINGS.autosaveSeconds : 0 })} /></label>
           <label class="row"><span>Intervalo (s)</span>{s.autosaveSeconds > 0 ? <NumberField label="Intervalo da cópia automática em segundos" value={s.autosaveSeconds} limits={LIMITS.autosaveSeconds} onCommit={(v) => set({ autosaveSeconds: v })} /> : <span class="muted">desligada</span>}</label>

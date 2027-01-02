@@ -4,6 +4,7 @@ import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
 // versão (commit) dos módulos da galkeel-calculadora usados pela análise integrada (rastreabilidade)
+const appVersion = (() => { try { return execSync("git rev-parse --short HEAD", {encoding:"utf8"}).trim(); } catch { return "dev"; } })();
 const calcVersion = (() => {
   try { return execSync("git -C vendor/galkeel-calculadora rev-parse --short HEAD", { encoding: "utf8" }).trim(); } catch { return "?"; }
 })();
@@ -19,7 +20,7 @@ const noCalc = {
 
 export default defineConfig({
   plugins: [noCalc, preact()],
-  define: { __GALKEEL_CALC_VERSION__: JSON.stringify(calcVersion) },
+  define: { __GALKEEL_CALC_VERSION__: JSON.stringify(calcVersion), __APP_VERSION__: JSON.stringify(appVersion) },
   worker: { format: "es" },
   optimizeDeps: { exclude: ["replicad-opencascadejs", "@salusoft89/planegcs"] },
   build: { target: "es2022", chunkSizeWarningLimit: 2000 },

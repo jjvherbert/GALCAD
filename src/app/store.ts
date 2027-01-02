@@ -28,6 +28,7 @@ export { externalParts } from "./store-features.ts";
 import { defaultFeature } from "./defaults.ts";
 import { type Settings, loadSettings, saveSettings } from "./settings.ts";
 import { applyTheme } from "./theme.ts";
+import { type AsmCacheStore, IdbAsmCache, MemoryAsmCache, asmCacheKey, asmResultCacheable, recordAsmResult } from "./asm-cache.ts";
 import { loadMaterialDb, saveMaterialDb } from "./material-library.ts";
 import { type MaterialRecord, simMaterialOf } from "../doc/material-db.ts";
 
@@ -36,6 +37,9 @@ export const desktopAgent = (): { url: string; token: string } | null => (global
 
 /** Pilha de desfazer vista pela barra de cima (histórico do documento ou do esboço aberto). */
 export interface UndoTarget { readonly canUndo: boolean; readonly canRedo: boolean; readonly undoLabel?: string; readonly redoLabel?: string }
+
+declare const __APP_VERSION__: string;
+const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
 
 export class Store {
   kernel = new KernelClient({
@@ -60,6 +64,10 @@ export class Store {
   private busyTimer: ReturnType<typeof setTimeout> | null = null;
   /** true depois de o worker ser reiniciado: o modelo do núcleo perdeu-se até à próxima reconstrução. */
   private kernelStale = false;
+  /** Resultados de montagens já resolvidas, para abrir em modo leve. */
+  private asmCache: AsmCacheStore = typeof indexedDB !== "undefined" ? new IdbAsmCache() : new MemoryAsmCache();
+  /** O próximo rebuild de montagem ignora a cache (pedido explícito de resolver). */
+  private bypassAsmCache = false;
   /** Resolve a promessa da reconstrução agendada que ainda não arrancou. */
   private settleRebuild: (() => void) | null = null;
   state: State;
@@ -100,7 +108,7 @@ export class Store {
       edit: null, sketch: null, choosingPlane: false, confirmed: null, simFocus: null, result: null, busy: false, kernelBusy: false, kernelLoaded: false, rebuildPending: false, error: null, message: null,
       pickTarget: null, selection: [], selectedFeature: null, showVariables: false, showSettings: false, showMaterials: false, materialTarget: null, showNewStudy: false, showConvergence: false, showMassProps: false, fileName: project.name, dirty: false,
       contextMenu: null, contextToolbar: null, shortcutBar: null, orientationMenu: null, gesture: null, hoverFeature: null, hidden: [],
-      settings, materialDb: materialDb.materials, materialQuarantine: materialDb.quarantine.length, userMaterials: materialDb.materials.map(simMaterialOf), lastCommand: null, analysis: null, measuring: false, mateEdit: null, componentEdit: null, showInsert: false, interference: null, interferenceFocus: null, explodeT: 0, dragPoses: null, inContext: null, sidePanel: null, pmiSel: null, pmiView: null, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, sketchDefineBlock: null, poleSel: null, poleAxis: "free",
+      settings, materialDb: materialDb.materials, materialQuarantine: materialDb.quarantine.length, userMaterials: materialDb.materials.map(simMaterialOf), lastCommand: null, analysis: null, measuring: false, mateEdit: null, componentEdit: null, showInsert: false, interference: null, interferenceFocus: null, explodeT: 0, dragPoses: null, inContext: null, asmLight: false, sidePanel: null, pmiSel: null, pmiView: null, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, sketchDefineBlock: null, poleSel: null, poleAxis: "free",
       workspace: drawingId ? "drawing" : "design", simStudy: null, simSection: "study", simTried: null, simBusy: null, simProgress: null,
       simResult: null, simView: { field: 0, disp: 0, scale: 0, hidden: [] }, simHidden: false, simShowAll: false, liveMesh: true, liveMeshError: null, partitionCheck: null, agent: desktopAgent() ?? { url: settings.agentUrl, token: "" },
     };
@@ -230,12 +238,24 @@ export class Store {
           if (r?.mass) this.modelBoxes.set(active.id, r.mass.bbox);
           if (r && this.state.active === active) { this.set({ result: r, error: null }); void this.refreshAnalysis(); }
         } else if (active.kind === "assembly") {
-          const r = await this.kernel.assembly(this.displayProject(), active.id, force);
-          if (r) this.kernelStale = false;
-          if (r?.mass) this.modelBoxes.set(active.id, r.mass.bbox);
-          if (r && this.state.active === active) {
-            const moved = this.state.asmResult && !samePlacement(this.state.asmResult, r);
-            this.set({ asmResult: r, error: null, ...(moved ? { interference: null, interferenceFocus: null } : {}) });
+          const proj = this.displayProject();
+          const key = await asmCacheKey(proj, active.id, this.state.settings.plugins, APP_VERSION).catch(() => null);
+          const tryLight = !force && !this.bypassAsmCache && this.state.settings.asmLightOpen && this.state.asmResult == null;
+          this.bypassAsmCache = false;
+          // modo leve: primeira abertura sem alterações desde a última resolução → mostra o resultado guardado
+          const hit = tryLight && key ? await this.asmCache.get(key).catch(() => undefined) : undefined;
+          if (hit && this.state.active === active) {
+            if (hit.result.mass) this.modelBoxes.set(active.id, hit.result.mass.bbox);
+            this.set({ asmResult: hit.result, asmLight: true, error: null });
+          } else if (!hit) {
+            const r = await this.kernel.assembly(proj, active.id, force);
+            if (r) this.kernelStale = false;
+            if (r?.mass) this.modelBoxes.set(active.id, r.mass.bbox);
+            if (r && key && asmResultCacheable(r)) void recordAsmResult(this.asmCache, key, r, Date.now()).catch(() => {});
+            if (r && this.state.active === active) {
+              const moved = this.state.asmResult && !samePlacement(this.state.asmResult, r);
+              this.set({ asmResult: r, asmLight: false, error: null, ...(moved ? { interference: null, interferenceFocus: null } : {}) });
+            }
           }
         } else {
           const r = await this.kernel.drawing(this.state.project, active.id, force);
@@ -255,9 +275,10 @@ export class Store {
 
   /** Depois de um reinício o worker não tem o modelo: reconstrói antes de pedir algo que dependa dele. */
   async ensureBuilt() {
-    if (!this.kernelStale) return;
-    await this.rebuild(0, true);
-    if (this.kernelStale) throw new Error("O núcleo não tem o modelo carregado; reconstrói com Ctrl+Q");
+    if (!this.kernelStale && !this.state.asmLight) return;
+    if (this.state.asmLight) this.bypassAsmCache = true;
+    await this.rebuild(0, this.kernelStale);
+    if (this.kernelStale || this.state.asmLight) throw new Error("O núcleo não tem o modelo carregado; reconstrói com Ctrl+Q");
   }
 
   /** Botão «Parar»: cancela a operação do núcleo em curso (o worker é reiniciado). */
