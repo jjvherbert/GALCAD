@@ -17,6 +17,7 @@ import { edgeProps, faceProps } from "./occ-props.ts";
 import { type CaseCsys, type CaseFace, type FemCase, type FemCaseLoad, type V3, amplitudeTable, csysAxes, csysToGlobal, fmtTime, loadGroup, thermalFieldAt } from "../sim/case.ts";
 import { type MeshGeo, bodyOf, caseFaces, shellOf, tagsOf, n3 } from "./sim-common.ts";
 import { orthoPlyError } from "../sim/laminate.ts";
+import { DEFAULT_INFINITE_LIFE, FATIGUE_FS_CAP, fatigueOptionErrors } from "../sim/fatigue.ts";
 import { compoundConflicts, planCompounds } from "../sim/virtual-topology.ts";
 import { vtTopo } from "./sim-vt.ts";
 
@@ -467,6 +468,15 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
   else if (nl?.plasticity && !ownPlastic && !(m.tangent! >= 0 && m.tangent! < m.E)) throw new Error("Plasticidade: o módulo tangente tem de estar entre 0 e E");
   if (inc && s.solver === "code_aster" && (s.nonlinear?.incMin !== undefined || s.nonlinear?.incMax !== undefined)) report.warnings.push("code_aster: os incrementos mínimo e máximo são do CalculiX; o code_aster subdivide sozinho o incremento que falha (até 4⁵ vezes)");
   if (s.solver === "openradioss" && s.analysis !== "dynamic") throw new Error("OpenRadioss: escolha a análise «Dinâmica transitória» (explícita)");
+  // fadiga (Dowling cap. 9 e 14): pós-processamento da tensão estática linear, só na leitura do CalculiX.
+  // Erros das opções param; falta de dados do material só avisa (o corpo fica de fora do cálculo)
+  const fatigue = s.analysis === "static" && s.fatigue && !nl ? s.fatigue : undefined;
+  if (fatigue) {
+    if (solver !== "calculix") throw new Error("Fadiga: só o CalculiX calcula a vida à fadiga — mude o solver");
+    const errs = fatigueOptionErrors(fatigue, m), own = errs.filter((e) => !e.startsWith(`${m.name}:`));
+    if (own.length) throw new Error(`Fadiga: ${own[0]}`);
+    if (errs.length) report.warnings.push(`Fadiga: ${errs.join(" ")} Defina os dados de fadiga nos materiais.`);
+  }
   // dinâmica: duração, passo, amplitude e Rayleigh resolvidos
   let dynamic: FemCase["dynamic"];
   if (s.analysis === "dynamic") {
@@ -501,7 +511,7 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
     : !nl ? (matHyp && s.analysis === "static" ? FEM_HYP.static.replace("Estática linear", "Estática").replace("material elástico linear isotrópico", matHyp) : FEM_HYP[s.analysis])
     : `Estática não linear (${[nl.geometry && `grandes deslocamentos e rotações${nl.plasticity && !s.nonlinear?.geometry ? " (sempre ligados com plasticidade)" : ""}`, matHyp, nl.creep && `fluência de Norton (ε̇ = A·σⁿ·tᵐ) com a carga mantida ${fmtTime(nl.creep.time)} ${s.solver === "code_aster" ? "(code_aster: LEMAITRE com 1/M = 0)" : `num 2.º passo *VISCO (CETOL ${nl.creep.cetol})`}`].filter(Boolean).join("; ")}), carga aplicada em ${nl.increments}+ incrementos, cargas de direção fixa, sem contacto`;
   return {
-    format: "cadp-sim-case", version: 1, physics: "fem", solver: s.solver ?? "calculix", title: s.name, analysis: s.analysis, modes: s.modes ?? 6, nonlinear: nl, dynamic, ...(stepIdx.size ? { steps: s.steps!.map((st, k) => st.name || `Passo ${k + 1}`) } : {}), probes: probes.length ? probes : undefined,
+    format: "cadp-sim-case", version: 1, physics: "fem", solver: s.solver ?? "calculix", title: s.name, analysis: s.analysis, modes: s.modes ?? 6, nonlinear: nl, dynamic, ...(fatigue ? { fatigue } : {}), ...(stepIdx.size ? { steps: s.steps!.map((st, k) => st.name || `Passo ${k + 1}`) } : {}), probes: probes.length ? probes : undefined,
     ...(shell ? { shell } : {}), ...(solidLaminate ? { solidLaminate } : {}), material: s.material, groups, ...(Object.keys(edgeGroups).length ? { edgeGroups, edgeLength } : {}), faces, loads, bbox: box,
     mesh: {
       size, minSize: evalParam(s.mesh.minSize, sc, "Tamanho mínimo", size / 10), curvature: s.mesh.curvature ?? 12, order: s.mesh.order, local,
@@ -514,6 +524,7 @@ export function buildFemCase(s: FemStudy, sc: Ctx["scope"], faces: CaseFace[], t
       analysisHyp,
       ...(solidLaminate ? [`Laminado sólido: ${solidLaminate.plies.length} camadas ortotrópicas em z a partir de z = ${solidLaminate.z0} mm (${solidLaminate.plies.map((p) => `${p.theta}°/${p.t}`).join(", ")}); cada elemento fica na camada do seu centroide`] : []),
       `Material: ${m.name} (E = ${m.E} MPa, ν = ${m.nu}${thermal ? `, k = ${m.k} W/(m·K)` : `, ρ = ${m.density} g/cm³`}${nl?.plasticity && !ownPlastic ? `, σy = ${m.yield} MPa, ${curve?.length ? `curva σ–εp com ${curve.length} pontos até ${curve[curve.length - 1][0]} MPa (plástico perfeito depois)` : `Et = ${m.tangent} MPa`}` : ""}${modelsSummary(m.models) ? `; leis avançadas: ${modelsSummary(m.models)}` : ""})${m.source ? ` — ${m.source}` : ""}`,
+      ...(fatigue ? [`Fadiga: ${fatigue.method === "sn" ? "vida S-N (Basquin 1910)" : "vida ε-N (Coffin 1954, Manson 1954), plasticidade local por Neuber (1961)"} a partir da tensão ${fatigue.equivalent === "principal" ? "principal de maior módulo" : "de von Mises com o sinal da principal de maior módulo"}; ciclo de carga entre ${fatigue.loading[0]}× e ${fatigue.loading[1]}× as cargas aplicadas (R = ${fatigue.loading[1] !== 0 ? +(fatigue.loading[0] / fatigue.loading[1]).toPrecision(3) : "—"}); correção de tensão média: ${({ none: "nenhuma", goodman: "Goodman", gerber: "Gerber", soderberg: "Soderberg", swt: "Smith-Watson-Topper (1970)", morrow: "Morrow (1968)" } as Record<string, string>)[fatigue.correction] ?? fatigue.correction}; dano linear de Miner (1945) para ${fatigue.cycles.toExponential(2)} ciclos; vida infinita acima de ${(fatigue.infiniteLife ?? DEFAULT_INFINITE_LIFE).toExponential(0)} ciclos, fator de segurança limitado a ${FATIGUE_FS_CAP} (Dowling cap. 9 e 14)`] : []),
       meshHyp,
       ...(edits.length ? [`Malha editada à mão: ${pl(edits.filter((e) => e.kind === "move").length, "nó movido", "nós movidos")}, ${pl(edits.filter((e) => e.kind === "delete").length, "apagamento", "apagamentos")} de elementos — as faces e arestas das cargas/apoios que deixam de ser fronteira saem dos grupos; confirmar na pré-visualização`] : []),
       ...(geo.note ? [geo.note] : []),

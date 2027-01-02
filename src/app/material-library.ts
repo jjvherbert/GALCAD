@@ -251,7 +251,8 @@ type Props = Record<string, MaterialProperty | undefined>;
 
 /**
  * Mantém do registo de origem o que o formulário não mostra: fonte, gama e tabela por propriedade
- * (quando o valor não mudou) e a fadiga.
+ * (quando o valor não mudou) e as notas da fadiga. Os dados de fadiga vêm do formulário: se ficaram
+ * vazios, a fadiga sai.
  */
 export function keepMeta(base: MaterialRecord | undefined, rec: MaterialRecord): MaterialRecord {
   if (!base) return rec;
@@ -261,7 +262,8 @@ export function keepMeta(base: MaterialRecord | undefined, rec: MaterialRecord):
     const after = now?.[f.key];
     if (before && now && after && sameValue(before.value, after.value)) now[f.key] = structuredClone(before);
   }
-  if (base.behaviours.fatigue) rec.behaviours.fatigue = structuredClone(base.behaviours.fatigue);
+  const notes = base.behaviours.fatigue?.notes;
+  if (notes && rec.behaviours.fatigue && rec.behaviours.fatigue.notes === undefined) rec.behaviours.fatigue.notes = notes;
   return rec;
 }
 

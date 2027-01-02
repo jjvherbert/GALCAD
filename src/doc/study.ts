@@ -10,6 +10,7 @@ import type { StudyContact } from "./contact.ts";
 import { pl } from "./plural.ts";
 import { BUILTIN_MATERIALS, simMaterialOf } from "./material-db.ts";
 import type { MaterialModels } from "./material-model.ts";
+import type { FatigueOptions } from "../sim/fatigue.ts";
 
 /** Material isotrópico linear (com a origem dos valores). */
 export interface SimMaterial {
@@ -401,6 +402,8 @@ export interface FemStudy {
   nonlinear?: FemNonlinear;
   /** Dinâmica transitória (análise "dynamic"). */
   dynamic?: FemDynamic;
+  /** Pós-processamento de fadiga sobre um estático linear (tipo "Fadiga"); ver src/sim/fatigue.ts. */
+  fatigue?: FatigueOptions;
   material: SimMaterial;
   loads: FemLoad[];
   /**

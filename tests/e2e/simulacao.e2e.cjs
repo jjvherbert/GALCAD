@@ -56,7 +56,7 @@ async function main() {
     // fluxo guiado (C1a): entra no primeiro passo por fazer (Estudo), com a escolha do tipo
     await p.waitForSelector(`${P} .pm-title:has-text('Estudo')`);
     const tipo = `${P} label.field:has(.field-label:text-is('Tipo')) select`;
-    check("fluxo: entra no passo Estudo com o tipo escolhido", (await p.$eval(tipo, (e) => e.value)) === "static" && !(await p.$(`${tipo} option[value='fatigue']`)) && !!(await p.$(`${P} .step-chip.todo`)));
+    check("fluxo: entra no passo Estudo com o tipo escolhido", (await p.$eval(tipo, (e) => e.value)) === "static" && !!(await p.$(`${tipo} option[value='fatigue']`)) && !!(await p.$(`${P} .step-chip.todo`)));
     await p.click(`${P} .step-footer button:has-text('Concluir e seguir')`);
     await p.waitForSelector(`${P} .pm-title:has-text('Material')`);
     check("fluxo: concluir o Estudo segue para o Material", !!(await p.$(".sim-node:has-text('Estudo') .step-badge.done")) && !!(await p.$(".sim-node:has-text('Material') .step-badge.doing")));
