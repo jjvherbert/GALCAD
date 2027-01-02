@@ -1,6 +1,6 @@
 // P1e: secção, isosuperfície e gráfico ao longo de um caminho, no painel de resultados (junto às sondas:
 // mexem na vista 3D ao vivo, por isso ficam no painel e não numa janela por cima do modelo).
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { type Pick, store, useStoreKeys } from "./store.ts";
 import type { State } from "./store-state.ts";
 import { Check, Field, Select, usePickTarget } from "./forms.tsx";
@@ -11,6 +11,9 @@ import { type ResultView, colourField } from "../sim/result.ts";
 import { fmt, toCsvText } from "../sim/convreport.ts";
 import { download } from "./fileio.ts";
 import { dec, num } from "./SimResults.tsx";
+import { probeMarkerSpecs } from "./sim-actions.ts";
+import { probeAt, probeLabel } from "./probe-markers.ts";
+import { assemblyMesh } from "../assembly/combine.ts";
 
 type SimView = State["simView"];
 
@@ -101,10 +104,17 @@ function IsoPanel({ m, v, view }: { m: VolMesh; v: SimView; view: ResultView }) 
 }
 
 function PathPanel({ m, v, view, r }: { m: VolMesh; v: SimView; view: ResultView; r: RunResult }) {
-  const st = useStoreKeys("pickTarget");
+  // as sondas do estudo dependem do documento e das variáveis: estas chaves mantêm a lista atual
+  const st = useStoreKeys("pickTarget", "simStudy", "doc", "project", "active", "result", "asmResult");
   const path = v.post?.path;
   const [a, setA] = useState<Vec3 | null>(path?.a ?? null);
   const [b, setB] = useState<Vec3 | null>(path?.b ?? null);
+  // o caminho pode vir de fora (par de sondas do resultado): acompanha-o; sem caminho, guarda um A solto
+  const ak = path?.a.join(","), bk = path?.b.join(",");
+  useEffect(() => { if (path) { setA(path.a); setB(path.b); } }, [ak, bk]);
+  // a malha do 3D (peça ou montagem) situa as sondas em faces no centro das faces, como os marcadores
+  const mesh = useMemo(() => (st.active.kind === "assembly" ? (st.asmResult ? assemblyMesh(st.asmResult) : null) : st.result?.mesh), [st.active.kind, st.asmResult, st.result]);
+  const probes = probeMarkerSpecs().flatMap((p) => { const at = probeAt(p, mesh); return at ? [{ ...p, at }] : []; });
   const [nText, setNText] = useState(String(path?.n ?? 100));
   const n = Math.min(5000, Math.max(2, Math.floor(Number(nText)) || 100));
   const commit = (pa: Vec3 | null, pb: Vec3 | null, pn = n) => setPost(v, { ...v.post, path: pa && pb ? { a: pa, b: pb, n: pn } : undefined });
@@ -125,6 +135,9 @@ function PathPanel({ m, v, view, r }: { m: VolMesh; v: SimView; view: ResultView
       <input key={p ? p.join(",") : "-"} placeholder="x; y; z" defaultValue={p ? xyz(p) : ""} onChange={(e) => { const x = parseVec((e.target as HTMLInputElement).value); if (x) set(x); }} />
     </Field>
   );
+  const probeSelect = (label: string, set: (x: Vec3) => void) => (
+    <Select label={label} value="" options={[["", "—"], ...probes.map((p): [string, string] => [String(p.index), probeLabel(p)])]} onChange={(i) => { const p = probes.find((q) => String(q.index) === i); if (p) set([p.at[0], p.at[1], p.at[2]]); }} />
+  );
   const k = colourField(view, v);
   const f = k === null ? null : m.fields[k];
   const loc = path ? pathOf(m, path) : null;
@@ -137,6 +150,12 @@ function PathPanel({ m, v, view, r }: { m: VolMesh; v: SimView; view: ResultView
       <div class="row">{btn("a", "Ponto A no 3D")}{btn("b", "Ponto B no 3D")}{path && <button class="small" onClick={() => { setA(null); setB(null); commit(null, null); }}>Limpar</button>}</div>
       {pointInput("A (mm)", a, (x) => { setA(x); commit(x, b); })}
       {pointInput("B (mm)", b, (x) => { setB(x); commit(a, x); })}
+      {probes.length > 0 && (
+        <div class="row">
+          {probeSelect("A = sonda do estudo", (x) => { setA(x); commit(x, b); })}
+          {probeSelect("B = sonda do estudo", (x) => { setB(x); commit(a, x); })}
+        </div>
+      )}
       <Field label="Pontos na reta">
         <input type="number" min="2" max="5000" value={nText} onInput={(e) => setNText((e.target as HTMLInputElement).value)} onChange={() => { setNText(String(n)); if (path) commit(a, b, n); }} />
       </Field>

@@ -213,6 +213,12 @@ export function ResultProbe() {
       <div class="row">
         <button class="small" onClick={() => store.set({ pickTarget: active ? null : { field: "result-probe", accept: ["face"] } })}>{active ? "Clique na peça…" : "Sonda no 3D"}</button>
         {probes.length > 0 && <button class="small" onClick={() => setProbes([])}>Limpar</button>}
+        {probes.length >= 2 && st.simResult?.result?.fem?.volume && (
+          <button class="small" title="Gráfico ao longo da reta da penúltima para a última sonda (pós-processamento no volume)" onClick={() => {
+            const [b, a] = probes, sv = st.simView, n = sv.post?.path?.n ?? 100;
+            store.set({ simView: { ...sv, post: { ...sv.post, path: { a: [a.point[0], a.point[1], a.point[2]], b: [b.point[0], b.point[1], b.point[2]], n } } } });
+          }}>Caminho entre as duas últimas</button>
+        )}
       </div>
       {probes.map((p, i) => (
         <table class="info-table" key={i}>

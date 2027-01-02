@@ -316,6 +316,15 @@ async function main() {
         const [cd] = await Promise.all([p.waitForEvent("download"), p.click(`${PTH} button:has-text('Exportar CSV')`)]);
         const csv = fs.readFileSync(await cd.path(), "utf8").trim().split("\n");
         check("caminho: CSV com distância e valores", csv.length > 10 && /mm/.test(csv[0]), csv.slice(0, 2).join(" | "));
+        // extremo B a partir da sonda do estudo (S1 Ponta, na face da ponta: vai para o centro da face): B vai primeiro para o meio e depois para a sonda
+        const bIn = `${PTH} label.field:has-text('B (mm)') input`;
+        await p.fill(bIn, `${(x0 + x1) / 2}; ${yc}; ${zc}`); await p.press(bIn, "Tab");
+        await p.waitForTimeout(300);
+        const b0 = await p.inputValue(bIn);
+        await p.selectOption(`${PTH} label.field:has-text('B = sonda do estudo') select`, { label: "S1 Ponta" }).catch(() => {});
+        await p.waitForTimeout(300);
+        const b1 = await p.inputValue(bIn).catch(() => "");
+        check("caminho: B = sonda do estudo preenche o extremo e mantém o gráfico", b1 !== b0 && b1.split(";").length === 3 && (await p.$$(`${PTH} svg.conv-plot polyline`)).length >= 1, `${b0} → ${b1}`);
         await p.click(`${PTH} button:has-text('Limpar')`);
       }
       await p.selectOption(`${P} select:near(:text('Campo'))`, { index: 1 }).catch(() => {});
