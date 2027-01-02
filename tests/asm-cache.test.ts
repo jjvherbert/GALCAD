@@ -52,7 +52,7 @@ test("regravar a mesma chave atualiza o instante e nÃ£o duplica", async () => {
   assert.equal((await store.get("a"))?.result.dof, 3);
 });
 
-test("só se guarda resultado ok sem erros por peça (zeros contam como sem erro)", () => {
+test("sÃ³ se guarda resultado ok sem erros por peÃ§a (zeros contam como sem erro)", () => {
   const base = { ok: true, partErrors: { p1: 0, p2: 0 } } as unknown as AssemblyResponse;
   assert.equal(asmResultCacheable(base), true);
   assert.equal(asmResultCacheable({ ...base, partErrors: {} }), true);
