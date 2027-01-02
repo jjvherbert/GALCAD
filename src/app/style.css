@@ -378,6 +378,14 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .assembly-tree .tree-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 .assembly-tree h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 10px 0 4px; }
 .assembly-tree .tree { list-style: none; margin: 0; padding: 0; flex: none; min-height: 0; }
+.explode-slider { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; font-size: 12px; }
+.explode-slider input { flex: 1; min-width: 0; }
+.explode-step { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.explode-step-head { display: flex; align-items: center; gap: 4px; }
+.explode-step-head .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.explode .row4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.explode .row4 input { min-width: 0; width: 100%; }
+.explode .row-actions { display: flex; gap: 6px; margin-top: 6px; }
 .assembly-tree .feat { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 4px; }
 .assembly-tree .feat:hover { background: var(--panel2); }
 .assembly-tree .feat.suppressed { opacity: .5; }

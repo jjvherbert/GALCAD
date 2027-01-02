@@ -1,7 +1,8 @@
 // Interface da montagem: árvore (componentes e mates), painel de mate e painel de componente.
 import { partKey } from "../doc/knowledge.ts";
 import { useEffect } from "preact/hooks";
-import type { Component, Mate, MateKind, MateRef } from "../doc/project.ts";
+import type { Component, ExplodeStep, Mate, MateKind, MateRef } from "../doc/project.ts";
+import type { Vec3 } from "../doc/types-base.ts";
 import type { StdAxis, StdPlane } from "../doc/types.ts";
 import type { MateStatus } from "../kernel/protocol.ts";
 import { store, useStoreKeys } from "./store.ts";
@@ -36,9 +37,52 @@ export function refLabel(r: MateRef): string {
   return `${c} · ${r.ref.kind === "face" ? "face" : "aresta"} ${r.ref.name}`;
 }
 
+/** Vista explodida: passos por ordem e um cursor para juntar/afastar (só visual). */
+function ExplodeSection({ steps, t }: { steps: ExplodeStep[]; t: number }) {
+  const num = (v: string) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+  return (
+    <div class="explode">
+      <h3>Vista explodida</h3>
+      {steps.length > 0 && (
+        <label class="explode-slider" title="Juntar ou afastar os componentes">
+          <span class="muted">Junta</span>
+          <input type="range" min="0" max="1" step="0.01" value={t} aria-label="Grau de explosão" onInput={(e) => store.set({ explodeT: num((e.target as HTMLInputElement).value) })} />
+          <span class="muted">Explodida</span>
+        </label>
+      )}
+      <ul class="tree">
+        {steps.map((s, i) => (
+          <li key={s.id} class="explode-step">
+            <div class="explode-step-head">
+              <span class="name">{i + 1}. {s.components.map(compName).join(", ")}</span>
+              <span class="grow" />
+              <button class="icon" title="Apagar passo" aria-label={`Apagar passo ${i + 1}`} onClick={() => store.deleteExplodeStep(s.id)}>✕</button>
+            </div>
+            <div class="row4">
+              {[0, 1, 2].map((k) => (
+                <Field key={k} label={`Dir. ${"XYZ"[k]}`}>
+                  <input type="number" step="0.1" value={s.dir[k]} onChange={(e) => { const d = [...s.dir] as Vec3; d[k] = num((e.target as HTMLInputElement).value); store.updateExplodeStep(s.id, { dir: d }); }} />
+                </Field>
+              ))}
+              <Field label="Dist. (mm)">
+                <input type="number" step="1" value={s.distance} onChange={(e) => store.updateExplodeStep(s.id, { distance: num((e.target as HTMLInputElement).value) })} />
+              </Field>
+            </div>
+          </li>
+        ))}
+        {!steps.length && <li class="muted">Afaste componentes para mostrar como se montam. Não altera os mates.</li>}
+      </ul>
+      <div class="row-actions">
+        <button onClick={() => void store.autoExplode()} title="Afasta cada componente não fixo para fora do centro da montagem">Automática</button>
+        <button onClick={() => store.addExplodeStep()} title="Selecione primeiro no 3D uma face de cada componente a afastar">Adicionar passo</button>
+      </div>
+    </div>
+  );
+}
+
 /** Árvore da montagem (FeatureManager da montagem). */
 export function AssemblyTree() {
-  const st = useStoreKeys("asmResult", "project", "componentEdit", "interference", "interferenceFocus", "active");
+  const st = useStoreKeys("asmResult", "project", "componentEdit", "interference", "interferenceFocus", "active", "explodeT", "selection");
   const a = store.activeAssembly();
   if (!a) return null;
   const r = st.asmResult;
@@ -85,6 +129,7 @@ export function AssemblyTree() {
         {!a.mates.length && <li class="muted">Sem restrições. Selecione duas faces ou arestas e escolha uma restrição na barra.</li>}
       </ul>
       {r?.messages.map((m, i) => <p key={i} class="warn">⚠ {m}</p>)}
+      <ExplodeSection steps={a.explode ?? []} t={st.explodeT} />
       {st.interference && (
         <div class="interference">
           <h3>Interferências</h3>

@@ -1,9 +1,10 @@
 // Montagens: componentes, mates (com pré-visualização) e interferências. Funções que recebem o Store.
-import { type AssemblyDoc, type CadProject, type Component, type Mate, type MateKind, type MateRef, containsAssembly } from "../doc/project.ts";
+import { type AssemblyDoc, type CadProject, type Component, type ExplodeStep, type Mate, type MateKind, type MateRef, containsAssembly } from "../doc/project.ts";
 import { KernelRestartError } from "./kernel-client.ts";
 import type { Pick } from "./store-state.ts";
 import type { Store } from "./store.ts";
 import { pl } from "../doc/plural.ts";
+import { autoExplode } from "../assembly/explode.ts";
 
 /** Projeto com o mate em edição aplicado (pré-visualização na montagem). */
 export function displayProject(s: Store): CadProject {
@@ -103,6 +104,56 @@ export function deleteMate(s: Store, id: string) {
 export function toggleMate(s: Store, id: string) {
   const a = asm(s);
   s.commitAssembly({ ...a, mates: a.mates.map((m) => (m.id === id ? { ...m, suppressed: !m.suppressed } : m)) }, "Suprimir mate");
+}
+
+// --- vista explodida (só visual: não mexe nos mates nem nas posições) ---
+
+/** Componentes de topo da seleção no 3D da montagem. */
+function selectedTops(s: Store): string[] {
+  const ids = new Set<string>();
+  for (const p of s.state.selection) {
+    const id = mateRefOf(p)?.component.split("/")[0];
+    if (id) ids.add(id);
+  }
+  return [...ids];
+}
+
+function newStepId(a: AssemblyDoc): string {
+  let n = (a.explode?.length ?? 0) + 1;
+  while (a.explode?.some((x) => x.id === `e${n}`)) n++;
+  return `e${n}`;
+}
+
+export function addExplodeStep(s: Store) {
+  const a = asm(s);
+  const components = selectedTops(s).filter((id) => a.components.some((c) => c.id === id));
+  if (!components.length) { s.set({ message: "Selecione no 3D uma face dos componentes a afastar" }); return; }
+  const step: ExplodeStep = { id: newStepId(a), components, dir: [0, 0, 1], distance: 50 };
+  s.commitAssembly({ ...a, explode: [...(a.explode ?? []), step] }, "Passo de explosão");
+  s.set({ explodeT: 1, selection: [] });
+}
+
+export function updateExplodeStep(s: Store, id: string, patch: Partial<ExplodeStep>) {
+  const a = asm(s);
+  s.commitAssembly({ ...a, explode: (a.explode ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)) }, "Passo de explosão", true);
+}
+
+export function deleteExplodeStep(s: Store, id: string) {
+  const a = asm(s);
+  const explode = (a.explode ?? []).filter((x) => x.id !== id);
+  s.commitAssembly({ ...a, explode: explode.length ? explode : undefined }, "Apagar passo de explosão");
+}
+
+export async function autoExplodeAsm(s: Store) {
+  const a = asm(s);
+  await s.ensureBuilt();
+  const r = s.state.asmResult;
+  if (!r) return;
+  let k = 0;
+  const steps = autoExplode(r, a.components, () => `e${++k}`);
+  if (!steps.length) { s.set({ message: "Nada para explodir: todos os componentes estão fixos" }); return; }
+  s.commitAssembly({ ...a, explode: steps }, "Vista explodida automática");
+  s.set({ explodeT: 1 });
 }
 
 /** Aplica a posição resolvida pelos mates às posições iniciais (o solver parte daí da próxima vez). */

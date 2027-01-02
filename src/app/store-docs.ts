@@ -29,7 +29,18 @@ export function commitDoc(s: Store, kind: DocKind, doc: PartDoc | AssemblyDoc | 
   autosave(s);
   // num desenho, mover vistas ou editar anotações não muda as projeções: não é preciso o núcleo
   if (kind === "drawing" && before && drawingKernelKey(before) === drawingKernelKey(doc as DrawingDoc) && s.state.drawingResult) return;
+  // na montagem, mudar só a vista explodida é visual: os mates e as peças ficam iguais
+  if (kind === "assembly" && s.state.asmResult) {
+    const prev = p.assemblies.find((x) => x.id === doc.id);
+    if (prev && asmKernelKey(prev) === asmKernelKey(doc as AssemblyDoc)) return;
+  }
   s.rebuild();
+}
+
+/** Chave da montagem sem a vista explodida (o que o núcleo precisa de ver). */
+function asmKernelKey(a: AssemblyDoc): string {
+  const { explode: _e, ...rest } = a;
+  return JSON.stringify(rest);
 }
 
 export function setActive(s: Store, ref: DocRef) {
@@ -40,7 +51,7 @@ export function setActive(s: Store, ref: DocRef) {
     // o espaço de trabalho segue o documento: desenhos no Desenho; peças e montagens fora dele (CFD só em peças)
     workspace: ref.kind === "drawing" ? "drawing" : s.state.workspace === "drawing" || (ref.kind === "assembly" && s.state.workspace === "cfd") ? "design" : s.state.workspace,
     asmResult: ref.kind === "assembly" ? s.state.asmResult : null, contextToolbar: null,
-    mateEdit: null, componentEdit: null, showInsert: false, interference: null, interferenceFocus: null, showMassProps: false, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, sketchDefineBlock: null,
+    mateEdit: null, componentEdit: null, showInsert: false, interference: null, interferenceFocus: null, explodeT: 0, showMassProps: false, drawingTool: null, drawingSel: null, advicePreview: null, sketchTool: null, sketchActive: null, sketchDefineBlock: null,
     // os resultados do documento novo voltam (A3); o rebuild a seguir atualiza o desenho se o modelo mudou
     simResult: s.simResults.get(ref.id) ?? null,
     drawingResult: ref.kind === "drawing" ? s.drawingResults.get(ref.id) ?? null : null,
@@ -190,7 +201,7 @@ export function newDoc(s: Store) {
   s.drawingResults.clear();
   s.modelBoxes.clear();
   s.lastModelDoc = null;
-  s.set({ project, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, interference: null, interferenceFocus: null, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: project.name, dirty: false, pickTarget: null });
+  s.set({ project, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, interference: null, interferenceFocus: null, explodeT: 0, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: project.name, dirty: false, pickTarget: null });
   autosave(s);
   s.rebuild(0);
 }
@@ -204,7 +215,7 @@ export function open(s: Store, text: string, fileName: string) {
   s.modelBoxes.clear();
   s.lastModelDoc = null;
   const name = fileName.replace(/\.cadp\.json$|\.json$/i, "");
-  s.set({ project: { ...project, name: project.name || name }, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, interference: null, interferenceFocus: null, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: name, dirty: false });
+  s.set({ project: { ...project, name: project.name || name }, active: { kind: "part", id: project.parts[0].id }, doc: project.parts[0], result: null, asmResult: null, interference: null, interferenceFocus: null, explodeT: 0, drawingResult: null, simResult: null, edit: null, sketch: null, selection: [], selectedFeature: null, fileName: name, dirty: false });
   autosave(s);
   s.rebuild(0);
 }
