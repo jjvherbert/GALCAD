@@ -79,6 +79,19 @@ export interface AssemblyDoc {
   variables?: Variable[];
   /** Estudos FEM da montagem (vários corpos, material por corpo, contacto colado). */
   studies?: FemStudy[];
+  /** Vista explodida: passos aplicados por ordem (só visual, não mexe nos mates). */
+  explode?: ExplodeStep[];
+}
+
+/** Passo da vista explodida: desloca componentes de topo ao longo de uma direção. */
+export interface ExplodeStep {
+  id: string;
+  /** Ids dos componentes de topo deslocados. */
+  components: string[];
+  /** Direção (não precisa de ser unitária). */
+  dir: Vec3;
+  /** Distância (mm). */
+  distance: number;
 }
 
 // ---------------------------------------------------------------------------

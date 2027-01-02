@@ -43,6 +43,7 @@ import { DrawingEditor } from "./DrawingEditor.tsx";
 import { StartScreen } from "./StartScreen.tsx";
 import { PartPropertiesDialog } from "./PropertiesDialog.tsx";
 import { assemblyMesh, meshNameOf } from "../assembly/combine.ts";
+import { applyExplode } from "../assembly/explode.ts";
 import type { RebuildResponse } from "../kernel/protocol.ts";
 import { DEFAULT_DENSITY, docName } from "../doc/project.ts";
 import { commandInWorkspace, gestureContext, modelingAllowed } from "./workspaces.ts";
@@ -89,7 +90,7 @@ function sameSpot(at: [number, number] | undefined, e: MouseEvent): boolean {
 function App() {
   // só os campos que o App lê ao renderizar (não `simProgress`, `agent`…, que mudam muito ou são de outros painéis)
   const st = useStoreKeys(
-    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "interferenceFocus", "analysis", "measuring", "dirty", "settings",
+    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "interferenceFocus", "explodeT", "analysis", "measuring", "dirty", "settings",
     "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature", "hidden",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
     "workspace", "sidePanel", "busy", "kernelBusy", "kernelLoaded", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps", "showInsert",
@@ -154,14 +155,18 @@ function App() {
 
   // a montagem mostra-se como uma "peça" com a malha de todas as instâncias (ou só do par de interferência isolado)
   const focusPair = st.interferenceFocus != null ? st.interference?.pairs[st.interferenceFocus] : undefined;
+  const explodeSteps = st.active.kind === "assembly" ? st.project.assemblies.find((a) => a.id === st.active.id)?.explode : undefined;
   const asmView = useMemo<RebuildResponse | null>(() => {
     const r = st.asmResult;
     if (!r) return null;
     // os ocultos só saem da vista no Design: na Simulação a malha e as condições precisam de todos
     const off = st.workspace === "design" ? hiddenIn(st.hidden, st.active.id) : [];
-    const shown = off.length ? { ...r, instances: r.instances.filter((i) => !off.includes(i.path.split("/")[0])) } : r;
+    const visible = off.length ? { ...r, instances: r.instances.filter((i) => !off.includes(i.path.split("/")[0])) } : r;
+    // a vista explodida é só do Design e junta-se ao editar mates/componentes (as escolhas no 3D são em posições reais)
+    const exploding = st.workspace === "design" && !focusPair && !st.mateEdit && !st.componentEdit && !st.pickTarget;
+    const shown = exploding ? applyExplode(visible, explodeSteps, st.explodeT) : visible;
     return { status: {}, variables: { values: {}, errors: {} }, ms: r.ms, reused: 0, mesh: assemblyMesh(shown, focusPair && [focusPair.a, focusPair.b]), sketches: {}, planes: {}, axes: {}, csys: {}, mass: r.mass, sheets: [] };
-  }, [st.asmResult, focusPair, st.hidden, st.workspace, st.active.id]);
+  }, [st.asmResult, focusPair, st.hidden, st.workspace, st.active.id, explodeSteps, st.explodeT, st.mateEdit, st.componentEdit, st.pickTarget]);
   // numa peça, os corpos ocultos saem da malha desenhada (e por isso não se podem escolher); só no Design
   const partView = useMemo<RebuildResponse | null>(() => {
     const r = st.result;

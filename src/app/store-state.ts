@@ -148,6 +148,8 @@ export interface State {
   interference: InterferenceResponse | null;
   /** Par de interferência isolado na vista (índice em `interference.pairs`). */
   interferenceFocus: number | null;
+  /** Vista explodida: 0 = junta, 1 = totalmente explodida (só visual). */
+  explodeT: number;
   /** Painel lateral alternativo: BOM ou assistente. */
   sidePanel: "bom" | "knowledge" | "pmi" | "script" | "galkeel" | "calc" | null;
   /** PMI: item selecionado no painel e vista de modelo aplicada (filtra os rótulos no 3D). */
@@ -215,7 +217,7 @@ export const DOC_KEYS = [
 ] as const satisfies readonly (keyof State)[];
 export const SESSION_KEYS = [
   "edit", "sketch", "choosingPlane", "confirmed", "simFocus", "pickTarget", "selection", "selectedFeature", "hoverFeature", "hidden",
-  "lastCommand", "mateEdit", "componentEdit", "showInsert", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "simTried", "drawingTool", "drawingSel",
+  "lastCommand", "explodeT", "mateEdit", "componentEdit", "showInsert", "pmiSel", "poleSel", "poleAxis", "simStudy", "simSection", "simTried", "drawingTool", "drawingSel",
   "advicePreview", "sketchTool", "sketchActive", "sketchDefineBlock",
 ] as const satisfies readonly (keyof State)[];
 export const UI_KEYS = [
