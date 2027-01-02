@@ -271,7 +271,7 @@ export class KernelService {
     this.lastMesh = assemblyMesh({ parts: Object.fromEntries([...builds].filter(([, b]) => b.mesh).map(([k, b]) => [k, b.mesh!])), instances } as never);
     return {
       ok: asm.ok, dof: asm.dof, messages: asm.messages, mates: asm.mates, parts, instances, partMass, partErrors,
-      mass: assemblyMass(asm.instances, builds), ms: Math.round(performance.now() - t0),
+      mass: assemblyMass(asm.instances, builds), ms: Math.round(performance.now() - t0), solver: asm.solver,
     };
   }
 

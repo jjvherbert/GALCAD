@@ -5,7 +5,7 @@ import { partKey } from "../doc/knowledge.ts";
 import { resolveVariables, evalParam } from "../doc/variables.ts";
 import type { StdAxis, StdPlane, Vec3 } from "../doc/types.ts";
 import {
-  type MateGeom, type Pose, type SolverMate, I3, applyPose, composePose, eulerXYZ, mv, poseMatrix, solveMates,
+  type MateGeom, type Pose, type SolverComponent, type SolverMate, I3, applyPose, composePose, eulerXYZ, mv, poseMatrix, solveMates,
 } from "../assembly/solver.ts";
 import type { AssemblyInstance, MassProps, MateStatus } from "./protocol.ts";
 import type { MeshData } from "./mesh.ts";
@@ -35,7 +35,12 @@ export interface AssemblyBuild {
   messages: string[];
   mates: Record<string, MateStatus>;
   instances: SolvedInstance[];
+  /** Entrada do solver com as poses já resolvidas (para arrastar componentes respeitando os mates). */
+  solver?: DragSolverInput;
 }
+
+/** Componentes (pose resolvida), mates e escala do solver; `failed` = mates que já falhavam. */
+export interface DragSolverInput { components: SolverComponent[]; mates: SolverMate[]; size: number; failed: string[] }
 
 /** Geometria de referência (no referencial da peça) de uma face ou aresta, ou de um plano/eixo padrão. */
 export function refGeometry(ctx: Ctx | null, ref: MateRef): MateGeom {
@@ -175,7 +180,11 @@ export async function solveAssembly(
     else for (const i of k.sub!.instances) instances.push({ path: [c.id, ...i.path], part: i.part, pose: composePose(P, i.pose), names: [c.name, ...i.names] });
   }
   const ok = Object.values(status).every((s) => s.ok) && !messages.length;
-  return { ok, dof: r.dof, messages, mates: status, instances };
+  const solver: DragSolverInput = {
+    components: solverComps.map((c) => ({ ...c, pose: r.poses.get(c.id) ?? c.pose })),
+    mates, size, failed: r.failed.map((f) => f.id),
+  };
+  return { ok, dof: r.dof, messages, mates: status, instances, solver };
 }
 
 /** Propriedades de massa (volume, área, centro, caixa) de uma montagem resolvida. */

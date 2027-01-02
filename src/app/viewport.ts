@@ -108,6 +108,11 @@ export class Viewport {
   get depthHandle(): handle.DepthHandle | null { return this.previewTool?.handle ?? null; }
   /** Fim do arrasto da seta: profundidade nova (mm). */
   onHandleMoved: (depth: number) => void = () => {};
+  /** Componente da montagem que um clique-e-arrasto move (null = o arrasto não move nada). */
+  componentAt: (p: Pick) => string | null = () => null;
+  /** Arrasto de componente: deslocamento incremental (mm) e fim (commit = gravar; false = repor). */
+  onComponentDrag: (id: string, d: Vec3) => void = () => {};
+  onComponentDrop: (id: string, commit: boolean) => void = () => {};
   mats: content.FaceMats = { shaded: null, zebra: null, highlight: null };
   settings: Settings;
 
@@ -157,6 +162,12 @@ export class Viewport {
     cv.addEventListener("pointermove", (e) => this.onMove(e));
     cv.addEventListener("pointerup", (e) => this.onUp(e));
     cv.addEventListener("pointercancel", () => mouse.onCancel(this.mouseHost, this.mouse));
+    // Esc a meio do arrasto de um componente repõe a posição sem gravar (e não chega a outros atalhos de Esc)
+    window.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || this.mouse.drag?.mode !== "component") return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      mouse.onCancel(this.mouseHost, this.mouse);
+    }, { capture: true });
     cv.addEventListener("pointerleave", () => { if (!this.mouse.drag) { this.setHover(null); this.clearSnap(); } });
     cv.addEventListener("wheel", (e) => { if (e.shiftKey && this.onSeedWheel?.(e.deltaY < 0 ? 1 : -1)) e.preventDefault(); else this.onWheel(e); }, { passive: false });
     cv.addEventListener("contextmenu", (e) => e.preventDefault());
