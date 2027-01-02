@@ -7,6 +7,7 @@ import { pl } from "../doc/plural.ts";
 import { autoExplode } from "../assembly/explode.ts";
 import { basePoses, dragSolve, movedComponents, poseToPlacement } from "../assembly/drag.ts";
 import type { Vec3 } from "../doc/types.ts";
+import { contextGhost } from "../assembly/context.ts";
 
 /** Projeto com o mate em edição aplicado (pré-visualização na montagem). */
 export function displayProject(s: Store): CadProject {
@@ -175,6 +176,24 @@ export function dropComponent(s: Store, commit: boolean) {
   if (!ids.length) return;
   const a = asm(s);
   s.commitAssembly({ ...a, components: a.components.map(c => ids.includes(c.id) ? { ...c, placement: poseToPlacement(now.get(c.id)!) } : c) }, "Arrastar componente");
+}
+
+/** Abre a peça do componente `compId` com o resto da montagem visível à volta (só visual, fixo à entrada). */
+export async function editInContext(s: Store, compId: string) {
+  const a = asm(s);
+  const c = a.components.find((x) => x.id === compId);
+  if (!c || c.ref.kind !== "part") return;
+  await s.ensureBuilt();
+  const r = s.state.asmResult;
+  const ghost = r ? contextGhost(r, compId) : null;
+  s.setActive({ kind: "part", id: c.ref.id });
+  if (s.state.active.kind === "part" && s.state.active.id === c.ref.id) s.set({ inContext: { asmId: a.id, asmName: a.name, compName: c.name, ghost } });
+}
+
+/** Volta da edição no contexto para a montagem de origem. */
+export function leaveContext(s: Store) {
+  const ctx = s.state.inContext;
+  if (ctx) s.setActive({ kind: "assembly", id: ctx.asmId });
 }
 
 export async function checkInterference(s: Store) {

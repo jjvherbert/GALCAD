@@ -106,6 +106,7 @@ export function AssemblyTree() {
             <span class="grow" />
             <button class="icon" title="Propriedades do componente" aria-label={`Propriedades de ${c.name}`} onClick={() => store.set({ componentEdit: c.id })}>⚙</button>
             {c.ref.kind === "part" && <button class="icon" title="Abrir a peça" aria-label={`Abrir ${srcName(c)}`} onClick={() => store.setActive({ kind: "part", id: c.ref.id })}>↗</button>}
+            {c.ref.kind === "part" && <button class="icon" title="Editar no contexto: a peça com o resto da montagem à volta, translúcido" aria-label={`Editar ${c.name} no contexto da montagem`} onClick={() => store.editInContext(c.id)}>✎</button>}
           </li>
         ))}
         {!a.components.length && <li class="muted">Insira peças ou subconjuntos em Montagem › Inserir.</li>}

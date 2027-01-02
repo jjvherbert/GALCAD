@@ -83,7 +83,7 @@ export function applyDragPoses(r: AssemblyResponse, base: Poses, now: Poses | nu
 }
 
 /** Produto de matrizes 4×4 por colunas. */
-function mul4(a: number[], b: number[]): number[] {
+export function mul4(a: number[], b: number[]): number[] {
   const o = new Array<number>(16);
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
     let s = 0;
