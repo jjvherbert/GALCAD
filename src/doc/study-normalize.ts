@@ -3,6 +3,7 @@
 // enumerado desconhecido rebentava longe da leitura. Aqui os estudos válidos passam iguais; os campos
 // em falta ou com o tipo errado recebem os valores por omissão de um estudo novo.
 import { type CfdStudy, type FemStudy, type Study, newCfdStudy, newFemStudy } from "./study.ts";
+import { normalizeReport } from "../sim/report.ts";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -166,9 +167,9 @@ function cfdStudy(s: Obj, i: number): CfdStudy {
 /** Um estudo lido de um ficheiro, já com os campos de que a app depende; `null` se não for um estudo. */
 export function normalizeStudy(s: unknown, i = 0): Study | null {
   if (!isObj(s)) return null;
-  if (s.physics === "fem") return femStudy(s, i);
-  if (s.physics === "cfd") return cfdStudy(s, i);
-  return null;
+  const st = s.physics === "fem" ? femStudy(s, i) : s.physics === "cfd" ? cfdStudy(s, i) : null;
+  if (st && "report" in st) st.report = normalizeReport(st.report);
+  return st;
 }
 
 /** Os estudos de um ficheiro: descarta o que não é estudo e completa o resto. */

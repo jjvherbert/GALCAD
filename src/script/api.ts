@@ -6,6 +6,7 @@
 import type { CadDocument } from "../doc/types.ts";
 import { CALCS, runCalc } from "../calc/library.ts";
 import { type XfoilRequest, nacaCoords } from "../sim/xfoil.ts";
+import { type ReportTemplate, normalizeReport } from "../sim/report.ts";
 
 /** Polar do XFOIL resumida para scripts. */
 export interface ScriptPolar {
@@ -37,12 +38,22 @@ export interface ScriptSimulation {
   convergence?: { key: string; values: number[]; extrapolated: number; gci: number; behaviour: string }[];
 }
 
+/** Relatório gerado por cad.report: o HTML fica com o ambiente (descarregado no browser, gravado em disco no Node). */
+export interface ScriptReport {
+  file: string;
+  bytes: number;
+  metrics: Record<string, number>;
+  warnings: string[];
+}
+
 /** O que o ambiente (browser ou Node) tem de fornecer ao motor de scripts. */
 export interface ScriptHost {
   rebuild(doc: CadDocument): Promise<ScriptRebuild>;
   simulate(doc: CadDocument, studyId: string, opts: { convergence?: { ratio: number; target?: number; metric?: string; maxLevels?: number; sweep?: number } }): Promise<ScriptSimulation>;
   /** Polar de um perfil no XFOIL do agente local (opcional: sem ela, cad.xfoil dá erro claro). */
   xfoil?(req: XfoilRequest): Promise<ScriptPolar>;
+  /** Corre o estudo e gera o relatório HTML; `template` indefinido = modelo guardado no estudo. */
+  report?(doc: CadDocument, studyId: string, template?: ReportTemplate): Promise<ScriptReport>;
 }
 
 export interface ScriptOutput {
@@ -152,6 +163,8 @@ cad.feature(id)                // feature (cópia) por id ("f3") ou nome
 cad.update(id, patch)          // altera parâmetros de uma feature: cad.update("f2", { end: { type: "blind", depth: 25 } })
 await cad.rebuild()            // reconstrói → { ok, errors, measures: {volume, area, massa, dimX, dimY, dimZ}, variables, checks, pmi }
 await cad.simulate(estudoId, { convergence? })   // corre um estudo no agente local → { metrics: {umax, vmmax, probe1, f1, dp, …}, summary, warnings, cells, convergence }
+await cad.report(estudoId, modelo?)              // corre o estudo e gera o relatório HTML (modelo omitido = o guardado no estudo)
+                               // → { file, bytes, metrics, warnings }; modelo: { sections, fields, metrics, probes, path, cuts }
 cad.studies()                  // [{ id, name, physics, analysis }]
 cad.grid({ L: [80, 100], t: [2, 3] })            // plano fatorial completo → [{L, t}, …]
 cad.linspace(a, b, n)          // n valores entre a e b
@@ -180,6 +193,11 @@ export async function runScript(code: string, doc: Doc, host: ScriptHost, opts: 
   let lastVars: Record<string, number> = {};
   const fmt = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(+v.toPrecision(10)) : JSON.stringify(v));
   const findFeature = (id: string) => cur.features.find((f) => f.id === id || f.name === id);
+  const studyOf = (id: string) => {
+    const st = (cur.studies ?? []).find((s) => s.id === id || s.name === id);
+    if (!st) throw new Error(`Estudo inexistente: ${id}`);
+    return st.id;
+  };
   const cad = Object.freeze({
     doc: () => structuredClone(cur),
     variables: () => ({ ...lastVars }),
@@ -196,10 +214,10 @@ export async function runScript(code: string, doc: Doc, host: ScriptHost, opts: 
       cur = { ...cur, features: cur.features.map((x) => (x === f ? ({ ...x, ...structuredClone(patch) } as typeof x) : x)) };
     },
     rebuild: async () => { const r = await host.rebuild(cur); lastVars = r.variables; return r; },
-    simulate: (studyId: string, o: Parameters<ScriptHost["simulate"]>[2] = {}) => {
-      if (!(cur.studies ?? []).some((s) => s.id === studyId || s.name === studyId)) throw new Error(`Estudo inexistente: ${studyId}`);
-      const id = (cur.studies ?? []).find((s) => s.id === studyId || s.name === studyId)!.id;
-      return host.simulate(cur, id, o);
+    simulate: (studyId: string, o: Parameters<ScriptHost["simulate"]>[2] = {}) => host.simulate(cur, studyOf(studyId), o),
+    report: (studyId: string, template?: unknown) => {
+      if (!host.report) throw new Error("cad.report: este ambiente não gera relatórios");
+      return host.report(cur, studyOf(studyId), template === undefined ? undefined : normalizeReport(template));
     },
     studies: () => (cur.studies ?? []).map((s) => ({ id: s.id, name: s.name, physics: s.physics, analysis: s.physics === "fem" ? s.analysis : s.regime })),
     grid, linspace, surrogate,

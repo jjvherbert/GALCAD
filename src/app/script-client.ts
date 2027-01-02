@@ -7,6 +7,8 @@ import type { ScriptOutput } from "../script/api.ts";
 import { polarForScript, rebuildSummary, simulationSummary } from "../script/summary.ts";
 import { externalParts, store } from "./store.ts";
 import { cancelAgentJob, runStudyFor, runXfoilAgent } from "./sim-client.ts";
+import { download } from "./fileio.ts";
+import { reportForScript } from "../sim/report-data.ts";
 
 export interface ScriptRun { promise: Promise<ScriptOutput>; stop: () => void }
 
@@ -41,6 +43,19 @@ export function runScriptInWorker(code: string, onLog: (line: string) => void, t
           agentCalls++;
           try {
             result = simulationSummary((await runStudyFor(asPart(doc), id, url, token, opts?.convergence, { signal: ac.signal, meshTimeout: s.meshTimeout, solveTimeout: s.solveTimeout })).result);
+          } finally { agentCalls--; }
+        } else if (data.method === "report") {
+          // cad.report: corre o estudo no agente e descarrega o relatório HTML (mesmo construtor do diálogo)
+          const [doc, id, tpl] = data.args;
+          const part = asPart(doc);
+          const { url, token } = store.state.agent;
+          const s = store.state.settings;
+          agentCalls++;
+          try {
+            const r = (await runStudyFor(part, id, url, token, undefined, { signal: ac.signal, meshTimeout: s.meshTimeout, solveTimeout: s.solveTimeout })).result;
+            const rep = reportForScript((part.studies ?? []).find((st) => st.id === id), r, tpl, store.state.fileName || undefined);
+            download(rep.name, rep.html, "text/html;charset=utf-8");
+            result = rep.report;
           } finally { agentCalls--; }
         } else if (data.method === "xfoil") {
           const a = store.state.agent;

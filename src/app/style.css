@@ -1025,6 +1025,11 @@ button.primary:hover:not(:disabled) { background: #12337f; box-shadow: 0 2px 8px
 .conv-table th:first-child, .conv-table td:first-child { text-align: left; position: sticky; left: 0; background: var(--panel); }
 .conv-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 8px 0; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 8px; }
 .conv-actions b { margin-right: 4px; font-size: 12px; }
+.report-tpl { margin: 0 0 8px; }
+.report-tpl fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; padding: 2px 8px 6px; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.report-tpl legend { font-size: 12px; padding: 0 4px; }
+.report-tpl fieldset p { flex-basis: 100%; margin: 2px 0; }
+.report-tpl .row-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 
 /* os blocos do painel de simulação não encolhem (um fieldset num contentor flex sobrepunha o seguinte) */
 .sim-panel > * { flex-shrink: 0; }

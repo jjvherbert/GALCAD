@@ -5,6 +5,7 @@ import { download } from "./fileio.ts";
 import { fmt, toCsvText, type Table } from "../sim/convreport.ts";
 import { cancelActiveStudy } from "./sim-actions.ts";
 import { openReport } from "./sim-report.ts";
+import { ReportTemplateEditor } from "./ReportTemplateEditor.tsx";
 import { meshPhase } from "./live-mesh.ts";
 import { Select, usePickTarget } from "./forms.tsx";
 import { type RunResult, resultView } from "./sim-client.ts";
@@ -19,6 +20,7 @@ export function ResultExports({ r, name }: { r: RunResult; name: string }) {
   const th = r.fem?.timeHistory;
   const view = resultView(r);
   return (
+    <>
     <div class="conv-actions" role="group" aria-label="Extrair os resultados">
       <b>Extrair</b>
       <button class="small" title="Relatório HTML com o modelo, os resultados e a vista 3D; imprime-se para PDF a partir do browser" onClick={() => openReport()}>Relatório…</button>
@@ -30,6 +32,8 @@ export function ResultExports({ r, name }: { r: RunResult; name: string }) {
       {r.files?.map((f) => <button class="small" title="Resultados nativos do solver, para abrir no ParaView ou no Salome" onClick={() => download(`${base}-${f.name}`, Uint8Array.from(atob(f.base64), (ch) => ch.charCodeAt(0)), f.mime)}>{f.name.split(".").pop()!.toUpperCase()} nativo</button>)}
       <button class="small" onClick={() => download(`${base}-resultados.json`, JSON.stringify({ solver: r.solver, segundos: r.seconds, resumo: r.summary, metricas: r.metrics, avisos: r.warnings, hipoteses: r.hypotheses, elementos: r.cells }, null, 2), "application/json")}>JSON</button>
     </div>
+    {r.ok && <ReportTemplateEditor r={r} />}
+    </>
   );
 }
 
