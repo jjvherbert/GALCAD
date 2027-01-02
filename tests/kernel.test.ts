@@ -486,6 +486,31 @@ test("filete/chanfro numa aresta tangente (já arredondada): erro claro", async 
   }
 });
 
+test("filete/chanfro de muitas arestas: canto de 3 resolve; espaço a mais dá erro legível", async () => {
+  const base = doc(block().sketch, { type: "extrude", sketch: "f1", op: "add", end: { type: "blind", depth: 20 } });
+  const all = namedEdges((await new Engine().rebuild(base.doc)).ctx.body!).map((e) => e.name);
+  const refs = all.map((name) => ({ kind: "edge", name }));
+  // as 12 arestas com raio 3: os 8 cantos de 3 arestas resolvem de uma vez
+  const ok = addFeature(base.doc, { type: "fillet", refs, radius: 3 } as NewFeature);
+  const r1 = await new Engine().rebuild(ok.doc);
+  assert.equal(r1.status[ok.id].state, "ok");
+  assert.ok(vol(r1) < 100 * 60 * 20);
+  // raio 10 em 20 mm de espessura: os filetes das duas faces não cabem — diz qual aresta e porquê, com nome legível
+  for (const f of [
+    { type: "fillet", refs, radius: 10 },
+    { type: "chamfer", refs, distance: 11 },
+  ] as NewFeature[]) {
+    const { doc: d, id } = addFeature(base.doc, f);
+    const r = await new Engine().rebuild(d);
+    const e = r.status[id].error!;
+    assert.equal(r.status[id].state, "error");
+    assert.match(e, /sobrepõe-se às anteriores/);
+    assert.match(e, /canto onde se juntam 3 ou mais/);
+    assert.match(e, /Extrusão1 · /);
+    assert.doesNotMatch(e, /\{f2:/);
+  }
+});
+
 test("contorno aberto: o erro da extrusão diz a folga e onde fica", async () => {
   const s = new SketchBuilder();
   const a = s.point(0, 0), b = s.point(2, 0), c = s.point(2, 2), d = s.point(0, 2);
