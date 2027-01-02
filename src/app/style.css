@@ -120,6 +120,7 @@ code { background: var(--panel2); padding: 0 4px; border-radius: 4px; }
 .rollback { display: flex; align-items: center; gap: 6px; margin: 2px 8px; padding: 2px 6px; border-top: 3px solid var(--warn); font-size: 11px; color: var(--warn); }
 .rollback.end { border-top-color: var(--line); color: var(--muted); }
 .empty { padding: 8px 12px; }
+.context-banner { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .side-info { border-top: 1px solid var(--line); padding: 8px 10px; max-height: 45%; overflow: auto; }
 
 .property-panel { padding: 10px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }

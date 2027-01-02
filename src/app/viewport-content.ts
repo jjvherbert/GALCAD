@@ -89,6 +89,20 @@ export function buildTool(group: THREE.Group, mesh: MeshData, color: number) {
   group.add(hiddenFaces, faces, hiddenEdges, edges);
 }
 
+/** Resto da montagem à volta da peça editada no contexto: faces muito ténues e arestas, sem escrever profundidade. */
+export function buildGhost(group: THREE.Group, mesh: MeshData, color: number) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(mesh.vertices, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(mesh.normals, 3));
+  g.setIndex(new THREE.BufferAttribute(mesh.triangles, 1));
+  const faces = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 0.9, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }));
+  const eg = new THREE.BufferGeometry();
+  eg.setAttribute("position", new THREE.BufferAttribute(mesh.lines, 3));
+  const edges = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 }));
+  faces.renderOrder = edges.renderOrder = 3;
+  group.add(faces, edges);
+}
+
 /** Regiões escolhíveis de um esboço (no referencial do esboço) em `group`, por cima do modelo. */
 export function buildRegions(group: THREE.Group, sketch: string, view: RebuildResponse["sketches"][string]): RegionMesh[] {
   const out: RegionMesh[] = [];

@@ -93,6 +93,9 @@ export class Viewport {
   analysis: Analysis | null = null;
   private overlayGroup = new THREE.Group();
   private toolGroup = new THREE.Group();
+  /** Resto da montagem, translúcido, quando se edita uma peça no contexto dela (não escolhível). */
+  private ghostGroup = new THREE.Group();
+  private ghost: MeshData | null = null;
   /** Ferramenta da feature em edição (volume a acrescentar ou a tirar); null = sem pré-visualização translúcida. */
   previewTool: RebuildResponse["previewTool"] | null = null;
   private analysisGroup = new THREE.Group();
@@ -153,7 +156,7 @@ export class Viewport {
     this.gestureEl = Object.assign(document.createElement("div"), { className: "gesture-trail" });
     el.append(this.boxEl, this.gestureEl);
     new ResizeObserver(() => this.resize()).observe(el);
-    const setTheme = () => { this.theme = themes[resolvedTheme()]; this.scene.background = new THREE.Color(this.theme.bg); this.setPreviewTool(this.previewTool); this.recolor(); };
+    const setTheme = () => { this.theme = themes[resolvedTheme()]; this.scene.background = new THREE.Color(this.theme.bg); this.setPreviewTool(this.previewTool); this.setContextGhost(this.ghost, true); this.recolor(); };
     onThemeChange(setTheme);
     setTheme();
     this.resize();
@@ -459,6 +462,16 @@ export class Viewport {
     if (!this.overlayGroup.parent) this.scene.add(this.overlayGroup);
     content.buildOverlay(this.overlayGroup, meshes);
     this.el.dataset.overlay = String(meshes.length);
+  }
+
+  /** Resto da montagem à volta da peça em edição no contexto; null = nenhum. */
+  setContextGhost(mesh: MeshData | null, force = false) {
+    if (mesh === this.ghost && !force) return;
+    this.ghost = mesh;
+    this.disposeGroup(this.ghostGroup);
+    if (!this.ghostGroup.parent) this.scene.add(this.ghostGroup);
+    if (mesh) content.buildGhost(this.ghostGroup, mesh, this.theme.axis);
+    this.el.dataset.contextGhost = mesh ? "1" : "";
   }
 
   /** Volume da ferramenta em edição, translúcido: amarelo se acrescenta material, vermelho se o tira. */

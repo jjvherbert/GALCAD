@@ -91,7 +91,7 @@ function sameSpot(at: [number, number] | undefined, e: MouseEvent): boolean {
 function App() {
   // só os campos que o App lê ao renderizar (não `simProgress`, `agent`…, que mudam muito ou são de outros painéis)
   const st = useStoreKeys(
-    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "interferenceFocus", "explodeT", "dragPoses", "analysis", "measuring", "dirty", "settings",
+    "project", "active", "doc", "result", "asmResult", "simResult", "interference", "interferenceFocus", "explodeT", "dragPoses", "inContext", "analysis", "measuring", "dirty", "settings",
     "edit", "sketch", "choosingPlane", "confirmed", "pickTarget", "selection", "selectedFeature", "hoverFeature", "hidden",
     "mateEdit", "componentEdit", "pmiSel", "poleSel", "poleAxis", "simStudy",
     "workspace", "sidePanel", "busy", "kernelBusy", "kernelLoaded", "rebuildPending", "error", "message", "showVariables", "showSettings", "showMaterials", "showNewStudy", "showConvergence", "showMassProps", "showInsert",
@@ -200,9 +200,10 @@ function App() {
     const doc = kind === "assembly" ? { ...st.doc, features: [] } : store.displayDoc();
     v.update(result, doc, { hideSketch: st.sketch?.id, showPlanes: !st.sketch && (!result?.mesh || !!st.pickTarget?.accept.includes("plane") || st.choosingPlane) });
     v.setOverlay(kind === "assembly" ? (focusPair ? [focusPair.mesh] : st.interference?.pairs.map((x) => x.mesh) ?? []) : []);
+    v.setContextGhost(kind === "part" && st.inContext ? st.inContext.ghost : null);
     v.setSelected(selectedKeys());
     if (!fitted.current && result?.mesh) { v.view("iso", result, true); fitted.current = true; }
-  }, [partView, asmView, st.active, st.selection, st.edit, st.mateEdit, st.pickTarget, st.choosingPlane, st.sketch?.id, st.interference, st.settings.showPlanes]);
+  }, [partView, asmView, st.active, st.selection, st.edit, st.mateEdit, st.pickTarget, st.choosingPlane, st.sketch?.id, st.interference, st.settings.showPlanes, st.inContext]);
 
   useEffect(() => { vp.current?.setAccept(st.pickTarget?.accept ?? null); }, [st.pickTarget]);
   // "pasta:<id>" (cursor sobre uma pasta da árvore) realça todos os membros
@@ -335,6 +336,12 @@ function App() {
         )}
         {!simWs && kind === "part" && (
           <aside class={st.sketch ? "side side-sketch" : "side"}>
+            {st.inContext && (
+              <div class="context-banner" role="status">
+                <span>A editar <b>{st.inContext.compName}</b> no contexto de <b>{st.inContext.asmName}</b></span>
+                <button class="small" onClick={() => store.leaveContext()}>Voltar à montagem</button>
+              </div>
+            )}
             {/* no esboço a árvore fica à vista para consulta (como no SolidWorks); os painéis voltam ao sair */}
             {st.sketch ? <FeatureTree /> : st.choosingPlane ? <PlaneChooser /> : st.edit ? <PropertyPanel /> : st.sidePanel === "knowledge" ? <KnowledgePanel /> : st.sidePanel === "pmi" ? <PmiPanel /> : st.sidePanel === "script" ? <ScriptPanel /> : st.sidePanel === "galkeel" ? <GalkeelPanel /> : st.sidePanel === "calc" ? <CalcPanel /> : (
               <>
