@@ -2,6 +2,9 @@
 // solvers reais, um varrimento paramétrico de uma consola comparado com a teoria.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type ScriptHost, grid, linspace, runScript, solveDense, surrogate, tableCSV } from "../src/script/api.ts";
 import { newDocument, addFeature } from "../src/doc/io.ts";
 import { SketchBuilder, initKernel } from "./helpers.ts";
@@ -107,4 +110,21 @@ test("simulação automática: varrimento de L no CalculiX contra Timoshenko (δ
   for (const r of v.rows) assert.ok(Math.abs(r.flecha - delta(r.L)) < 0.03 * delta(r.L), `L=${r.L}: ${r.flecha} vs ${delta(r.L)}`);
   assert.ok(Math.abs(v.L110 - delta(110)) < 0.05 * delta(110), `superfície de resposta L=110: ${v.L110} vs ${delta(110)}`);
   assert.equal(out.tables[0].rows.length, 3);
+});
+
+test("relatório automático pela linha de comandos: cad.report corre o CalculiX e grava o HTML com o modelo pedido", { skip: !(T.gmsh && T.calculix) && "Gmsh/CalculiX não instalados", timeout: 600000 }, async () => {
+  const pr = project();
+  const dir = mkdtempSync(join(tmpdir(), "galcad-report-"));
+  try {
+    const out = await runScript(`return await cad.report("Consola", { sections: ["resultados"], metrics: ["probe"], view: false });`,
+      pr.parts[0], nodeHost(pr, pr.parts[0].id, () => {}, dir));
+    assert.ok(out.ok, out.error ?? "");
+    const r = out.value as { file: string; bytes: number; metrics: Record<string, number>; warnings: string[] };
+    assert.equal(r.file, join(dir, "Consola-relatorio.html"));
+    const html = readFileSync(r.file, "utf8");
+    assert.equal(Buffer.byteLength(html), r.bytes);
+    assert.match(html, /Flecha na ponta/);
+    assert.doesNotMatch(html, /Limitações/);
+    assert.ok(r.metrics.probe1 < 0, JSON.stringify(r.metrics));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -11,6 +11,7 @@ import { pl } from "./plural.ts";
 import { BUILTIN_MATERIALS, simMaterialOf } from "./material-db.ts";
 import type { MaterialModels } from "./material-model.ts";
 import type { FatigueOptions } from "../sim/fatigue.ts";
+import type { ReportTemplate } from "../sim/report.ts";
 
 /** Material isotrópico linear (com a origem dos valores). */
 export interface SimMaterial {
@@ -404,6 +405,8 @@ export interface FemStudy {
   dynamic?: FemDynamic;
   /** Pós-processamento de fadiga sobre um estático linear (tipo "Fadiga"); ver src/sim/fatigue.ts. */
   fatigue?: FatigueOptions;
+  /** Modelo de relatório (secções, grandezas, sondas, cortes, caminho); `auto` gera-o no fim de cada cálculo. */
+  report?: ReportTemplate;
   material: SimMaterial;
   loads: FemLoad[];
   /**
@@ -487,6 +490,8 @@ export interface CfdStudy {
   id: string;
   name: string;
   physics: "cfd";
+  /** Modelo de relatório; ver FemStudy.report. */
+  report?: ReportTemplate;
   solver: "openfoam" | "su2";
   /** Interno: o corpo é o volume de fluido (conduta, câmara). Externo: o corpo é um obstáculo num domínio em caixa. */
   regime: "internal" | "external";

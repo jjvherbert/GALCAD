@@ -115,6 +115,9 @@ export function runBlocker(): RunBlocker | null {
 /** Resultado de `runActiveStudy`: `skipped` quando nem começou (sem estudo, ocupado, inválido). */
 export interface RunOutcome { ok: boolean; cancelled?: boolean; skipped?: boolean; error?: string; result?: RunResult }
 
+/** Corre `f` depois de dois fotogramas (a vista 3D já mostra o que acabou de mudar); sem rAF (node), a seguir. */
+const afterPaint = (f: () => void) => (typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => requestAnimationFrame(f)) : setTimeout(f, 0));
+
 /**
  * Calcula o estudo ativo no agente (ou só a malha), com as opções de convergência da barra/painel.
  * `live` (malha ao vivo): uma falha não vai para o `error` global (quem chama mostra-a no
@@ -155,6 +158,8 @@ export async function runActiveStudy(meshOnly = false, o: { live?: boolean } = {
     store.set({ simResult: { doc, studyId: s.id, result, ...(full ? { full } : {}) }, liveMeshError: null, simView: { field: 0, disp: 0, scale: 0, hidden: [] }, simHidden: false, message: `${meshOnly ? "Malha gerada" : result.convergence ? "Convergência calculada" : "Calculado"} em ${result.seconds.toFixed(1)} s`, ...(!o.live && (st.workspace === "fem" || st.workspace === "cfd") ? { simSection: meshOnly ? "mesh" : "results", ...(result.convergence ? { showConvergence: true } : {}) } : {}) });
     // cálculo feito: os passos «Verificar» e «Correr» ficam concluídos com a geometria e os dados de agora
     if (!meshOnly) markStepsDone(s.id, ["verificar", "correr"]);
+    // relatório automático (modelo do estudo com «gerar no fim de cada cálculo»): depois de a vista desenhar o resultado
+    if (!meshOnly && result.ok && s.report?.auto) afterPaint(() => void import("./sim-report.ts").then((m) => m.autoReport()));
     // o estudo de convergência fica guardado no estudo (últimos 6) para consultar, comparar e exportar
     if (result.convergence) {
       const cur = activeStudies().find((x) => x.id === s.id);

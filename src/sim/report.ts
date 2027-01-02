@@ -37,6 +37,69 @@ export interface ReportData {
   path?: { field: string; unit: string; a: [number, number, number]; b: [number, number, number]; length: number; dist: number[]; values: number[] };
   /** Captura do viewport: só `data:image/png;base64,…`. */
   screenshot?: string;
+  /** Extremos dos campos em cortes planos pedidos pelo modelo de relatório. */
+  cuts?: { label: string; fields: ReportField[] }[];
+  /** Valores das sondas (métricas `probe*`), numa tabela própria. */
+  probes?: { label: string; unit: string; value: number }[];
+}
+
+export type ReportSection = "modelo" | "resultados" | "solver" | "limitacoes";
+export const REPORT_SECTIONS: readonly ReportSection[] = ["modelo", "resultados", "solver", "limitacoes"];
+
+/** Modelo de relatório guardado no estudo: o que entra e por que ordem. Tudo opcional; omisso = tudo. */
+export interface ReportTemplate {
+  /** Secções e a sua ordem. */
+  sections?: ReportSection[];
+  /** Só estes campos (nome exato, ex. "von Mises"); omisso = todos. */
+  fields?: string[];
+  /** `false` = sem métricas; lista = só estas (chave ou rótulo). */
+  metrics?: boolean | string[];
+  /** Captura da vista 3D (só quando o relatório é gerado na app). */
+  view?: boolean;
+  /** Tabela de sondas (métricas `probe*`). */
+  probes?: boolean;
+  /** Gráfico de um campo ao longo do segmento A→B (mm). */
+  path?: { a: [number, number, number]; b: [number, number, number]; n?: number; field?: string };
+  /** Cortes planos (normal + distância à origem, mm). */
+  cuts?: { normal: [number, number, number]; offset: number; name?: string }[];
+  /** Gerar e descarregar o relatório no fim de cada cálculo bem-sucedido. */
+  auto?: boolean;
+}
+
+export const DEFAULT_REPORT: ReportTemplate = {};
+
+const isVec = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every((c) => typeof c === "number" && Number.isFinite(c));
+const strs = (v: unknown) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string" && s.length > 0) : undefined);
+
+/** Valida um modelo vindo de ficheiro ou de script: descarta o que não tem forma válida. */
+export function normalizeReport(x: unknown): ReportTemplate {
+  if (!x || typeof x !== "object") return {};
+  const o = x as Record<string, unknown>;
+  const t: ReportTemplate = {};
+  const secs = strs(o.sections)?.filter((s): s is ReportSection => (REPORT_SECTIONS as readonly string[]).includes(s));
+  if (secs) t.sections = [...new Set(secs)];
+  const fields = strs(o.fields);
+  if (fields) t.fields = fields;
+  if (typeof o.metrics === "boolean") t.metrics = o.metrics;
+  else { const m = strs(o.metrics); if (m) t.metrics = m; }
+  if (typeof o.view === "boolean") t.view = o.view;
+  if (typeof o.probes === "boolean") t.probes = o.probes;
+  if (typeof o.auto === "boolean") t.auto = o.auto;
+  const p = o.path as Record<string, unknown> | undefined;
+  if (p && isVec(p.a) && isVec(p.b)) {
+    t.path = { a: [...p.a], b: [...p.b] };
+    if (typeof p.n === "number" && Number.isFinite(p.n)) t.path.n = Math.max(2, Math.min(2000, Math.round(p.n)));
+    if (typeof p.field === "string" && p.field) t.path.field = p.field;
+  }
+  if (Array.isArray(o.cuts)) {
+    const cuts = o.cuts.flatMap((c) => {
+      const r = c as Record<string, unknown> | null;
+      if (!r || !isVec(r.normal) || r.normal.every((v) => v === 0) || typeof r.offset !== "number" || !Number.isFinite(r.offset)) return [];
+      return [{ normal: [...r.normal] as [number, number, number], offset: r.offset, ...(typeof r.name === "string" && r.name ? { name: r.name } : {}) }];
+    });
+    if (cuts.length) t.cuts = cuts;
+  }
+  return t;
 }
 
 export const esc = (s: unknown) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -108,8 +171,9 @@ function pathFigure(p: NonNullable<ReportData["path"]>): string {
   return `<figure class="plot"><figcaption>${esc(title)}${esc(gaps)}</figcaption>${svg}</figure>`;
 }
 
-/** Relatório HTML do estudo: cabeçalho, modelo, resultados, solver e limitações. */
-export function buildReport(d: ReportData): string {
+/** Relatório HTML do estudo: cabeçalho, modelo, resultados, solver e limitações. O modelo só escolhe
+ *  as secções e a ordem — o filtro de campos/métricas faz-se nos dados (report-data.ts). */
+export function buildReport(d: ReportData, t: ReportTemplate = DEFAULT_REPORT): string {
   const meta = [d.study, d.analysis, d.date, d.physics === "cfd" ? "Unidades: m, kg, s, Pa" : "Unidades: mm, N, MPa, t/mm³ coerentes (resultados em mm, MPa, N)"].filter(Boolean).map(esc).join(" · ");
 
   const m = d.material;
@@ -137,7 +201,9 @@ export function buildReport(d: ReportData): string {
   const summary = d.summary?.length ? table("Resumo do solver", ["Grandeza", "Valor"], d.summary.map(([k, v]) => [k, v])) : "";
   const metrics = d.metrics?.length ? table("Métricas", ["Grandeza", "Valor", "Unidade"], d.metrics.map((x) => [x.label, num(x.value), x.unit])) : "";
   const reactions = d.reactions?.length ? table("Reações nos apoios (N)", ["Apoio", "Fx", "Fy", "Fz"], d.reactions.map((r) => [r.group, num(r.f[0]), num(r.f[1]), num(r.f[2])])) : "";
-  const results = resultFields + summary + metrics + reactions + (d.path ? pathFigure(d.path) : "") || `<p class="note">Sem resultados calculados neste estudo.</p>`;
+  const probes = d.probes?.length ? table("Sondas", ["Sonda", "Valor", "Unidade"], d.probes.map((x) => [x.label, num(x.value), x.unit])) : "";
+  const cuts = (d.cuts ?? []).map((c) => (c.fields.length ? table(`Corte: ${c.label}`, ["Campo", "Mínimo", "Máximo"], c.fields.map((f) => [`${f.name}${f.unit ? ` (${f.unit})` : ""}`, num(f.min), num(f.max)])) : "")).join("");
+  const results = resultFields + summary + metrics + probes + reactions + cuts + (d.path ? pathFigure(d.path) : "") || `<p class="note">Sem resultados calculados neste estudo.</p>`;
 
   const shot = isImage(d.screenshot) ? `<img class="shot" alt="Vista 3D dos resultados" src="${d.screenshot}">` : "";
 
@@ -148,11 +214,16 @@ export function buildReport(d: ReportData): string {
 
   const limits = d.limitations?.length ? list(d.limitations) : "";
 
+  const body: Record<ReportSection, string> = {
+    modelo: section("Modelo", model ? `<div class="wrap">${model}</div>` : ""),
+    resultados: section("Resultados", `<div class="wrap">${results}</div>${shot}`),
+    solver: section("Solver", solverBody),
+    limitacoes: section("Limitações", limits),
+  };
+  const order = t.sections ?? REPORT_SECTIONS;
+
   return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(`Relatório — ${d.project} — ${d.study}`)}</title><style>${CSS}</style></head><body>
 <h1>${esc(d.project)}</h1><div class="meta">${meta}</div>
-${section("Modelo", model ? `<div class="wrap">${model}</div>` : "")}
-${section("Resultados", `<div class="wrap">${results}</div>${shot}`)}
-${section("Solver", solverBody)}
-${section("Limitações", limits)}
+${order.map((s) => body[s]).join("\n")}
 </body></html>`;
 }

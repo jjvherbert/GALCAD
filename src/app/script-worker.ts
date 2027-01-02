@@ -20,6 +20,7 @@ const host: ScriptHost = {
   rebuild: (doc) => call("rebuild", [doc]),
   simulate: (doc, id, opts) => call("simulate", [doc, id, opts]),
   xfoil: (req) => call("xfoil", [req]),
+  report: (doc, id, t) => call("report", [doc, id, t]),
 };
 
 self.onmessage = async ({ data }: MessageEvent) => {

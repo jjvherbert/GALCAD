@@ -260,6 +260,27 @@ async function main() {
         check("relatório: inclui a vista 3D", /<img class="shot"[^>]*\ssrc="data:image\/png;base64,/.test(html));
         if (rp) await rp.close();
       }
+      // modelo do relatório guardado no estudo: tirar «Limitações» e gerar sozinho no fim do cálculo seguinte
+      {
+        const T = `${P} details.report-tpl`;
+        await p.click(`${T} > summary`);
+        await p.click(`${T} label:has-text('Limitações') input`);
+        await p.click(`${T} label:has-text('Gerar e descarregar no fim de cada cálculo') input`);
+        check("modelo do relatório: resumo mostra a geração automática", /gera-se no fim de cada cálculo/.test(await p.textContent(`${T} > summary`)));
+        const shots = path.join(__dirname, "../../dist");
+        for (const w of [1440, 390]) {
+          await p.setViewportSize({ width: w, height: 900 });
+          await p.locator(T).scrollIntoViewIfNeeded();
+          await p.screenshot({ path: path.join(shots, `e2e-modelo-relatorio-${w}.png`) });
+        }
+        await p.setViewportSize({ width: 1400, height: 900 });
+        const dl = p.waitForEvent("download", { timeout: 240000 }).catch(() => null);
+        await node("Resolver");
+        await p.click(`${P} button:has-text('Calcular no agente local')`);
+        const d2 = await dl;
+        const html = d2 ? fs.readFileSync(await d2.path(), "utf8") : "";
+        check("relatório automático: descarregado no fim do cálculo, sem «Limitações»", /<h2>Resultados<\/h2>/.test(html) && !/Limitações/.test(html), d2 ? `${d2.suggestedFilename()} · ${html.length} caracteres` : "sem download");
+      }
       // pós-processamento (P1e): secção, isosuperfície e gráfico ao longo de um caminho, no volume do CalculiX
       {
         const box = (t) => `${P} details.history:has(> summary:has-text('${t}'))`;
