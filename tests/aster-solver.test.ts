@@ -14,6 +14,7 @@ import type { CadDocument, TopoRef } from "../src/doc/types.ts";
 import { type FemStudy, SIM_MATERIALS, newFemStudy } from "../src/doc/study.ts";
 import { studyCase } from "../src/kernel/sim.ts";
 import { runCase, tools } from "../tools/cad-runner.ts";
+import { b64ToF32, decodeVolume } from "../src/sim/post-volume.ts";
 
 before(initKernel);
 const T = tools();
@@ -63,6 +64,12 @@ test("code_aster: consola — flecha de Timoshenko, von Mises e reação", { ski
   // o .rmed do code_aster volta para a app (HDF5) para o ParaView/Salome
   const med = r.files?.find((f) => f.name === "resultados.med");
   assert.ok(med && Buffer.from(med.base64, "base64").subarray(1, 4).toString() === "HDF");
+  // P1e: malha de volume com os campos em todos os nós (o GROUP_NO NALL inclui os nós interiores)
+  const v = r.fem!.volume!;
+  assert.ok(v, "code_aster sólido traz volume");
+  assert.ok(decodeVolume(v).elements > 0);
+  r.fem!.fields.forEach((f, i) => { assert.ok(v.fields[i], `campo ${f.name} sem volume`); assert.ok(b64ToF32(v.fields[i]!).every(Number.isFinite), `campo ${f.name} com NaN`); });
+  assert.ok(v.disp[0] && b64ToF32(v.disp[0]).every(Number.isFinite));
 });
 
 test("code_aster: consola com força numa aresta e apoio numa aresta", { skip: !has && "code_aster não instalado", timeout: 600000 }, async () => {

@@ -19,6 +19,7 @@ import { parseMsh } from "../src/sim/msh.ts";
 import { listingEnergies, parseRadiossListing, parseThCsv, parseVtk, radiossBlocks, radiossDeck, radiossEnergyChecks } from "../src/sim/radioss.ts";
 import type { FailureModel, MaterialModels } from "../src/doc/material-model.ts";
 import { runCase, tools } from "../tools/cad-runner.ts";
+import { b64ToF32, decodeVolume } from "../src/sim/post-volume.ts";
 
 before(initKernel);
 const T = tools();
@@ -153,6 +154,12 @@ test("OpenRadioss real: consola sob degrau — pico ≈ 2× Timoshenko em T₁/2
   near(-peak / delta, 2, 0.1);
   near(r.metrics.find((x) => x.key === "tpeak")!.value, 1 / (2 * f1), 0.1);
   assert.ok(r.fem!.timeHistory!.times.length > 20);
+  // P1e: malha de volume (hexaedros) com os campos em todos os nós do VTK
+  const v = r.fem!.volume!;
+  assert.ok(v, "OpenRadioss traz volume");
+  assert.ok(decodeVolume(v).elements > 0);
+  r.fem!.fields.forEach((f, i) => { assert.ok(v.fields[i], `campo ${f.name} sem volume`); assert.ok(b64ToF32(v.fields[i]!).every(Number.isFinite), `campo ${f.name} com NaN`); });
+  assert.ok(v.disp[0] && b64ToF32(v.disp[0]).every(Number.isFinite));
 });
 
 test("OpenRadioss real: deslocamento imposto em rampa (/IMPDISP) — a ponta segue o valor imposto", { skip: !(T.gmsh && T.openradioss) && "OpenRadioss não instalado (CAD_RADIOSS_DIR)", timeout: 1800000 }, async () => {
